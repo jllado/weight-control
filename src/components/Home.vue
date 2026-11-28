@@ -1444,7 +1444,7 @@ export default {
     back_pain_chart_today() { return madrid_date(this.fasting_duration_now); },
     selected_sleep() { return this.get_sleep_for(this.daily_status.date); },
     selected_weights() { return summaryService.get_measures_through(this.daily_status.date, this.weights); },
-    selected_blood_pressures() { return summaryService.get_measures_through(this.daily_status.date, this.blood_pressures); },
+    selected_blood_pressures() { return summaryService.get_blood_pressures_through(this.daily_status.date, this.blood_pressures); },
     last_weight() { return this.selected_weights[0]; },
     last_blood_pressure() { return this.selected_blood_pressures[0]; },
     last_lipid_panel() { return summaryService.get_measures_through(this.daily_status.date, this.lipid_panels)[0]; },

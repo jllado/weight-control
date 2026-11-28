@@ -1,5 +1,8 @@
 package com.jllado.weightcontrol.api.dto;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.jllado.weightcontrol.api.dto.ReflectionDtos.ExistingWarningReview;
+import com.jllado.weightcontrol.api.dto.ReflectionDtos.NewWarningReview;
 import com.jllado.weightcontrol.api.dto.HealthDataContextDtos.BloodPressureData;
 import com.jllado.weightcontrol.api.dto.HealthDataContextDtos.CoachingPlanData;
 import com.jllado.weightcontrol.api.dto.HealthDataContextDtos.MoodData;
@@ -302,7 +305,13 @@ public final class CoachDtos {
         }
     }
 
-    public record WarningReadResponse(List<WarningResponse> items, int page, boolean hasMore, boolean hasHistory) {}
+    public enum BloodPressureProposalAction { CREATE, REVIEW, RESOLVE }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record BloodPressureProposal(BloodPressureProposalAction action, NewWarningReview newWarning, ExistingWarningReview existingReview) {}
+
+    public record WarningReadResponse(List<WarningResponse> items, int page, boolean hasMore, boolean hasHistory,
+                                      @JsonInclude(JsonInclude.Include.NON_NULL) BloodPressureProposal bloodPressureProposal) {}
 
     public record WarningResponse(
         Long id, CoachWarningType type,

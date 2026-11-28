@@ -9,6 +9,8 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
+import com.jllado.weightcontrol.util.DateTimes;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -24,24 +26,29 @@ public class CoachWarningService {
     private final ObjectMapper mapper;
     private final WarningMetricEvaluator metricEvaluator;
     private final WarningCreationEligibility creationEligibility;
+    private final BloodPressureReflectionWarnings pressureWarnings;
 
-    public CoachWarningService(CoachWarningRepository warnings, CoachWarningRevisionRepository revisions, EntityManager entityManager, ObjectMapper mapper, WarningMetricEvaluator metricEvaluator, WarningCreationEligibility creationEligibility) {
+    public CoachWarningService(CoachWarningRepository warnings, CoachWarningRevisionRepository revisions, EntityManager entityManager, ObjectMapper mapper, WarningMetricEvaluator metricEvaluator, WarningCreationEligibility creationEligibility, BloodPressureReflectionWarnings pressureWarnings) {
         this.warnings = warnings;
         this.revisions = revisions;
         this.entityManager = entityManager;
         this.mapper = mapper;
         this.metricEvaluator = metricEvaluator;
         this.creationEligibility = creationEligibility;
+        this.pressureWarnings = pressureWarnings;
     }
 
     @Transactional(readOnly = true)
     public WarningReadResponse read(User user, WarningView view, Long id, int page) {
         pageRequest(page);
         if (view == WarningView.REVISIONS && id == null) throw new BadRequestException("Warning id is required for revisions");
-        var overview = overview(user);
-        if (view == WarningView.ACTIVE) return new WarningReadResponse(overview.active(), 0, false, overview.hasHistory());
+        if (view == WarningView.ACTIVE) {
+            var active = active(user);
+            var proposal = pressureWarnings.proposal(user, LocalDate.now(DateTimes.USER_ZONE), active);
+            return new WarningReadResponse(active.stream().map(this::current).toList(), 0, false, hasHistory(user), proposal);
+        }
         var result = view == WarningView.HISTORY ? history(user, page) : revisions(user, id, page);
-        return new WarningReadResponse(result.items(), result.page(), result.hasMore(), overview.hasHistory());
+        return new WarningReadResponse(result.items(), result.page(), result.hasMore(), hasHistory(user), null);
     }
 
     public WarningResponse write(User user, WarningWriteRequest request) {
@@ -52,8 +59,15 @@ public class CoachWarningService {
 
     @Transactional(readOnly = true)
     public WarningOverview overview(User user) {
-        return new WarningOverview(warnings.findByUserAndStatusOrderByTypeAsc(user, CoachWarningStatus.ACTIVE).stream().map(this::current).toList(),
-            warnings.findByUserAndStatusOrderByUpdatedAtDescIdDesc(user, CoachWarningStatus.RESOLVED, PageRequest.of(0, 1)).hasContent());
+        return new WarningOverview(active(user).stream().map(this::current).toList(), hasHistory(user));
+    }
+
+    private List<CoachWarning> active(User user) {
+        return warnings.findByUserAndStatusOrderByTypeAsc(user, CoachWarningStatus.ACTIVE);
+    }
+
+    private boolean hasHistory(User user) {
+        return warnings.findByUserAndStatusOrderByUpdatedAtDescIdDesc(user, CoachWarningStatus.RESOLVED, PageRequest.of(0, 1)).hasContent();
     }
 
     @Transactional(readOnly = true)
@@ -70,10 +84,11 @@ public class CoachWarningService {
     }
 
     public WarningResponse create(User user, CreateWarningRequest request) {
+        requireStandaloneType(request.type());
         return create(user, request, progress(request.content(), null, 0, true));
     }
 
-    public WarningResponse create(User user, CreateWarningRequest request, WarningProgress progress) {
+    WarningResponse create(User user, CreateWarningRequest request, WarningProgress progress) {
         lock(user);
         String payload = encode(request);
         var existing = warnings.findByUserAndRequestKey(user, request.requestKey().toString());
@@ -98,6 +113,7 @@ public class CoachWarningService {
     public WarningResponse update(User user, Long id, UpdateWarningRequest request) {
         lock(user);
         CoachWarning warning = editable(user, id, request.version());
+        requireStandaloneType(warning.getType());
         WarningProgress progress = progress(request.content(), current(warning).progress(), warning.getVersion() + 1, false);
         apply(warning, request.content());
         applyOutcome(warning, progress);
@@ -108,6 +124,7 @@ public class CoachWarningService {
     public WarningResponse resolve(User user, Long id, ResolveWarningRequest request) {
         lock(user);
         CoachWarning warning = editable(user, id, request.version());
+        requireStandaloneType(warning.getType());
         var old = current(warning);
         var content = new WarningContent(request.metricsReview().shortStatus(), old.content().evidence(), old.content().action(),
             warning.getOnsetDate(), request.reviewedDate(), request.metricsReview());
@@ -120,7 +137,7 @@ public class CoachWarningService {
         return save(warning, progress);
     }
 
-    public WarningResponse reviewDaily(User user, Long id, long version, WarningContent content, WarningProgress progress) {
+    WarningResponse reviewDaily(User user, Long id, long version, WarningContent content, WarningProgress progress) {
         lock(user);
         CoachWarning warning = editable(user, id, version);
         apply(warning, content);
@@ -151,6 +168,11 @@ public class CoachWarningService {
     @Transactional(readOnly = true)
     public WarningResponse current(User user, Long id) {
         return current(owned(user, id));
+    }
+
+    private void requireStandaloneType(CoachWarningType type) {
+        if (type == CoachWarningType.BLOOD_PRESSURE_TREND)
+            throw new BadRequestException("Review the blood pressure trend warning in a confirmed reflection");
     }
 
     private void lock(User user) {

@@ -1,6 +1,7 @@
 import dayjs from 'dayjs';
 import {sleepClockMinutes} from '../model/SleepClock';
 import {get_stage} from '../model/BloodPressure'
+import {nextMadridMidnight, previousMadridMonth} from '../model/MadridClock';
 
 export const TREND_WINDOW_DAYS = 30;
 
@@ -71,19 +72,17 @@ export default {
         );
     },
     get_blood_pressure_trend(blood_pressures, referenceDate = this.get_last_date(blood_pressures)) {
-        let previous_month_average_blood_pressure = this.get_previous_month_average_blood_pressure(blood_pressures, referenceDate);
-        let previous_second_month_average_blood_pressure = this.get_previous_second_month_average_blood_pressure(blood_pressures, referenceDate);
-        if (previous_month_average_blood_pressure === undefined || previous_second_month_average_blood_pressure === undefined) {
-            return undefined
-        }
-        let lost_upper_trend = this.round(previous_month_average_blood_pressure.upper - previous_second_month_average_blood_pressure.upper);
-        let lost_lower_trend = this.round(previous_month_average_blood_pressure.lower - previous_second_month_average_blood_pressure.lower);
-        return new BloodPressureSummaryData(
-            previous_month_average_blood_pressure.upper,
-            previous_month_average_blood_pressure.lower,
-            lost_upper_trend,
-            lost_lower_trend
-        );
+        if (!blood_pressures.length) return undefined;
+        const start = previousMadridMonth(referenceDate);
+        const older = blood_pressures.filter(reading => reading.date < start);
+        if (!older.length) return undefined;
+        const end = nextMadridMidnight(referenceDate);
+        const current = this.get_average_blood_pressure(blood_pressures.filter(reading => reading.date >= start && reading.date < end));
+        if (!current) return undefined;
+        const baselineStart = previousMadridMonth(this.get_last_date(older));
+        const baseline = this.get_average_blood_pressure(older.filter(reading => reading.date >= baselineStart));
+        return new BloodPressureSummaryData(current.upper, current.lower,
+            this.round(current.upper - baseline.upper), this.round(current.lower - baseline.lower));
     },
     get_sleep_trend(sleeps, referenceDate = this.get_last_date(sleeps)) {
         let current_average_sleep = this.get_current_trend_average_sleep(sleeps, referenceDate);
@@ -180,15 +179,9 @@ export default {
         let previous_month_average_weight = this.get_average_weight(previous_month_weights)
         return previous_month_average_weight;
     },
-    get_previous_month_average_blood_pressure: function (blood_pressures, referenceDate = this.get_last_date(blood_pressures)) {
-        let previous_month_blood_pressures = this.get_last_month_measures_for(blood_pressures, referenceDate);
-        let previous_month_average_blood_pressure = this.get_average_blood_pressure(previous_month_blood_pressures)
-        return previous_month_average_blood_pressure;
-    },
-    get_previous_second_month_average_blood_pressure: function (blood_pressures, referenceDate = this.get_last_date(blood_pressures)) {
-        let previous_second_month_blood_pressures = this.get_last_second_month_measures_for(blood_pressures, referenceDate);
-        let previous_second_month_average_blood_pressure = this.get_average_blood_pressure(previous_second_month_blood_pressures)
-        return previous_second_month_average_blood_pressure;
+    get_blood_pressures_through(referenceDate, readings) {
+        const end = nextMadridMidnight(referenceDate);
+        return readings.filter(reading => reading.date < end);
     },
     get_current_trend_average_sleep: function (sleeps, referenceDate = this.get_last_date(sleeps)) {
         return this.get_average_sleep(this.get_rolling_period_measures_for(referenceDate, sleeps));
@@ -256,13 +249,6 @@ export default {
         let last_date = referenceDate;
         let previous_month = dayjs(last_date).subtract(1, 'month').toDate();
         return this.get_measures_through(referenceDate, measures).filter(w => w.date >= previous_month);
-    },
-    get_last_second_month_measures_for(measures, referenceDate = this.get_last_date(measures)) {
-        let last_date = referenceDate;
-        let previous_month = dayjs(last_date).subtract(1, 'month').toDate();
-        let previous_weight_before_last_month = this.get_last_date_of(this.get_dates(measures.filter(w => w.date < previous_month)));
-        let previous_second_month = dayjs(previous_weight_before_last_month).subtract(1, 'month').toDate();
-        return measures.filter(w => w.date >= previous_second_month && w.date < previous_month);
     },
     get_previous_weight(date, weights) {
         let previous_weight = this.get_previous_measure(date, weights);
