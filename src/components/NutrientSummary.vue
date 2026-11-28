@@ -13,12 +13,18 @@
       </dl>
       <p v-if="daily && selectedField.key === 'omega3Milligrams' && targets?.omega3?.value != null">Historical total target: {{ format(targets.omega3.value) }} mg/day; separate from the overall assessment.</p>
       <p v-if="summary[selectedField.coverageKey]?.estimatedFoods || mealEstimates(selectedField).length">Includes estimates.</p>
-      <ul v-if="mealEstimates(selectedField).length">
-        <li v-for="estimate in mealEstimates(selectedField)" :key="`${estimate.mealType}-${estimate.mealSequence}`">
-          {{ mealLabel(estimate.mealType, estimate.mealSequence) }} · {{ format(estimate.grams) }} g estimated for the whole meal. {{ estimate.source }}
-        </li>
-      </ul>
       <p v-if="summary.mealsWithoutFoods">{{ summary.mealsWithoutFoods }} meal(s) have no foods recorded.</p>
+      <section v-for="group in contributions" :key="group.label" class="nutrient-meal" :aria-label="group.label">
+        <h3>{{ group.label }}</h3>
+        <ul v-if="group.foods.length">
+          <li v-for="(food, index) in group.foods" :key="index">
+            <span>{{ food.name }}</span>
+            <span>{{ food.amount == null ? 'Not recorded' : format(food.amount) + ' ' + selectedField.unit }}<small v-if="food.estimated"> · Estimated</small></span>
+          </li>
+        </ul>
+        <p v-else-if="group.estimate != null">{{ format(group.estimate) }} g estimated for the whole meal. {{ group.source }}</p>
+        <p v-else>No foods recorded.</p>
+      </section>
     </Dialog>
   </section>
 </template>
@@ -29,10 +35,20 @@ import nutritionService from '../services/NutritionService';
 import {dailyNutrientStatus} from '../model/NutrientTrends';
 import {nutrientFields, totalOmega3Field, dailyNutrientFields, formatNutritionValue} from '../model/Dish';
 export default {
-  props: {include_total: Boolean, date: {type: [String, Date], default: null}, summary: {type: Object, required: true}, compact: {type: Boolean, default: false}, daily: {type: Boolean, default: false}, completed: {type: Boolean, default: false}},
+  props: {include_total: Boolean, date: {type: [String, Date], default: null}, summary: {type: Object, required: true}, meals: {type: Array, required: true}, compact: {type: Boolean, default: false}, daily: {type: Boolean, default: false}, completed: {type: Boolean, default: false}},
   data() { return {selectedField: null, detailTrigger: null, targets: null, requestId: 0}; },
   computed: {
     fields() { return this.daily ? dailyNutrientFields : this.include_total ? [...nutrientFields, totalOmega3Field] : nutrientFields; },
+    contributions() {
+      const {key, estimatedKey = 'nutrientsEstimated'} = this.selectedField;
+      return this.meals.map(meal => ({
+        label: formatMealType(meal.mealType, meal.mealSequence),
+        foods: meal.dishes.map(food => ({name: food.name, amount: food[key], estimated: food[key] != null && food[estimatedKey]}))
+            .sort((left, right) => (right.amount ?? -1) - (left.amount ?? -1)),
+        estimate: key === 'saturatedFatGrams' ? meal.estimatedSaturatedFatGrams : null,
+        source: meal.saturatedFatEstimateSource
+      }));
+    },
     dateKey() { return this.daily ? dayjs(this.date).format('YYYY-MM-DD') : null; },
     omegaReferences() { return [
       {key: 'epaDha', label: 'EPA+DHA', value: this.summary.epaDhaMilligrams, target: this.targets.epaDha?.value},
@@ -58,7 +74,6 @@ export default {
       this.selectedField = null;
       this.$nextTick(() => this.detailTrigger.focus());
     },
-    mealLabel: formatMealType,
     mealEstimates(field) { return field.key === 'saturatedFatGrams' ? this.summary.unitemizedSaturatedFatEstimates ?? [] : []; },
     partial(field) {
       return this.summary.mealsWithoutFoods > this.mealEstimates(field).length
@@ -90,6 +105,13 @@ dd { margin: .25rem 0 0; }
 .compact dl { margin: .25rem 0; gap: .25rem .75rem; }
 .compact dl > div { display: flex; gap: .25rem; min-width: 0; }
 .compact dd { margin: 0; }
+.nutrient-meal { border-top: 1px solid var(--surface-border); padding: .75rem 0; }
+.nutrient-meal h3 { font-size: 1rem; margin: 0; }
+.nutrient-meal ul { list-style: none; margin: .4rem 0 0; padding: 0; }
+.nutrient-meal li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: .75rem; padding: .2rem 0; }
+.nutrient-meal li span:first-child, .nutrient-meal p { overflow-wrap: anywhere; }
+.nutrient-meal li span:last-child { text-align: right; }
+.nutrient-meal p { margin: .4rem 0 0; }
 .daily dl { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: .75rem; }
 .daily dl > div { min-width: 0; }
 .daily dt { overflow-wrap: anywhere; }

@@ -17895,6 +17895,106 @@ test('salt and saturated fat catalog portions retain sources and references thro
     expect(errors).toEqual([]);
 });
 
+test('nutrient contributions explain 4.78 g of salt across meals and follow the selected nutrient and meal', async ({page}, testInfo) => {
+    const date = '2026-10-24';
+    const food = (name, saltGrams, fields = {}) => ({name, saltGrams, quantity: 1, unit: 'SERVING', calories: 100,
+        proteinGrams: 4, carbohydrateGrams: 12, fatGrams: 3, saltSource: 'Label', saltEstimated: false, ...fields});
+    const meal = (id, mealType, dishes) => ({id, date, mealType, mealSequence: 1, dishes, calories: 100 * dishes.length,
+        proteinGrams: 4 * dishes.length, carbohydrateGrams: 12 * dishes.length, fatGrams: 3 * dishes.length});
+    const bread = 'Wholegrain bread with toasted sunflower and pumpkin seeds';
+    const initialMeals = [
+        meal(1, 'BREAKFAST', [
+            food('Pear', 0, {vitaminDMicrograms: null, epaDhaMilligrams: null}),
+            food('Yogurt', 0.01, {vitaminDMicrograms: 4, nutrientsEstimated: true, epaDhaMilligrams: 0}),
+            food(bread, 0.62, {saltSource: 'Comparable loaf', saltEstimated: true, vitaminDMicrograms: 0, epaDhaMilligrams: 12, epaDhaEstimated: true})
+        ]),
+        meal(2, 'LUNCH', [food('Brown rice', 0.1), food('Tomato broth', 1.6), food('Chickpeas', 0.85)]),
+        meal(3, 'DINNER', [food('Roasted peppers', 0.24), food('Lentil patties', 0.72), food('Couscous', 0.08), food('Feta', 0.56)])
+    ];
+    await mockAuthenticatedDashboard(page, date, {initialMeals, dashboardResponse: {...dashboard, anchorDate: date,
+        dailyStatus: dashboardDailyStatus(date), lastCompletedDashboardDate: date}});
+    await openSpaRoute(page, '/');
+    await page.locator('.home-panels-tabs').getByRole('tab', {name: 'Nutrition'}).click();
+    const daily = page.getByRole('region', {name: 'Daily totals'});
+    const salt = daily.getByRole('button', {name: /^Salt details:/});
+    const detail = page.getByRole('dialog', {name: 'Salt details'});
+    const groupRows = (dialog, label) => dialog.getByRole('heading', {name: label, exact: true}).locator('xpath=ancestor::section[1]').getByRole('listitem');
+    const checkRows = async (rows, expected) => {
+        await expect(rows).toHaveCount(expected.length);
+        for (const [index, [name, amount]] of expected.entries()) {
+            const row = rows.nth(index);
+            await expect(row.getByText(name, {exact: true})).toBeVisible();
+            await expect(row.getByText(amount, {exact: true})).toBeVisible();
+            if (!amount.includes('Estimated')) await expect(row).not.toContainText('Estimated');
+        }
+    };
+    await expect(salt).toHaveText('4.78 g');
+    for (const width of [376, 1280]) {
+        await page.setViewportSize({width, height: 900});
+        await salt.click();
+        await expect(detail).toContainText('Total: 4.78 g');
+        await expect(detail).toContainText('10 of 10 foods have a value');
+        await expect(detail).toContainText('Below 5 g');
+        await expect(detail).toContainText('Includes estimates');
+        await checkRows(groupRows(detail, 'Breakfast'), [[bread, '0.62 g · Estimated'], ['Yogurt', '0.01 g'], ['Pear', '0 g']]);
+        await checkRows(groupRows(detail, 'Lunch'), [['Tomato broth', '1.6 g'], ['Chickpeas', '0.85 g'], ['Brown rice', '0.1 g']]);
+        await checkRows(groupRows(detail, 'Dinner'), [['Lentil patties', '0.72 g'], ['Feta', '0.56 g'], ['Roasted peppers', '0.24 g'], ['Couscous', '0.08 g']]);
+        await expect.poll(() => detail.evaluate(dialog => {
+            const box = dialog.getBoundingClientRect();
+            return box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight + 1
+                && [...dialog.querySelectorAll('.p-dialog-content, li')].every(element => element.scrollWidth <= element.clientWidth + 1);
+        })).toBe(true);
+        await detail.screenshot({path: testInfo.outputPath(`nutrient-contributions-daily-salt-${width}.png`), animations: 'disabled'});
+        await page.keyboard.press('Escape');
+        await expect(salt).toBeFocused();
+    }
+
+    await daily.getByRole('button', {name: /^Vitamin D details:/}).click();
+    const vitamin = page.getByRole('dialog', {name: 'Vitamin D details'});
+    await checkRows(groupRows(vitamin, 'Breakfast'), [['Yogurt', '4 µg · Estimated'], [bread, '0 µg'], ['Pear', 'Not recorded']]);
+    await page.keyboard.press('Escape');
+
+    const breakfast = page.locator('.meal-entry').filter({has: page.getByText('Breakfast', {exact: true})});
+    await breakfast.getByRole('button', {name: /^Omega-3 \(EPA\+DHA\) details:/}).click();
+    const omega = page.getByRole('dialog', {name: 'Omega-3 (EPA+DHA) details'});
+    await expect(omega).toContainText('Partial total: 12 mg');
+    await expect(omega).toContainText('2 of 3 foods have a value');
+    await checkRows(omega.getByRole('listitem'), [[bread, '12 mg · Estimated'], ['Yogurt', '0 mg'], ['Pear', 'Not recorded']]);
+    await expect(omega.getByRole('heading', {name: /Lunch|Dinner/})).toHaveCount(0);
+    await omega.screenshot({path: testInfo.outputPath('nutrient-contributions-meal-epa-dha.png'), animations: 'disabled'});
+});
+
+test('nutrient contributions count an unitemized saturated fat estimate once and only for saturated fat', async ({page}) => {
+    const date = '2026-10-24';
+    const meal = {date, mealSequence: 1, calories: 120, proteinGrams: 5, carbohydrateGrams: 12, fatGrams: 5};
+    await mockAuthenticatedDashboard(page, date, {initialMeals: [
+        {...meal, id: 1, mealType: 'LUNCH', dishes: [{name: 'Rice pudding', quantity: 1, unit: 'SERVING', calories: 120,
+            proteinGrams: 5, carbohydrateGrams: 12, fatGrams: 5, saturatedFatGrams: 1.75, saturatedFatEstimated: false}]},
+        {...meal, id: 2, mealType: 'SNACK', mealSequence: 2, dishes: [],
+            estimatedSaturatedFatGrams: 0.4, saturatedFatEstimateSource: 'Comparable snack portion'}
+    ]});
+    await openSpaRoute(page, '/');
+    await page.locator('.home-panels-tabs').getByRole('tab', {name: 'Nutrition'}).click();
+    const daily = page.getByRole('region', {name: 'Daily totals'});
+    const snack = page.locator('.meal-entry').filter({has: page.getByText('Snack 2', {exact: true})});
+    for (const [scope, total] of [[daily, '2.15 g'], [snack, '0.4 g']]) {
+        const trigger = scope.getByRole('button', {name: /^Saturated fat details:/});
+        await expect(trigger).toHaveText(total);
+        await trigger.click();
+        const detail = page.getByRole('dialog', {name: 'Saturated fat details'});
+        await expect(detail).toContainText(`Total: ${total}`);
+        await expect(detail.getByText(/0\.4 g estimated for the whole meal\./)).toHaveCount(1);
+        await expect(detail).toContainText('Comparable snack portion');
+        await expect(detail.getByRole('listitem').filter({hasText: 'Rice pudding'})).toHaveCount(scope === daily ? 1 : 0);
+        await page.keyboard.press('Escape');
+    }
+    await snack.getByRole('button', {name: /^Salt details:/}).click();
+    const salt = page.getByRole('dialog', {name: 'Salt details'});
+    await expect(salt).toContainText('No value recorded.');
+    await expect(salt).not.toContainText('estimated for the whole meal');
+    await expect(salt).not.toContainText('Comparable snack portion');
+});
+
 test('salt daily lower bounds and completed-day trends retain strict limits independently of saturated fat coverage', async ({page}) => {
     const base = {quantity: 100, unit: 'GRAM', calories: 100, proteinGrams: 10, carbohydrateGrams: 10, fatGrams: 2,
         vitaminDMicrograms: 0, magnesiumMilligrams: 10, nutrientSource: 'Composition'};

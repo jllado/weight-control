@@ -404,7 +404,8 @@ test('saturated fat from an unitemized meal keeps its basis on an exact copy and
     await expect(total).toHaveText('0.4 g');
     await total.click();
     const details = page.getByRole('dialog', {name: 'Saturated fat details'});
-    await expect(details).toContainText('Snack 2 · 0.4 g estimated for the whole meal. Comparable snack portion');
+    const snack = details.getByRole('region', {name: 'Snack 2'});
+    await expect(snack).toContainText('0.4 g estimated for the whole meal. Comparable snack portion');
     await expect(details).toContainText('0 of 0 foods');
     await page.keyboard.press('Escape');
     await editMeal(page, 'snack 2');

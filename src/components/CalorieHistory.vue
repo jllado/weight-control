@@ -12,7 +12,7 @@
         <Column header="Protein"><template #body="row">{{ format_macro(row.data.proteinGrams, row.data, 4) }}</template></Column>
         <Column header="Carbohydrates"><template #body="row">{{ format_macro(row.data.carbohydrateGrams, row.data, 4) }}</template></Column>
         <Column header="Fat"><template #body="row">{{ format_macro(row.data.fatGrams, row.data, 9) }}</template></Column>
-        <Column header="Nutrients" headerStyle="min-width: 19rem" bodyStyle="min-width: 19rem"><template #body="row"><NutrientSummary :summary="row.data.nutrients" /></template></Column>
+        <Column header="Nutrients" headerStyle="min-width: 19rem" bodyStyle="min-width: 19rem"><template #body="row"><NutrientSummary :summary="row.data.nutrients" :meals="mealsByDate[row.data.dateFormat] || []" /></template></Column>
         <Column header="Macros"><template #body="row">{{ row.data.macrosComplete ? 'Complete' : 'Incomplete' }}</template></Column>
       </DataTable>
     </TabPanel>
@@ -112,6 +112,13 @@ export default {
     };
   },
   computed: {
+    mealsByDate() {
+      const groups = {};
+      for (const meal of this.meals) {
+        (groups[meal.dateFormat] ??= []).push(meal);
+      }
+      return groups;
+    },
     active_tab() { const index = ['summaries', 'meals', 'fasting', 'dishes', 'foods'].indexOf(this.$route.query.tab); return index < 0 ? 0 : index; },
     automatic_fasting_periods() {
       return this.fasting_periods.filter(period => period.source === 'AUTOMATIC');
