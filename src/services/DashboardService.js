@@ -24,6 +24,7 @@ function normalizeDailyStatus(data) {
     return new DailyStatus({
         id: data.id,
         date: data.date,
+        dateFormat: data.dateFormat,
         weight: data.weight,
         blood_pressure: data.bloodPressure,
         total_routines: data.totalRoutines,
