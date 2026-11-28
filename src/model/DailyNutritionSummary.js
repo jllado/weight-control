@@ -3,7 +3,7 @@ import dayjs from 'dayjs';
 export default class DailyNutritionSummary {
 
     constructor(source) {
-        this.date = new Date(source.date);
+        this.date = dayjs(source.date).toDate();
         this.dateFormat = source.dateFormat || dayjs(this.date).format('DD/MM/YYYY');
         this.calories = source.calories;
         this.proteinGrams = source.proteinGrams;

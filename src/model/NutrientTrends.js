@@ -7,7 +7,7 @@ export function nutrientValue(item, field) {
 
 export function nutrientCoverage(item, field) {
     const nutrients = item?.nutrients;
-    return nutrients?.[field.coverageKey] ?? (['epaDhaMilligrams', 'alaMilligrams', 'saltGrams'].includes(field.key) ? null : {
+    return nutrients?.[field.coverageKey] ?? (['epaDhaMilligrams', 'alaMilligrams', 'saltGrams', 'saturatedFatGrams'].includes(field.key) ? null : {
         foodsWithValues: nutrients?.foodsWithValues ?? 0, estimatedFoods: nutrients?.estimatedFoods ?? 0
     });
 }
@@ -16,6 +16,11 @@ export function isNutrientCovered(item, field) {
     if (!item?.completed || nutrientValue(item, field) == null) return false;
     if (field.kind === 'macro') return item.macrosComplete;
     const nutrients = item.nutrients;
+    if (field.key === 'saturatedFatGrams') {
+        const estimatedMeals = nutrients.unitemizedSaturatedFatEstimates?.length ?? 0;
+        return (nutrients.totalFoods > 0 || estimatedMeals > 0) && nutrients.mealsWithoutFoods === estimatedMeals
+            && nutrientCoverage(item, field)?.foodsWithValues === nutrients.totalFoods;
+    }
     return nutrients.totalFoods > 0 && nutrientCoverage(item, field)?.foodsWithValues === nutrients.totalFoods
         && nutrients.mealsWithoutFoods === 0;
 }
@@ -55,6 +60,15 @@ export function nutrientChangeLabel(currentRows, previousRows, field) {
 export function nutrientMinimumStatus(rows, field, target) {
     const met = sumCents(rows, field) >= BigInt(rows.length) * cents(target);
     return {label: met ? 'At or above current minimum' : 'Below current minimum', className: met ? 'target-met' : 'target-missed'};
+}
+
+export function saturatedFatTrendStatus(rows, field, percent) {
+    if (!rows.length || percent == null || rows.some(row => row.calories == null)) return null;
+    const calories = rows.reduce((total, row) => total + BigInt(row.calories), 0n);
+    if (!calories) return null;
+    const withinLimit = sumCents(rows, field) * 9n <= calories * BigInt(percent);
+    return {className: withinLimit ? 'target-met' : 'target-missed',
+        label: `${withinLimit ? 'At or below' : 'Above'} ${percent}% of calories from saturated fat`};
 }
 
 function nutrientMaximumStatus(rows, field, target) {

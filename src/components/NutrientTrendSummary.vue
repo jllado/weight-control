@@ -4,7 +4,7 @@
     <p v-else-if="error" role="alert">{{ error }}</p>
     <div v-else class="nutrient-trend-rows">
       <div v-for="field in fields" :key="field.key" class="nutrient-trend-row p-grid">
-        <div class="p-col-5">30-day {{ field.label }}:</div>
+        <div class="p-col-5">Trend {{ field.label }}:</div>
         <div class="p-col-7 nutrient-trend-result">
           <span class="trend-average" :class="targetStatus(field)?.className">{{ averageLabel(field) }}</span>
           <span v-if="targetStatus(field)?.label" class="sr-only" role="status">{{ targetStatus(field).label }}</span>
@@ -19,20 +19,22 @@
 <script>
 import dayjs from 'dayjs';
 import nutritionService from '../services/NutritionService';
-import {trendNutrientFields} from '../model/Dish';
+import mealService from '../services/MealService';
+import {saturatedFatField, trendNutrientFields} from '../model/Dish';
 import {coveredNutrientDays, partialNutrientDays, nutrientCoverage, averageNutrientLabel, nutrientChangeLabel,
-  macroTargetStatus, nutrientTargetStatus} from '../model/NutrientTrends';
+  macroTargetStatus, nutrientTargetStatus, saturatedFatTrendStatus} from '../model/NutrientTrends';
 
 const fields = [
   {key: 'proteinGrams', label: 'Protein', unit: 'g', kind: 'macro', targetKey: 'protein'},
   {key: 'carbohydrateGrams', label: 'Carbs', unit: 'g', kind: 'macro', targetKey: 'carbohydrate'},
   {key: 'fatGrams', label: 'Fat', unit: 'g', kind: 'macro', targetKey: 'fat'},
+  saturatedFatField,
   ...trendNutrientFields
 ];
 
 export default {
   props: {date: {type: [String, Date], required: true}, mealRevision: {type: Number, required: true}, completed: {type: Boolean, required: true}},
-  data() { return {fields, summaries: [], targets: null, loading: true, error: null, requestId: 0}; },
+  data() { return {fields, summaries: [], targets: null, saturatedFatLimit: null, loading: true, error: null, requestId: 0}; },
   computed: {
     dateKey() { return dayjs(this.date).format('YYYY-MM-DD'); },
     previousEnd() { return dayjs(this.dateKey).subtract(30, 'day').format('YYYY-MM-DD'); },
@@ -42,7 +44,7 @@ export default {
   methods: {
     currentRows(field) { return coveredNutrientDays(this.summaries, this.dateKey, 30, field); },
     previousRows(field) { return coveredNutrientDays(this.summaries, this.previousEnd, 30, field); },
-    partialRows(field) { return ['fiberGrams', 'saltGrams'].includes(field.key) ? partialNutrientDays(this.summaries, this.dateKey, 30, field) : []; },
+    partialRows(field) { return ['fiberGrams', 'saltGrams', 'saturatedFatGrams'].includes(field.key) ? partialNutrientDays(this.summaries, this.dateKey, 30, field) : []; },
     hasOnlyPartialDays(field) { return !this.currentRows(field).length && this.partialRows(field).length > 0; },
     averageLabel(field) { return averageNutrientLabel(this.currentRows(field), field); },
     sampleAccessibleLabel(field) {
@@ -53,7 +55,7 @@ export default {
     hasComparablePeriods(field) { return this.currentRows(field).length > 0 && this.previousRows(field).length > 0; },
     changeAccessibleLabel(field) {
       if (this.hasOnlyPartialDays(field)) {
-        const coverage = this.partialRows(field).map(row => `${dayjs(row.date).format('YYYY-MM-DD')} ${nutrientCoverage(row, field).foodsWithValues}/${row.nutrients.totalFoods} foods${row.nutrients.mealsWithoutFoods ? `; ${row.nutrients.mealsWithoutFoods} meal(s) without foods` : ''}`).join(', ');
+        const coverage = this.partialRows(field).map(row => `${dayjs(row.date).format('YYYY-MM-DD')} ${nutrientCoverage(row, field)?.foodsWithValues ?? 'unknown'}/${row.nutrients.totalFoods} foods${row.nutrients.mealsWithoutFoods ? `; ${row.nutrients.mealsWithoutFoods} meal(s) without foods` : ''}`).join(', ');
         return `${field.label} current 30 days: recorded partial lower bound from ${coverage}; zero fully covered days; change versus previous 30 days unavailable`;
       }
       if (!this.currentRows(field).length) return 'Current 30d: no data';
@@ -65,10 +67,11 @@ export default {
       if (!this.hasComparablePeriods(field) || field.key === 'omega3Milligrams' || !this.targetStatus(field)?.className) return '';
       const change = this.changeLabel(field);
       if (change === '0') return '';
-      const minimum = field.targetKey !== 'carbohydrate' && field.targetKey !== 'fat' && field.key !== 'saltGrams';
+      const minimum = field.targetKey !== 'carbohydrate' && field.targetKey !== 'fat' && !['saltGrams', 'saturatedFatGrams'].includes(field.key);
       return change.startsWith('+') === minimum ? 'good' : 'bad';
     },
     targetStatus(field) {
+      if (field.key === 'saturatedFatGrams') return saturatedFatTrendStatus(this.currentRows(field), field, this.saturatedFatLimit);
       if (!this.targets) return null;
       if (field.key === 'omega3Milligrams') {
         const evidence = this.summaries.filter(row => !dayjs(row.date).isBefore(dayjs(this.dateKey).subtract(29, 'day'), 'day') && !dayjs(row.date).isAfter(this.dateKey, 'day'));
@@ -85,12 +88,14 @@ export default {
       this.error = null;
       const from = dayjs(this.dateKey).subtract(59, 'day').format('YYYY-MM-DD');
       try {
-        const [summaries, targets] = await Promise.all([
-          nutritionService.get_daily_summaries(from, this.dateKey), nutritionService.get_targets(this.dateKey).catch(() => null)
+        const [summaries, targets, preferences] = await Promise.all([
+          nutritionService.get_daily_summaries(from, this.dateKey), nutritionService.get_targets(this.dateKey).catch(() => null),
+          mealService.get_rating_preferences().catch(() => null)
         ]);
         if (requestId === this.requestId) {
           this.summaries = summaries;
           this.targets = targets;
+          this.saturatedFatLimit = preferences?.saturatedFatEnergyPercent ?? null;
         }
       } catch (error) { if (requestId === this.requestId) this.error = error.message; }
       finally { if (requestId === this.requestId) this.loading = false; }
