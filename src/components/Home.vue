@@ -856,7 +856,7 @@
                     </div>
                   </div>
                   <span v-if="meal.macroSummary()" class="meal-entry-macros">{{ meal.macroSummary() }}</span>
-                  <NutrientSummary :summary="nutrient_summary([meal])" compact />
+                  <NutrientSummary :summary="nutrient_summary([meal])" :meals="[meal]" compact />
                   <div v-if="meal.dishes.length" class="meal-entry-dishes">
                     <span v-for="dish in meal.dishes" :key="dish.id">{{ dish.name }} · {{ dish.calories }} kcal</span>
                   </div>
@@ -868,7 +868,7 @@
                   <span>{{ format_nutrition_value(get_meal_calories_total(daily_status.date)) }} kcal</span>
                 </div>
                 <span v-if="get_meal_macro_summary(daily_status.date)" class="meal-total-macros">{{ get_meal_macro_summary(daily_status.date) }}</span>
-                <NutrientSummary :summary="nutrient_summary(get_meals_for(daily_status.date))" :date="daily_status.date" :completed="can_open_reflection()" daily />
+                <NutrientSummary :summary="nutrient_summary(get_meals_for(daily_status.date))" :meals="get_meals_for(daily_status.date)" :date="daily_status.date" :completed="can_open_reflection()" daily />
               </section>
               <div class="p-grid">
                 <div class="p-col-5">Previous Week Calories: </div>

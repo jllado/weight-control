@@ -23,7 +23,7 @@
       <details class="day-nutrients">
         <summary>Nutrients</summary>
         <p>{{ macros }}</p>
-        <NutrientSummary :summary="nutrients" compact include_total />
+        <NutrientSummary :summary="nutrients" :meals="draft" compact include_total />
       </details>
       <p v-if="occupied" role="alert">This day already has meals. Refresh the target status or return to the dashboard to review them.</p>
       <p v-if="error" role="alert" class="error">{{ error }}</p>
