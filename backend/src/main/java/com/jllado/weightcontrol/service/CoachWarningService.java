@@ -26,16 +26,16 @@ public class CoachWarningService {
     private final ObjectMapper mapper;
     private final WarningMetricEvaluator metricEvaluator;
     private final WarningCreationEligibility creationEligibility;
-    private final BloodPressureReflectionWarnings pressureWarnings;
+    private final ReflectionWarningProposals proposals;
 
-    public CoachWarningService(CoachWarningRepository warnings, CoachWarningRevisionRepository revisions, EntityManager entityManager, ObjectMapper mapper, WarningMetricEvaluator metricEvaluator, WarningCreationEligibility creationEligibility, BloodPressureReflectionWarnings pressureWarnings) {
+    public CoachWarningService(CoachWarningRepository warnings, CoachWarningRevisionRepository revisions, EntityManager entityManager, ObjectMapper mapper, WarningMetricEvaluator metricEvaluator, WarningCreationEligibility creationEligibility, ReflectionWarningProposals proposals) {
         this.warnings = warnings;
         this.revisions = revisions;
         this.entityManager = entityManager;
         this.mapper = mapper;
         this.metricEvaluator = metricEvaluator;
         this.creationEligibility = creationEligibility;
-        this.pressureWarnings = pressureWarnings;
+        this.proposals = proposals;
     }
 
     @Transactional(readOnly = true)
@@ -44,11 +44,12 @@ public class CoachWarningService {
         if (view == WarningView.REVISIONS && id == null) throw new BadRequestException("Warning id is required for revisions");
         if (view == WarningView.ACTIVE) {
             var active = active(user);
-            var proposal = pressureWarnings.proposal(user, LocalDate.now(DateTimes.USER_ZONE), active);
-            return new WarningReadResponse(active.stream().map(this::current).toList(), 0, false, hasHistory(user), proposal);
+            var currentProposals = proposals.current(user, LocalDate.now(DateTimes.USER_ZONE), active);
+            return new WarningReadResponse(active.stream().map(this::current).toList(), 0, false, hasHistory(user),
+                currentProposals.bloodPressure(), currentProposals.weight());
         }
         var result = view == WarningView.HISTORY ? history(user, page) : revisions(user, id, page);
-        return new WarningReadResponse(result.items(), result.page(), result.hasMore(), hasHistory(user), null);
+        return new WarningReadResponse(result.items(), result.page(), result.hasMore(), hasHistory(user), null, null);
     }
 
     public WarningResponse write(User user, WarningWriteRequest request) {
@@ -171,8 +172,8 @@ public class CoachWarningService {
     }
 
     private void requireStandaloneType(CoachWarningType type) {
-        if (type == CoachWarningType.BLOOD_PRESSURE_TREND)
-            throw new BadRequestException("Review the blood pressure trend warning in a confirmed reflection");
+        if (type.reflectionManaged())
+            throw new BadRequestException("Review this warning in a confirmed reflection");
     }
 
     private void lock(User user) {

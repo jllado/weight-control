@@ -1,6 +1,8 @@
 package com.jllado.weightcontrol.repository;
 
 import com.jllado.weightcontrol.domain.Routine;
+import com.jllado.weightcontrol.domain.RoutineAutomaticTrigger;
+import com.jllado.weightcontrol.domain.RoutineCadence;
 import com.jllado.weightcontrol.domain.User;
 import jakarta.persistence.LockModeType;
 import java.util.List;
@@ -12,6 +14,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface RoutineRepository extends JpaRepository<Routine, Long> {
     List<Routine> findByUserOrderByStartDateAsc(User user);
+    Optional<Routine> findFirstByUserAndCadenceAndAutomaticTriggerOrderByStartDateAsc(User user, RoutineCadence cadence, RoutineAutomaticTrigger trigger);
     Optional<Routine> findFirstByUserOrderByStartDateAsc(User user);
     Optional<Routine> findFirstByUserOrderByStartDateDesc(User user);
     Optional<Routine> findFirstByUserAndLastTimeDateIsNotNullOrderByLastTimeDateDesc(User user);

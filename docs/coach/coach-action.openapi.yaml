@@ -815,7 +815,7 @@ paths:
     post:
       operationId: saveReflection
       summary: Save a daily reflection or a confirmed weekly reflection
-      description: DAILY and WEEKLY require current warningReview. DAILY summary ≤200, rationale ≤500, findings ≤120, next action ≤200; confirmed:true is required for WEEKLY and for DAILY with a bloodPressureProposal, otherwise optional for DAILY. Validation failure requires correction and fresh confirmation.
+      description: DAILY and WEEKLY require current warningReview. DAILY summary ≤200, rationale ≤500, findings ≤120, next action ≤200; confirmed:true is required for WEEKLY or any supplied trend proposal, otherwise optional for DAILY. Validation failure requires correction and fresh confirmation.
       x-openai-isConsequential: true
       parameters:
         - name: date
@@ -882,7 +882,7 @@ paths:
     get:
       operationId: getCoachWarnings
       summary: Read active warnings, resolved history or review revisions
-      description: For DAILY and WEEKLY reflections read ACTIVE. If bloodPressureProposal is present, show its dated Home averages, then include its supplied newWarning or existingReview unchanged in the reflection confirmation. Only saveReflection applies it.
+      description: Read ACTIVE for warnings and reflections. An absent bloodPressureProposal or weightProposal means none today for that type, even when the reflection date is incomplete. Show each present assessment.evidence and include its supplied entry unchanged in one confirmed saveReflection.
       parameters:
         - name: view
           in: query
@@ -904,7 +904,7 @@ paths:
     post:
       operationId: saveCoachWarning
       summary: Create, update or resolve a standalone Coach warning
-      description: Reflection reviews and all BLOOD_PRESSURE_TREND changes use saveReflection. Send one create/update/resolve payload, with id for update/resolve. Reuse create UUID only for exact retries. Update/resolve needs the retrieved version. Standalone writes need no separate confirmation.
+      description: Reflection reviews and all BLOOD_PRESSURE_TREND or WEIGHT_TREND changes use saveReflection. Send one create/update/resolve payload, with id for update/resolve. Reuse create UUID only for exact retries. Update/resolve needs the retrieved version. Standalone writes need no separate confirmation.
       x-openai-isConsequential: false
       requestBody:
         required: true
@@ -5534,7 +5534,7 @@ components:
         skipped: {type: boolean, description: Preserve explicit skipped sets and intervals; do not treat them as completed work.}
     WarningType:
       type: string
-      enum: [RECOVERY_STRAIN, SLEEP_DISRUPTION, MOOD_DECLINE, ROUTINE_DISRUPTION, NUTRITION_IMBALANCE, TRAINING_STRAIN, PAIN_INCREASE, HEALTH_CHANGE, BLOOD_PRESSURE_TREND]
+      enum: [RECOVERY_STRAIN, SLEEP_DISRUPTION, MOOD_DECLINE, ROUTINE_DISRUPTION, NUTRITION_IMBALANCE, TRAINING_STRAIN, PAIN_INCREASE, HEALTH_CHANGE, BLOOD_PRESSURE_TREND, WEIGHT_TREND]
     WarningMetricReview:
       type: object
       additionalProperties: false
@@ -5638,16 +5638,21 @@ components:
         hasMore: {type: boolean}
         hasHistory: {type: boolean}
         bloodPressureProposal:
-          type: object
-          description: Dated Home trend comparison for the next reflection. Its assessment.evidence gives the readings to show. Copy the supplied entry to warningReview.newWarnings or warningReview.reviews.
-          required: [action]
-          properties:
-            action: {type: string, enum: [CREATE, REVIEW, RESOLVE]}
-            newWarning: {$ref: "#/components/schemas/NewWarningReview"}
-            existingReview: {$ref: "#/components/schemas/ExistingWarningReview"}
-          oneOf:
-            - required: [newWarning]
-            - required: [existingReview]
+          $ref: "#/components/schemas/ReflectionWarningProposal"
+          description: The dated previous and current Home pressure averages and stages are in assessment.evidence.
+        weightProposal:
+          $ref: "#/components/schemas/ReflectionWarningProposal"
+          description: Show the last measured weight/date (or its absence) and all dated reasons together in assessment.evidence.
+    ReflectionWarningProposal:
+      type: object
+      required: [action]
+      properties:
+        action: {type: string, enum: [CREATE, REVIEW, RESOLVE]}
+        newWarning: {$ref: "#/components/schemas/NewWarningReview"}
+        existingReview: {$ref: "#/components/schemas/ExistingWarningReview"}
+      oneOf:
+        - required: [newWarning]
+        - required: [existingReview]
 
   parameters:
     HealthEntryType:

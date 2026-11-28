@@ -34,21 +34,21 @@ public class DailyWarningReviewService {
     private final CoachWarningRepository repository;
     private final CoachWarningService warnings;
     private final Clock clock;
-    private final BloodPressureReflectionWarnings pressureWarnings;
+    private final ReflectionWarningProposals proposals;
     private final WarningMetricEvaluator metricEvaluator;
 
     @Autowired
-    public DailyWarningReviewService(EntityManager entityManager, CoachWarningRepository repository, CoachWarningService warnings, WarningMetricEvaluator metricEvaluator, BloodPressureReflectionWarnings pressureWarnings) {
-        this(entityManager, repository, warnings, Clock.systemUTC(), metricEvaluator, pressureWarnings);
+    public DailyWarningReviewService(EntityManager entityManager, CoachWarningRepository repository, CoachWarningService warnings, WarningMetricEvaluator metricEvaluator, ReflectionWarningProposals proposals) {
+        this(entityManager, repository, warnings, Clock.systemUTC(), metricEvaluator, proposals);
     }
 
-    DailyWarningReviewService(EntityManager entityManager, CoachWarningRepository repository, CoachWarningService warnings, Clock clock, WarningMetricEvaluator metricEvaluator, BloodPressureReflectionWarnings pressureWarnings) {
+    DailyWarningReviewService(EntityManager entityManager, CoachWarningRepository repository, CoachWarningService warnings, Clock clock, WarningMetricEvaluator metricEvaluator, ReflectionWarningProposals proposals) {
         this.entityManager = entityManager;
         this.repository = repository;
         this.warnings = warnings;
         this.clock = clock;
         this.metricEvaluator = metricEvaluator;
-        this.pressureWarnings = pressureWarnings;
+        this.proposals = proposals;
     }
 
     void lockOwner(User user) {
@@ -64,7 +64,7 @@ public class DailyWarningReviewService {
         for (CoachWarning warning : repository.findByUserAndStatusOrderByTypeAsc(user, CoachWarningStatus.ACTIVE)) {
             active.put(warning.getId(), warning);
         }
-        pressureWarnings.validate(user, request, active.values(), confirmed);
+        proposals.validate(user, request, active.values(), confirmed);
         Set<Long> reviewed = new HashSet<>();
         for (ExistingWarningReview entry : request.reviews()) {
             WarningResponse current = warnings.current(user, entry.id());
@@ -121,15 +121,15 @@ public class DailyWarningReviewService {
     private WarningProgress progress(WarningAssessment assessment, LocalDate reviewedDate, long version, boolean initialReview, CoachWarningType type) {
         var metrics = assessment.metricsReview();
         var status = metricEvaluator.evaluate(metrics, reviewedDate, null);
-        boolean homePressure = type == CoachWarningType.BLOOD_PRESSURE_TREND;
+        boolean reflectionManaged = type.reflectionManaged();
         var direction = switch (status) {
             case MET -> WarningDirection.RESOLVED;
             case UNKNOWN -> WarningDirection.INSUFFICIENT_EVIDENCE;
-            case NOT_MET -> homePressure ? assessment.direction() : WarningDirection.UNCHANGED;
+            case NOT_MET -> reflectionManaged ? assessment.direction() : WarningDirection.UNCHANGED;
         };
         return new WarningProgress(direction, assessment.assessment(), assessment.evidence(), assessment.nextAction(),
             assessment.resolutionCriteria(), assessment.criteriaProgress(), assessment.recentStart(), assessment.recentEnd(),
-            homePressure ? assessment.priorStart() : null, homePressure ? assessment.priorEnd() : null,
+            reflectionManaged ? assessment.priorStart() : null, reflectionManaged ? assessment.priorEnd() : null,
             assessment.criteriaChangeReason(), status == WarningGoalStatus.MET ? metrics.shortStatus() : null,
             reviewedDate, version, initialReview, metrics, status, java.time.Instant.now());
     }

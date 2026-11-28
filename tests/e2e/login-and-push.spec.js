@@ -8567,6 +8567,76 @@ test('blood pressure warning shows both Home averages in the dashboard and saved
     await verifyCard(page.getByRole('region', {name: 'Warning progress'}), 'reflection');
 });
 
+test('weight warning keeps the last weigh-in and overlapping dated reasons together in Home and reflections', async ({page}, testInfo) => {
+    const reviewedDate = '2026-11-22';
+    const evidence = [
+        'Last weight: 70.2 kg on 2026-11-07.',
+        '15 days since the last weigh-in on 2026-11-07.',
+        'Missed 2 of the last 4 completed scheduled weeks (2026-10-31 to 2026-11-06, 2026-11-14 to 2026-11-20).'
+    ].join('\n');
+    const neverMeasured = [
+        'No weight measurement recorded through 2026-10-24.',
+        'Missed 2 of the last 2 completed scheduled weeks (2026-10-10 to 2026-10-16, 2026-10-17 to 2026-10-23).'
+    ].join('\n');
+    const snapshot = (date, evidence, count, goalStatus, shortStatus, windowEnd = date) => ({
+        id: 10, type: 'WEIGHT_TREND', status: goalStatus === 'MET' ? 'RESOLVED' : 'ACTIVE', createdAt: '2026-10-24T10:00:00Z',
+        progress: {reviewedDate: date, reviewedAt: date + 'T10:00:00Z', evidence, goalStatus,
+            metricsReview: {windowDays: 1, windowEnd, todayComplete: count !== null, shortStatus,
+                metrics: [{key: 'activeWeightReasons', label: 'Active weight warning reasons', source: 'WEIGHT.scheduledWarningReasons',
+                    aggregation: 'LATEST', unit: 'reasons', coveredDays: count === null ? 0 : 1, value: count, maximum: 0}]}}
+    });
+    const current = snapshot(reviewedDate, evidence, 2, 'NOT_MET', 'Multiple weight warning reasons apply.');
+    await mockAuthenticatedDashboard(page, reviewedDate);
+    await page.route('**/api/coach-warnings', route => route.fulfill({json: {active: [{...current, content: {evidence}}], hasHistory: false}}));
+    await openSpaRoute(page, '/');
+    const indicator = page.getByRole('button', {name: 'Current Coach warnings: 1 warning, Weight trend'});
+    await indicator.click();
+    const dialog = page.getByRole('dialog', {name: 'Current Coach warnings'});
+    await expect(dialog).not.toHaveClass(/p-dialog-enter-active/);
+    const verifyCurrent = async (container, view) => {
+        await expect(container.getByRole('article')).toHaveCount(1);
+        const card = container.getByRole('article', {name: 'Weight trend warning progress'});
+        await expect(card.getByText('Reviewed 22 Nov 2026', {exact: true})).toBeVisible();
+        await expect(card.getByText('Goals not met', {exact: true})).toBeVisible();
+        await expect(card.getByRole('table')).toHaveCount(0);
+        await expect(card).not.toContainText(current.progress.metricsReview.shortStatus);
+        await expect(card.getByText(evidence, {exact: true})).toBeVisible();
+        for (const width of [376, 390, 575, 640, 960, 1280]) {
+            await page.setViewportSize({width, height: 900});
+            await expect.poll(() => card.evaluate(el => el.scrollWidth <= el.clientWidth && document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+            if (width === 376 || width === 1280) await container.screenshot({path: testInfo.outputPath(`weight-warning-${view}-${width}.png`), animations: 'disabled'});
+        }
+    };
+    await verifyCurrent(dialog, 'dashboard');
+    await dialog.getByRole('button', {name: 'Close', exact: true}).last().click();
+    await expect(indicator).toBeFocused();
+    const reflection = (date, title, warning) => ({...reflectionArchiveFixture(1)[0], reflectionDate: date, title,
+        warningReview: {reviewedDate: date, items: [warning]}});
+    const earlierDate = '2026-10-24';
+    const earlierTitle = 'Before the first weigh-in';
+    const clear = snapshot('2026-12-05', 'Last weight: 69 kg on 2026-12-05.\nAs of 2026-12-05: No weight warning reasons apply.', 0, 'MET', 'No weight warning reasons apply.');
+    const unknown = snapshot('2026-10-25', 'No weight measurement recorded through 2026-10-25.\nAs of 2026-10-25: Weight history is insufficient for reassessment.', null, 'UNKNOWN', 'Weight history is insufficient for reassessment.', '2026-10-24');
+    await mockReflectionResponses(page, [
+        reflection(clear.progress.reviewedDate, 'Regular weigh-ins resumed', clear),
+        reflection(reviewedDate, 'Latest review', current),
+        reflection(unknown.progress.reviewedDate, 'Insufficient history', unknown),
+        reflection(earlierDate, earlierTitle, snapshot(earlierDate, neverMeasured, 1, 'NOT_MET', 'One weight warning reason applies.'))
+    ], true, clear.progress.reviewedDate);
+    await openSpaRoute(page, '/reflections?date=' + reviewedDate);
+    const review = page.getByRole('region', {name: 'Warning progress'});
+    await verifyCurrent(review, 'reflection');
+    await page.locator('.history-item').filter({hasText: earlierTitle}).click();
+    await expect(review.getByText(neverMeasured, {exact: true})).toBeVisible();
+    await expect(review).not.toContainText(/\bkg\b|days since the last weigh-in|One weight warning reason applies/);
+    for (const [title, warning, badge] of [['Insufficient history', unknown, 'Unknown'], ['Regular weigh-ins resumed', clear, 'Goals met']]) {
+        await page.locator('.history-item').filter({hasText: title}).click();
+        await expect(review.getByText(badge, {exact: true})).toBeVisible();
+        await expect(review.getByText(warning.progress.evidence, {exact: true})).toBeVisible();
+        await expect(review.getByRole('table')).toHaveCount(0);
+        await expect(review.getByText(warning.progress.metricsReview.shortStatus, {exact: true})).toHaveCount(0);
+    }
+});
+
 test('improving calorie wording survives current and saved warning reloads without resolving the goal', async ({page}, testInfo) => {
     const warning = nutritionWarning();
     warning.progress.direction = 'UNCHANGED';
