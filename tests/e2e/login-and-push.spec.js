@@ -14198,12 +14198,12 @@ test('dashboard keeps only compact 30-day nutrient averages below fasting in sta
     await expect(trends).toContainText('30 mg');
     await expect(trends).not.toContainText('30-day averages ending');
     await expect(trends.locator('.nutrient-trend-row > .p-col-5')).toHaveText([
-        '30-day Protein:', '30-day Carbs:', '30-day Fat:', '30-day Vitamin D:', '30-day Omega-3:', '30-day Magnesium:', '30-day Fiber:', '30-day Salt:'
+        'Trend Protein:', 'Trend Carbs:', 'Trend Fat:', 'Trend Saturated fat:', 'Trend Vitamin D:', 'Trend Omega-3:', 'Trend Magnesium:', 'Trend Fiber:', 'Trend Salt:'
     ]);
     await expect(trends).not.toContainText('7-day');
-    await expect(trends.locator('.trend-change .sr-only, .trend-change-reason.sr-only')).toHaveCount(8);
+    await expect(trends.locator('.trend-change .sr-only, .trend-change-reason.sr-only')).toHaveCount(9);
     await expect(trends.locator('.trend-day-count')).toHaveCount(0);
-    await expect(trends.locator('.trend-sample.sr-only')).toHaveCount(8);
+    await expect(trends.locator('.trend-sample.sr-only')).toHaveCount(9);
     await expect(trends.getByRole('button')).toHaveCount(0);
     await expect(trends).not.toContainText('No current target');
     await expect(trends).not.toContainText('Targets unavailable');
@@ -14296,13 +14296,13 @@ test('daily totals and sparse nutrient trends separate complete Omega-3 from par
     await expect(fiber).toBeFocused();
     const trends = page.getByRole('region', {name: 'Nutrient trends'});
     await expect(trends.getByRole('heading')).toHaveCount(0);
-    await expect(trends.locator('.nutrient-trend-row')).toHaveCount(8);
-    const omega = trends.locator('.nutrient-trend-row').filter({hasText: '30-day Omega-3:'});
+    await expect(trends.locator('.nutrient-trend-row')).toHaveCount(9);
+    const omega = trends.locator('.nutrient-trend-row').filter({hasText: 'Trend Omega-3:'});
     await expect(omega).toContainText('1000 mg/day');
     await expect(omega.locator('.trend-sample')).toContainText('1 fully covered day');
     await expect(omega.locator('.trend-change > span[aria-hidden="true"]')).toHaveText('−1000');
     await expect(omega.locator('.trend-change')).not.toHaveClass(/good|bad/);
-    const fiberTrend = trends.locator('.nutrient-trend-row').filter({hasText: '30-day Fiber:'});
+    const fiberTrend = trends.locator('.nutrient-trend-row').filter({hasText: 'Trend Fiber:'});
     await expect(fiberTrend.locator('.trend-average')).toHaveText('—');
     await expect(fiberTrend.locator('.trend-sample')).toContainText('zero fully covered days');
     await expect(fiberTrend.locator('.trend-change')).toHaveCount(0);
@@ -14397,6 +14397,64 @@ test('daily nutrient values match trend colors while preserving partial totals',
     await expect(daily.locator('.target-met, .target-missed')).toHaveCount(0);
 });
 
+for (const scenario of [
+    {name: 'meets the exact saved ceiling', zeroDayCalories: 1300, previousGrams: 12, change: '−4', direction: 'good', status: 'target-met'},
+    {name: 'exceeds the saved ceiling by a fraction', zeroDayCalories: 1299, previousGrams: 6, change: '+2', direction: 'bad', status: 'target-missed'},
+    {name: 'keeps the average without preferences or a prior period', zeroDayCalories: 1300, preferencesUnavailable: true, change: '—'},
+    {name: 'keeps the average when covered-day calories are unavailable', zeroDayCalories: null, previousGrams: 8, change: '0'}
+]) {
+    test(`saturated fat trend ${scenario.name}`, async ({page}, testInfo) => {
+        const date = '2026-08-12';
+        await mockAuthenticatedDashboard(page, date, {dashboardResponse: {...dashboard, anchorDate: date,
+            dailyStatus: dashboardDailyStatus(date), lastCompletedDashboardDate: date}});
+        await page.route('**/api/meals/rating-preferences', route => route.fulfill(scenario.preferencesUnavailable
+            ? {status: 503, json: {message: 'Preferences unavailable'}} : {json: {...defaultMealPreferences, saturatedFatEnergyPercent: 8}}));
+        const day = (date, saturatedFatGrams, calories, nutrients = {}) => ({date, calories, completed: true,
+            nutrients: {saturatedFatGrams, totalFoods: 1, saturatedFatCoverage: {foodsWithValues: 1, estimatedFoods: 0},
+                mealsWithoutFoods: 0, unitemizedSaturatedFatEstimates: [], ...nutrients}});
+        // The three eligible days total 24 g. At 2700 kcal that is exactly 8% of their combined energy.
+        const rows = [
+            day('2026-06-13', 100, 2000),
+            ...(scenario.previousGrams == null ? [] : [day('2026-06-14', scenario.previousGrams - 3, 1300), day('2026-07-13', scenario.previousGrams + 3, 700)]),
+            day('2026-07-14', 0, scenario.zeroDayCalories),
+            day('2026-08-06', 26, 2800, {totalFoods: 2}),
+            day('2026-08-07', null, 2200, {saturatedFatCoverage: {foodsWithValues: 0, estimatedFoods: 0}}),
+            {...day('2026-08-08', 40, 2000), completed: false},
+            day('2026-08-09', 20, 2100, {mealsWithoutFoods: 1}),
+            day('2026-08-11', 16, 700, {saturatedFatCoverage: {foodsWithValues: 1, estimatedFoods: 1}}),
+            day(date, 8, 700, {totalFoods: 0, mealsWithoutFoods: 1, saturatedFatCoverage: {foodsWithValues: 0, estimatedFoods: 0},
+                unitemizedSaturatedFatEstimates: [{mealType: 'LUNCH', mealSequence: 1, grams: 8, source: 'Comparable meal'}]}),
+            day('2026-08-13', 100, 2000)
+        ];
+        await page.route('**/api/nutrition/daily-summaries?*', route => route.fulfill({json: rows}));
+        await openSpaRoute(page, '/');
+        await page.locator('.home-panels-tabs').getByRole('tab', {name: 'Nutrition'}).click();
+        const trends = page.getByRole('region', {name: 'Nutrient trends'});
+        const row = trends.locator('.nutrient-trend-row').filter({hasText: 'Trend Saturated fat:'});
+        const average = row.locator('.trend-average');
+        await expect(average).toHaveText('8 g/day');
+        await expect(row.locator('.trend-sample')).toContainText(`3 fully covered days in current 30 days; ${scenario.previousGrams == null ? 'zero' : '2'} fully covered days in previous 30 days`);
+        const change = row.locator('.trend-change');
+        await expect(change.locator('[aria-hidden="true"]')).toHaveText(scenario.change);
+        if (scenario.status) {
+            await expect(average).toHaveClass(new RegExp(scenario.status));
+            await expect(row.getByRole('status')).toContainText('8%');
+            await expect(change).toHaveClass(new RegExp(scenario.direction));
+        } else {
+            await expect(average).not.toHaveClass(/target-met|target-missed/);
+            await expect(change).not.toHaveClass(/good|bad/);
+        }
+        if (scenario.previousGrams == null) await expect(change.locator('.sr-only')).toContainText('Prior 30d: no data');
+        if (scenario.status === 'target-met') {
+            for (const width of [390, 1280]) {
+                await page.setViewportSize({width, height: 900});
+                expect(await row.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+                await trends.screenshot({path: testInfo.outputPath(`saturated-fat-trend-${width}.png`)});
+            }
+        }
+    });
+}
+
 test('omega-3 trends assess independent nutrient evidence and keep signed deltas neutral', async ({page}, testInfo) => {
     await mockAuthenticatedDashboard(page, '2026-08-12', {dashboardResponse: {...dashboard, anchorDate: '2026-08-12',
         dailyStatus: dashboardDailyStatus('2026-08-12'), lastCompletedDashboardDate: '2026-08-12'}});
@@ -14412,7 +14470,7 @@ test('omega-3 trends assess independent nutrient evidence and keep signed deltas
     let targets = {targets: {omega3: {value: null}, epaDha: {value: 250}, ala: {value: 1600}},
         overrides: {macros: {proteinGrams: null, fatPercentage: null}}};
     await page.route('**/api/nutrition/targets?*', route => route.fulfill({json: targets}));
-    const trend = () => page.getByRole('region', {name: 'Nutrient trends'}).locator('.nutrient-trend-row').filter({hasText: '30-day Omega-3:'});
+    const trend = () => page.getByRole('region', {name: 'Nutrient trends'}).locator('.nutrient-trend-row').filter({hasText: 'Trend Omega-3:'});
     async function openTrends() {
         await openSpaRoute(page, '/');
         await page.locator('.home-panels-tabs').getByRole('tab', {name: 'Nutrition'}).click();
@@ -14483,7 +14541,7 @@ test('omega-3 trend assessment remains independent of missing total values and t
     await page.route('**/api/nutrition/targets?*', route => route.fulfill({json: {
         targets: {omega3: {value: 1}, epaDha: {value: 250}, ala: {value: 1600}}, overrides: {macros: {proteinGrams: null, fatPercentage: null}}
     }}));
-    const trend = page.getByRole('region', {name: 'Nutrient trends'}).locator('.nutrient-trend-row').filter({hasText: '30-day Omega-3:'});
+    const trend = page.getByRole('region', {name: 'Nutrient trends'}).locator('.nutrient-trend-row').filter({hasText: 'Trend Omega-3:'});
     for (const scenario of [
         {nutrients: complete, label: 'Goal met', className: 'target-met'},
         {nutrients: {...complete, omega3Milligrams: 3000, epaDhaMilligrams: 200}, label: 'Below goal', className: 'target-missed'},
@@ -14538,7 +14596,7 @@ test('nutrient trends show signed numeric deltas for covered days', async ({page
     await expect(rows.nth(0).locator('.trend-change')).toHaveClass(/good/);
     await expect(rows.nth(1).locator('.trend-change')).toHaveClass(/bad/);
     await expect(rows.nth(2).locator('.trend-change')).toHaveClass(/bad/);
-    await expect(rows.nth(3).locator('.trend-change')).not.toHaveClass(/good|bad/);
+    await expect(rows.filter({hasText: 'Trend Vitamin D:'}).locator('.trend-change')).not.toHaveClass(/good|bad/);
     await expect(page.locator('.trend-calorie-change')).toBeVisible();
     const typography = await page.locator('.trend-calorie-change, .nutrient-trend-row .trend-change').evaluateAll(elements => elements.map(element => ({fontSize: getComputedStyle(element).fontSize, lineHeight: getComputedStyle(element).lineHeight, gap: getComputedStyle(element).marginLeft})));
     expect(typography.slice(1).every(style => style.fontSize === typography[0].fontSize && style.lineHeight === typography[0].lineHeight && style.gap === typography[0].gap)).toBe(true);
@@ -14772,7 +14830,7 @@ test('nutrient trends average covered days and describe missing and estimated ev
     await openSpaRoute(page, '/');
     await page.locator('.home-panels-tabs').getByRole('tab', {name: 'Nutrition'}).click();
     const trends = page.getByRole('region', {name: 'Nutrient trends'});
-    await expect(trends.locator('.nutrient-trend-row')).toHaveCount(8);
+    await expect(trends.locator('.nutrient-trend-row')).toHaveCount(9);
     for (const width of [320, 376, 390, 575, 640, 960, 1280]) {
         await page.setViewportSize({width, height: 900});
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -18029,7 +18087,7 @@ test('salt daily lower bounds and completed-day trends retain strict limits inde
     await expect(value).toHaveText('≥ 5 g');
     await expect(value).toHaveClass(/target-missed/);
     await expect(page.locator('.meal-entry').nth(1).getByRole('button', {name: /^Salt details:/})).toHaveText('0 g');
-    const trend = page.getByRole('region', {name: 'Nutrient trends'}).locator('.nutrient-trend-row').filter({hasText: '30-day Salt:'});
+    const trend = page.getByRole('region', {name: 'Nutrient trends'}).locator('.nutrient-trend-row').filter({hasText: 'Trend Salt:'});
     await expect(trend.locator('.trend-average')).toHaveText('2.5 g/day');
     await expect(trend.locator('.trend-average')).toHaveClass(/target-met/);
     await expect(trend.locator('.trend-sample')).toContainText('2 fully covered days');

@@ -9,12 +9,13 @@ export const legacyNutrientFields = [
     {key: 'omega3Milligrams', label: 'Total omega-3 (legacy)', unit: 'mg', coverageKey: 'omega3Coverage'},
     {key: 'magnesiumMilligrams', label: 'Magnesium', unit: 'mg', coverageKey: 'magnesiumCoverage'}
 ];
+export const saturatedFatField = {key: 'saturatedFatGrams', label: 'Saturated fat', unit: 'g', sourceKey: 'saturatedFatSource', estimatedKey: 'saturatedFatEstimated', coverageKey: 'saturatedFatCoverage'};
 export const newNutrientFields = [
     {key: 'epaDhaMilligrams', label: 'Omega-3 (EPA+DHA)', unit: 'mg', sourceKey: 'epaDhaSource', estimatedKey: 'epaDhaEstimated', coverageKey: 'epaDhaCoverage'},
     {key: 'alaMilligrams', label: 'ALA', unit: 'mg', sourceKey: 'alaSource', estimatedKey: 'alaEstimated', coverageKey: 'alaCoverage'},
     {key: 'fiberGrams', label: 'Fiber', unit: 'g', sourceKey: 'fiberSource', estimatedKey: 'fiberEstimated', coverageKey: 'fiberCoverage'},
     {key: 'saltGrams', label: 'Salt', unit: 'g', sourceKey: 'saltSource', estimatedKey: 'saltEstimated', coverageKey: 'saltCoverage'},
-    {key: 'saturatedFatGrams', label: 'Saturated fat', unit: 'g', sourceKey: 'saturatedFatSource', estimatedKey: 'saturatedFatEstimated', coverageKey: 'saturatedFatCoverage'}
+    saturatedFatField
 ];
 export const nutrientFields = [legacyNutrientFields[0], legacyNutrientFields[2], ...newNutrientFields];
 export const totalOmega3Field = {...legacyNutrientFields[1], label: 'Omega-3'};
