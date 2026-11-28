@@ -14,6 +14,7 @@ public interface BloodPressureRepository extends JpaRepository<BloodPressure, Lo
     Optional<BloodPressure> findFirstByUserAndMeasuredAtLessThanOrderByMeasuredAtDesc(User user, OffsetDateTime measuredAt);
     Optional<BloodPressure> findFirstByUserAndMeasuredAtGreaterThanOrderByMeasuredAtAsc(User user, OffsetDateTime measuredAt);
     Optional<BloodPressure> findFirstByUserAndMeasuredAtLessThanEqualOrderByMeasuredAtDesc(User user, OffsetDateTime measuredAt);
+    List<BloodPressure> findByUserAndMeasuredAtLessThanOrderByMeasuredAtAsc(User user, OffsetDateTime endExclusive);
     List<BloodPressure> findByUserAndMeasuredAtGreaterThanEqualAndMeasuredAtLessThanOrderByMeasuredAtAsc(User user, OffsetDateTime startInclusive, OffsetDateTime endExclusive);
     boolean existsByUserAndMeasuredAtGreaterThanEqualAndMeasuredAtLessThan(User user, OffsetDateTime startInclusive, OffsetDateTime endExclusive);
     long countByUser(User user);

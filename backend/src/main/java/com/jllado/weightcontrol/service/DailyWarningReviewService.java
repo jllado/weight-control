@@ -34,23 +34,28 @@ public class DailyWarningReviewService {
     private final CoachWarningRepository repository;
     private final CoachWarningService warnings;
     private final Clock clock;
+    private final BloodPressureReflectionWarnings pressureWarnings;
     private final WarningMetricEvaluator metricEvaluator;
 
     @Autowired
-    public DailyWarningReviewService(EntityManager entityManager, CoachWarningRepository repository, CoachWarningService warnings, WarningMetricEvaluator metricEvaluator) {
-        this(entityManager, repository, warnings, Clock.systemUTC(), metricEvaluator);
+    public DailyWarningReviewService(EntityManager entityManager, CoachWarningRepository repository, CoachWarningService warnings, WarningMetricEvaluator metricEvaluator, BloodPressureReflectionWarnings pressureWarnings) {
+        this(entityManager, repository, warnings, Clock.systemUTC(), metricEvaluator, pressureWarnings);
     }
 
-    DailyWarningReviewService(EntityManager entityManager, CoachWarningRepository repository, CoachWarningService warnings, Clock clock, WarningMetricEvaluator metricEvaluator) {
+    DailyWarningReviewService(EntityManager entityManager, CoachWarningRepository repository, CoachWarningService warnings, Clock clock, WarningMetricEvaluator metricEvaluator, BloodPressureReflectionWarnings pressureWarnings) {
         this.entityManager = entityManager;
         this.repository = repository;
         this.warnings = warnings;
         this.clock = clock;
         this.metricEvaluator = metricEvaluator;
+        this.pressureWarnings = pressureWarnings;
     }
 
-    public WarningReviewSnapshot review(User user, WarningReviewEnvelope request) {
+    void lockOwner(User user) {
         entityManager.find(User.class, user.getId(), LockModeType.PESSIMISTIC_WRITE);
+    }
+
+    WarningReviewSnapshot reviewLocked(User user, WarningReviewEnvelope request, boolean confirmed) {
         if (!request.reviewedDate().equals(LocalDate.now(clock.withZone(DateTimes.USER_ZONE)))) {
             throw new BadRequestException("Warning review date must be today's date in Europe/Madrid");
         }
@@ -59,6 +64,7 @@ public class DailyWarningReviewService {
         for (CoachWarning warning : repository.findByUserAndStatusOrderByTypeAsc(user, CoachWarningStatus.ACTIVE)) {
             active.put(warning.getId(), warning);
         }
+        pressureWarnings.validate(user, request, active.values(), confirmed);
         Set<Long> reviewed = new HashSet<>();
         for (ExistingWarningReview entry : request.reviews()) {
             WarningResponse current = warnings.current(user, entry.id());
@@ -90,12 +96,12 @@ public class DailyWarningReviewService {
         List<WarningReviewItem> items = new ArrayList<>();
         for (ExistingWarningReview entry : request.reviews()) {
             CoachWarning warning = active.get(entry.id());
-            WarningProgress progress = progress(entry.assessment(), request.reviewedDate(), entry.version() + 1, false);
+            WarningProgress progress = progress(entry.assessment(), request.reviewedDate(), entry.version() + 1, false, warning.getType());
             WarningContent content = new WarningContent(progress.assessment(), progress.evidence(), progress.nextAction(), warning.getOnsetDate(), request.reviewedDate(), progress.metricsReview());
             items.add(item(warnings.reviewDaily(user, entry.id(), entry.version(), content, progress)));
         }
         for (NewWarningReview entry : request.newWarnings()) {
-            WarningProgress progress = progress(entry.assessment(), request.reviewedDate(), 0, true);
+            WarningProgress progress = progress(entry.assessment(), request.reviewedDate(), 0, true, entry.type());
             WarningContent content = new WarningContent(progress.assessment(), progress.evidence(), progress.nextAction(), entry.onsetDate(), request.reviewedDate(), progress.metricsReview());
             WarningResponse created = warnings.create(user, new CreateWarningRequest(entry.requestKey(), entry.type(), content), progress);
             items.add(item(created));
@@ -112,14 +118,19 @@ public class DailyWarningReviewService {
             throw new BadRequestException("Warning evidence dates must match the rolling metric window");
     }
 
-    private WarningProgress progress(WarningAssessment assessment, LocalDate reviewedDate, long version, boolean initialReview) {
+    private WarningProgress progress(WarningAssessment assessment, LocalDate reviewedDate, long version, boolean initialReview, CoachWarningType type) {
         var metrics = assessment.metricsReview();
         var status = metricEvaluator.evaluate(metrics, reviewedDate, null);
-        var direction = status == WarningGoalStatus.MET ? WarningDirection.RESOLVED
-            : status == WarningGoalStatus.UNKNOWN ? WarningDirection.INSUFFICIENT_EVIDENCE : WarningDirection.UNCHANGED;
+        boolean homePressure = type == CoachWarningType.BLOOD_PRESSURE_TREND;
+        var direction = switch (status) {
+            case MET -> WarningDirection.RESOLVED;
+            case UNKNOWN -> WarningDirection.INSUFFICIENT_EVIDENCE;
+            case NOT_MET -> homePressure ? assessment.direction() : WarningDirection.UNCHANGED;
+        };
         return new WarningProgress(direction, assessment.assessment(), assessment.evidence(), assessment.nextAction(),
             assessment.resolutionCriteria(), assessment.criteriaProgress(), assessment.recentStart(), assessment.recentEnd(),
-            null, null, assessment.criteriaChangeReason(), status == WarningGoalStatus.MET ? metrics.shortStatus() : null,
+            homePressure ? assessment.priorStart() : null, homePressure ? assessment.priorEnd() : null,
+            assessment.criteriaChangeReason(), status == WarningGoalStatus.MET ? metrics.shortStatus() : null,
             reviewedDate, version, initialReview, metrics, status, java.time.Instant.now());
     }
 

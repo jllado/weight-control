@@ -1,5 +1,6 @@
 import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc.js';
+import {madridClockTimestamp} from './MadridClock.js';
 
 dayjs.extend(utc);
 
@@ -18,13 +19,9 @@ export function sleepMidpointMinutes(start, end, startOffset, endOffset) {
     return midpoint.getUTCHours() * 60 + midpoint.getUTCMinutes() + midpoint.getUTCSeconds() / 60 + midpoint.getUTCMilliseconds() / 60000;
 }
 
-const madridClock = new Intl.DateTimeFormat('en-GB', {timeZone: 'Europe/Madrid',
-    year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23'});
-
 function localClockTimestamp(date, offsetSeconds) {
     if (offsetSeconds != null) return date.getTime() + offsetSeconds * 1000;
-    const parts = Object.fromEntries(madridClock.formatToParts(date).map(part => [part.type, part.value]));
-    return Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day), Number(parts.hour), Number(parts.minute), Number(parts.second), date.getUTCMilliseconds());
+    return madridClockTimestamp(date);
 }
 
 export function sleepEditorValue(date, offsetSeconds) {

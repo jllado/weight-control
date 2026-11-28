@@ -8,7 +8,7 @@
     </header>
     <div class="warning-dates">
       <p>Triggered <time v-if="warning.createdAt" :datetime="warning.createdAt">{{ trigger_date }}</time><span v-else>Not recorded</span></p>
-      <p v-if="review" :aria-label="assessment_label" :title="assessment_label">Last {{ review.windowDays }} days</p>
+      <p v-if="review" :aria-label="assessment_label" :title="assessment_label">{{ review_period }}</p>
     </div>
     <div class="warning-metrics">
       <table v-if="review" class="warning-goal-table" :aria-label="`${label} current metrics and goals`">
@@ -22,6 +22,7 @@
         </tbody>
       </table>
       <p class="warning-short-status">{{ review ? review.shortStatus : 'Progress not recorded.' }}</p>
+      <p v-if="is_pressure_trend" class="warning-short-status">{{ progress.evidence }}</p>
     </div>
   </article>
 </template>
@@ -42,19 +43,24 @@ export default {
   computed: {
     progress() { return this.warning.progress; },
     review() { return this.progress?.metricsReview; },
+    is_pressure_trend() { return this.warning.type === 'BLOOD_PRESSURE_TREND'; },
     label() { return warningLabel(this.warning.type); },
     trigger_date() { return this.warning.createdAt ? madridDate.format(new Date(this.warning.createdAt)) : null; },
     goal_status() { return this.review ? this.progress.goalStatus : 'UNKNOWN'; },
     status_label() { return statusLabels[this.goal_status]; },
     status_icon() { return {MET: 'pi pi-check', NOT_MET: 'pi pi-exclamation-circle', UNKNOWN: 'pi pi-question-circle'}[this.goal_status]; },
+    review_period() {
+      return this.is_pressure_trend ? `Reviewed ${dayjs(this.progress.reviewedDate).format('D MMM YYYY')}` : `Last ${this.review.windowDays} days`;
+    },
     metric_heading() {
       const aggregations = new Set(this.review.metrics.map(metric => metric.aggregation));
       return aggregations.size === 1 ? {SUM: 'Total', MEAN: 'Daily average', COUNT: 'Count', LATEST: 'Latest'}[this.review.metrics[0].aggregation] : 'Metric';
     },
     assessment_label() {
+      const assessed = this.progress.reviewedAt ? `${madridTimestamp.format(new Date(this.progress.reviewedAt))} Europe/Madrid` : dayjs(`${this.progress.reviewedDate}T00:00:00`).format('D MMM YYYY');
+      if (this.is_pressure_trend) return `Home trend reviewed ${assessed}.`;
       const end = dayjs(`${this.review.windowEnd}T00:00:00`);
       const start = end.subtract(this.review.windowDays - 1, 'day');
-      const assessed = this.progress.reviewedAt ? `${madridTimestamp.format(new Date(this.progress.reviewedAt))} Europe/Madrid` : dayjs(`${this.progress.reviewedDate}T00:00:00`).format('D MMM YYYY');
       return `${start.format('D MMM YYYY')} – ${end.format('D MMM YYYY')}. Assessed ${assessed}.`;
     }
   },
@@ -79,7 +85,8 @@ export default {
       return (metric.minimum == null || metric.value >= metric.minimum) && (metric.maximum == null || metric.value <= metric.maximum) ? 'MET' : 'NOT_MET';
     },
     metric_accessible_label(metric) {
-      return `Current ${metric.label}: ${metric.value == null ? 'Not recorded' : `${metric.value} ${metric.unit}`}. ${metricStatusLabels[this.metric_status(metric)]}. ${metric.coveredDays} of ${this.review.windowDays} days recorded.`;
+      const current = `Current ${metric.label}: ${metric.value == null ? 'Not recorded' : `${metric.value} ${metric.unit}`}. ${metricStatusLabels[this.metric_status(metric)]}.`;
+      return this.is_pressure_trend ? current : `${current} ${metric.coveredDays} of ${this.review.windowDays} days recorded.`;
     }
   }
 };

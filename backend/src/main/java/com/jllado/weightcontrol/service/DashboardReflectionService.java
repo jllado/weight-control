@@ -107,8 +107,10 @@ public class DashboardReflectionService {
                 .map(violation -> violation.getPropertyPath() + " " + violation.getMessage())
                 .sorted().collect(java.util.stream.Collectors.joining("; ")));
         }
+        // Establish the owner lock before the first consistent read in this save transaction.
+        warningReviewService.lockOwner(user);
         validateEligibleDate(user, reflectionDate);
-        var warningReview = warningReviewService.review(user, request.warningReview());
+        var warningReview = warningReviewService.reviewLocked(user, request.warningReview(), Boolean.TRUE.equals(request.confirmed()));
         DashboardReflection reflection = reflectionRepository.findByUserAndReflectionDate(user, reflectionDate)
             .orElseGet(() -> {
                 DashboardReflection created = new DashboardReflection();

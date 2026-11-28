@@ -8478,6 +8478,95 @@ for (const width of [390, 1280]) {
     });
 }
 
+test.describe('Home blood pressure trend from a Pacific browser', () => {
+    test.use({timezoneId: 'America/Los_Angeles'});
+
+    for (const {name, date, readings, stage, upper, lower} of [
+        {
+            name: 'clamped month and selected Madrid day end', date: '2026-03-31',
+            readings: [
+                ['2026-02-28T01:59+01:00', 160, 100], ['2026-02-28T02:00+01:00', 120, 79],
+                ['2026-03-31T14:00+02:00', 121, 80], ['2026-03-31T23:59+02:00', 120, 80],
+                ['2026-04-01T00:00+02:00', 190, 121]
+            ], stage: 'ELEVATED', upper: '120.33 mm Hg -39.67', lower: '79.67 mm Hg -20.33'
+        },
+        {
+            name: 'nonexistent spring cutoff advances by the DST gap', date: '2026-04-29',
+            readings: [
+                ['2026-03-29T01:59+01:00', 110, 70], ['2026-03-29T03:00+02:00', 130, 80],
+                ['2026-04-29T18:00+02:00', 132, 82]
+            ], stage: 'HIGH', upper: '131 mm Hg +21', lower: '81 mm Hg +11'
+        },
+        {
+            name: 'repeated autumn hour starts the comparison at the earlier instant', date: '2026-12-30',
+            readings: [
+                ['2026-10-25T02:29+02:00', 180, 100], ['2026-10-25T02:30+02:00', 110, 70],
+                ['2026-10-25T02:15+01:00', 130, 90], ['2026-11-25T02:30+01:00', 120, 80],
+                ['2026-12-30T09:00+01:00', 126, 83]
+            ], stage: 'HIGH', upper: '126 mm Hg +6', lower: '83 mm Hg +3'
+        }
+    ]) {
+        test(name, async ({page}) => {
+            await mockAuthenticatedDashboard(page, date);
+            const rows = readings.map(([date, upper, lower], id) => ({id, date, upper, lower, lostUpper: 0, lostLower: 0})).reverse();
+            await page.route('**/api/blood-pressures', route => route.fulfill({json: rows}));
+            await openSpaRoute(page, '/?tab=body&date=' + date);
+            const pressure = page.locator('.p-panel').filter({has: page.getByText('Last Pressure', {exact: true})});
+            for (const [label, value] of [['Trend Status:', stage], ['Trend Upper:', upper], ['Trend Lower:', lower]]) {
+                await expect(pressure.getByText(label, {exact: true}).locator('+ div')).toHaveText(value);
+            }
+        });
+    }
+});
+
+test('blood pressure warning shows both Home averages in the dashboard and saved reflection', async ({page}, testInfo) => {
+    const reviewedDate = '2026-08-13';
+    const evidence = 'Previous Home average as of 2026-08-12: 119/77 mmHg (NORMAL), readings 2026-08-01 to 2026-08-01. Current Home average as of 2026-08-13: 123.5/78 mmHg (ELEVATED), readings 2026-08-01 to 2026-08-13.';
+    const shortStatus = 'Home blood pressure trend is ELEVATED.';
+    const snapshot = {
+        id: 9, type: 'BLOOD_PRESSURE_TREND', status: 'ACTIVE', version: 0, createdAt: '2026-08-13T09:00:00Z',
+        progress: {reviewedDate, reviewedAt: '2026-08-13T09:00:00Z', evidence, goalStatus: 'NOT_MET',
+            metricsReview: {windowDays: 1, windowEnd: reviewedDate, todayComplete: true, shortStatus, metrics: [
+                {key: 'homeSystolic', label: 'Systolic trend', aggregation: 'LATEST', unit: 'mmHg', coveredDays: 1, value: 123.5, maximum: 120},
+                {key: 'homeDiastolic', label: 'Diastolic trend', aggregation: 'LATEST', unit: 'mmHg', coveredDays: 1, value: 78, maximum: 80}
+            ]}}
+    };
+    const readings = [['2026-07-02', 118, 76], ['2026-08-01', 119, 77], [reviewedDate, 128, 79]]
+        .map(([date, upper, lower], index) => ({id: index + 1, date: date + 'T09:00:00Z', upper, lower, lostUpper: 0, lostLower: 0}));
+    await mockAuthenticatedDashboard(page, reviewedDate);
+    await page.route('**/api/blood-pressures', route => route.fulfill({json: readings}));
+    await page.route('**/api/coach-warnings', route => route.fulfill({json: {active: [{...snapshot, content: {evidence}}], hasHistory: false}}));
+    await openSpaRoute(page, '/?tab=body&date=' + reviewedDate);
+    const pressure = page.locator('.p-panel').filter({has: page.getByText('Last Pressure', {exact: true})});
+    await expect(pressure).toContainText(/Trend Status:\s*ELEVATED/);
+    await expect(pressure).toContainText(/Trend Upper:\s*123\.5 mm Hg/);
+    await expect(pressure).toContainText(/Trend Lower:\s*78 mm Hg/);
+    const indicator = page.getByRole('button', {name: 'Current Coach warnings: 1 warning, Blood pressure trend'});
+    await indicator.click();
+    const dialog = page.getByRole('dialog', {name: 'Current Coach warnings'});
+    await expect(dialog).not.toHaveClass(/p-dialog-enter-active/);
+    const verifyCard = async (container, view) => {
+        const card = container.getByRole('article', {name: 'Blood pressure trend warning progress'});
+        await expect(card.getByText('Reviewed 13 Aug 2026', {exact: true})).toBeVisible();
+        await expect(card.getByRole('cell', {name: /Current Systolic trend.*Goal not met/})).toHaveText('123.5');
+        await expect(card.getByRole('cell', {name: /Current Diastolic trend.*Goal met/})).toHaveText('78');
+        await expect(card.getByText(evidence, {exact: true})).toBeVisible();
+        await expect(card.getByText(shortStatus, {exact: true})).toBeVisible();
+        for (const width of [376, 390, 640, 960, 1280]) {
+            await page.setViewportSize({width, height: 900});
+            await expect.poll(() => card.evaluate(el => el.scrollWidth <= el.clientWidth && document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+            if (width === 376 || width === 1280) await container.screenshot({path: testInfo.outputPath(`blood-pressure-${view}-${width}.png`), animations: 'disabled'});
+        }
+    };
+    await verifyCard(dialog, 'dashboard');
+    await dialog.getByRole('button', {name: 'Close', exact: true}).last().click();
+    await expect(indicator).toBeFocused();
+    const reflection = {...reflectionArchiveFixture(1)[0], warningReview: {reviewedDate, items: [snapshot]}};
+    await mockAuthenticatedReflections(page, reflection);
+    await openSpaRoute(page, '/reflections?date=' + reviewedDate);
+    await verifyCard(page.getByRole('region', {name: 'Warning progress'}), 'reflection');
+});
+
 test('improving calorie wording survives current and saved warning reloads without resolving the goal', async ({page}, testInfo) => {
     const warning = nutritionWarning();
     warning.progress.direction = 'UNCHANGED';

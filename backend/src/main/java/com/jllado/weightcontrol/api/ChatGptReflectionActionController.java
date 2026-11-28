@@ -112,8 +112,9 @@ public class ChatGptReflectionActionController {
         @PathVariable @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
         @Valid @RequestBody SaveReflectionRequest request
     ) {
-        return actionNotifications.execute(currentUserService.requireUser(), "Reflection saved", "/reflections",
-            () -> ReflectionResponse.from(reflectionService.save(currentUserService.requireUser(), date, request))
+        var user = currentUserService.requireUser();
+        return actionNotifications.execute(user, "Reflection saved", "/reflections",
+            () -> ReflectionResponse.from(reflectionService.save(user, date, request))
         );
     }
 
@@ -130,8 +131,9 @@ public class ChatGptReflectionActionController {
         @PathVariable @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
         @Valid @RequestBody SaveWeeklyReflectionRequest request
     ) {
-        return actionNotifications.execute(currentUserService.requireUser(), "Weekly reflection saved", "/weekly-summaries?date=" + date,
-            () -> weeklyReflectionService.save(currentUserService.requireUser(), date, request)
+        var user = currentUserService.requireUser();
+        return actionNotifications.execute(user, "Weekly reflection saved", "/weekly-summaries?date=" + date,
+            () -> weeklyReflectionService.save(user, date, request)
         );
     }
 }

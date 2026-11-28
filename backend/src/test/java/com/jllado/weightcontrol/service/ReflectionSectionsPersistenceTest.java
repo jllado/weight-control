@@ -4,6 +4,9 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jllado.weightcontrol.api.dto.CoachDtos.ReflectionsContext;
+import com.jllado.weightcontrol.api.dto.CoachDtos.WarningView;
+import com.jllado.weightcontrol.domain.BloodPressure;
+import com.jllado.weightcontrol.repository.BloodPressureRepository;
 import com.jllado.weightcontrol.api.dto.CoachDtos.CreateWarningRequest;
 import com.jllado.weightcontrol.api.dto.CoachDtos.WarningContent;
 import com.jllado.weightcontrol.api.dto.CoachDtos.UpdateWarningRequest;
@@ -24,6 +27,10 @@ import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import com.jllado.weightcontrol.util.DateTimes;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -52,8 +59,202 @@ class ReflectionSectionsPersistenceTest {
     @Autowired ObjectMapper json;
     @Autowired DashboardReflectionRepository records;
     @Autowired CoachWarningService warnings;
+    @Autowired BloodPressureRepository pressures;
     @Autowired GptActionNotificationService actionNotifications;
     @Autowired InAppNotificationRepository notifications;
+
+    @Test
+    void confirmedReflectionsFollowTheHomePressureEpisodeWithOtherWarningsAndRejectStaleEvidence() {
+        var today = LocalDate.now(DateTimes.USER_ZONE);
+        var selected = today.minusDays(1);
+        var owner = user("pressure-reflection-" + UUID.randomUUID() + "@example.com", selected);
+        snapshots.getOrBuild(owner, selected);
+        pressure(owner, today.minusDays(80), 120);
+        pressure(owner, today.minusDays(40), 120);
+        var baseline = pressure(owner, today.minusDays(5), 120);
+        var elevated = pressure(owner, today, 130);
+        var other = warnings.create(owner, new CreateWarningRequest(UUID.randomUUID(), CoachWarningType.HEALTH_CHANGE,
+            new WarningContent("Existing health change.", "Separate evidence.", "Continue recording.", selected, today,
+                WarningMetricFixtures.review(today, false))));
+        var otherReview = new ExistingWarningReview(other.id(), other.version(), assessment(today, WarningDirection.UNCHANGED));
+        var first = warnings.read(owner, WarningView.ACTIVE, null, 0).bloodPressureProposal();
+        assertEquals("CREATE", first.action().name());
+        assertEquals(first, warnings.read(owner, WarningView.ACTIVE, null, 0).bloodPressureProposal());
+        assertEquals(1, warnings.overview(owner).active().size());
+        assertTrue(first.newWarning().assessment().evidence().contains("120/75 mmHg (NORMAL)"));
+        assertTrue(first.newWarning().assessment().evidence().contains("125/75 mmHg (ELEVATED)"));
+        assertNull(warnings.read(owner, WarningView.HISTORY, null, 0).bloodPressureProposal());
+        var original = new WarningReviewEnvelope(today, List.of(otherReview), List.of(first.newWarning()));
+        var section = new ReflectionSection("Reviewed evidence.", "Continue recording.");
+        var missing = new WarningReviewEnvelope(today, List.of(otherReview), List.of());
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,
+            () -> reflections.save(owner, selected, confirmed(section, missing)));
+        assertThrows(BadRequestException.class, () -> reflections.save(owner, selected, withReview(section, original)));
+        assertTrue(reflections.find(owner, selected).isEmpty());
+
+        var high = pressure(owner, today, 160);
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,
+            () -> reflections.save(owner, selected, confirmed(section, original)));
+        var latest = warnings.read(owner, WarningView.ACTIVE, null, 0).bloodPressureProposal();
+        assertEquals(first.newWarning().requestKey(), latest.newWarning().requestKey());
+        assertTrue(latest.newWarning().assessment().evidence().contains("136.67/75 mmHg (HIGH)"));
+        var actual = new WarningReviewEnvelope(today, List.of(otherReview), List.of(latest.newWarning()));
+        var saved = reflections.save(owner, selected, confirmed(section, actual)).getWarningReview();
+        var created = saved.items().stream().filter(item -> item.type() == CoachWarningType.BLOOD_PRESSURE_TREND).findFirst().orElseThrow();
+        assertEquals(latest.newWarning().assessment().evidence(), created.progress().evidence());
+        assertEquals(WarningDirection.WORSENING, created.progress().direction());
+        assertEquals(latest.newWarning().assessment().priorEnd(), created.progress().priorEnd());
+        assertEquals(2, saved.items().size());
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,
+            () -> reflections.save(owner, selected, confirmed(section, actual)));
+        var remaining = warnings.read(owner, WarningView.ACTIVE, null, 0).bloodPressureProposal();
+        assertEquals("REVIEW", remaining.action().name());
+        assertEquals(created.id(), remaining.existingReview().id());
+        assertEquals(created.version(), remaining.existingReview().version());
+        var nextOther = new ExistingWarningReview(other.id(), 1L, otherReview.assessment());
+        var next = new WarningReviewEnvelope(today, List.of(nextOther, remaining.existingReview()), List.of());
+        reflections.save(owner, selected, confirmed(section, next));
+        assertEquals(2, warnings.revisions(owner, created.id(), 0).items().size());
+        assertThrows(BadRequestException.class, () -> warnings.update(owner, created.id(),
+            new UpdateWarningRequest(1L, other.content())));
+
+        pressures.deleteAll(List.of(high, elevated, baseline));
+        var unknown = warnings.read(owner, WarningView.ACTIVE, null, 0).bloodPressureProposal();
+        assertEquals("REVIEW", unknown.action().name());
+        assertEquals(WarningDirection.INSUFFICIENT_EVIDENCE, unknown.existingReview().assessment().direction());
+        assertNull(unknown.existingReview().assessment().metricsReview().metrics().getFirst().value());
+        var reviewed = reflections.save(owner, selected, confirmed(section, new WarningReviewEnvelope(today,
+            List.of(new ExistingWarningReview(other.id(), 2L, otherReview.assessment()), unknown.existingReview()), List.of())));
+        assertEquals(CoachWarningStatus.ACTIVE, reviewed.getWarningReview().items().stream()
+            .filter(item -> item.id().equals(created.id())).findFirst().orElseThrow().status());
+
+        pressure(owner, today, 115);
+        var normal = warnings.read(owner, WarningView.ACTIVE, null, 0).bloodPressureProposal();
+        assertEquals("RESOLVE", normal.action().name());
+        assertEquals(created.id(), normal.existingReview().id());
+        var resolve = confirmed(section, new WarningReviewEnvelope(today,
+            List.of(new ExistingWarningReview(other.id(), 3L, otherReview.assessment()), normal.existingReview()), List.of()));
+        assertThrows(BadRequestException.class, () -> actionNotifications.execute(owner, "Reflection saved", "/reflections", () -> {
+            reflections.save(owner, selected, resolve);
+            throw new BadRequestException("Later write rejected");
+        }));
+        assertEquals(2, warnings.current(owner, created.id()).version());
+        reflections.save(owner, selected, resolve);
+        assertEquals(CoachWarningStatus.RESOLVED, warnings.current(owner, created.id()).status());
+        assertNull(warnings.read(owner, WarningView.ACTIVE, null, 0).bloodPressureProposal());
+        assertEquals(other.id(), warnings.overview(owner).active().getFirst().id());
+    }
+
+    @Test
+    void confirmedNormalAndRaisedTrendsOnTheSameDayCreateSeparateWarningEpisodes() {
+        var today = LocalDate.now(DateTimes.USER_ZONE);
+        var selected = today.minusDays(1);
+        var owner = user("recurring-pressure-" + UUID.randomUUID() + "@example.com", selected);
+        snapshots.getOrBuild(owner, selected);
+        pressure(owner, today.minusDays(50), 119);
+        pressure(owner, selected, 119);
+        pressure(owner, today, 126, 8);
+        var section = new ReflectionSection("Reviewed evidence.", "Continue recording.");
+        var first = warnings.read(owner, WarningView.ACTIVE, null, 0).bloodPressureProposal().newWarning();
+        assertTrue(first.assessment().evidence().contains("122.5/75 mmHg (ELEVATED)"));
+        var create = confirmed(section, new WarningReviewEnvelope(today, List.of(), List.of(first)));
+        var original = reflections.save(owner, selected, create).getWarningReview().items().getFirst();
+
+        pressure(owner, today, 110, 10);
+        var recovered = warnings.read(owner, WarningView.ACTIVE, null, 0).bloodPressureProposal().existingReview();
+        assertEquals(original.id(), recovered.id());
+        assertTrue(recovered.assessment().evidence().contains("118.33/75 mmHg (NORMAL)"));
+        var resolve = confirmed(section, new WarningReviewEnvelope(today, List.of(recovered), List.of()));
+        var resolved = reflections.save(owner, selected, resolve).getWarningReview().items().getFirst();
+        assertEquals(CoachWarningStatus.RESOLVED, resolved.status());
+
+        pressure(owner, today, 150, 12);
+        var recurrence = warnings.read(owner, WarningView.ACTIVE, null, 0).bloodPressureProposal();
+        assertNotNull(recurrence);
+        var next = recurrence.newWarning();
+        assertNotNull(next);
+        assertEquals(first.onsetDate(), next.onsetDate());
+        assertNotEquals(first.requestKey(), next.requestKey());
+        assertTrue(next.assessment().evidence().contains("118.33/75 mmHg (NORMAL)"));
+        assertTrue(next.assessment().evidence().contains("126.25/75 mmHg (ELEVATED)"));
+        assertEquals(next, warnings.read(owner, WarningView.ACTIVE, null, 0).bloodPressureProposal().newWarning());
+        assertEquals(409, assertThrows(org.springframework.web.server.ResponseStatusException.class,
+            () -> reflections.save(owner, selected, create)).getStatusCode().value());
+        assertEquals(409, assertThrows(org.springframework.web.server.ResponseStatusException.class,
+            () -> reflections.save(owner, selected, resolve)).getStatusCode().value());
+        assertTrue(warnings.overview(owner).active().isEmpty());
+
+        var second = reflections.save(owner, selected, confirmed(section, new WarningReviewEnvelope(today, List.of(), List.of(next))))
+            .getWarningReview().items().getFirst();
+        assertNotEquals(original.id(), second.id());
+        assertEquals(second.id(), warnings.overview(owner).active().getFirst().id());
+        assertEquals(original.id(), warnings.history(owner, 0).items().getFirst().id());
+        assertEquals(second.id(), warnings.read(owner, WarningView.ACTIVE, null, 0).bloodPressureProposal().existingReview().id());
+        assertEquals(2, warnings.revisions(owner, original.id(), 0).items().size());
+        assertEquals(1, warnings.revisions(owner, second.id(), 0).items().size());
+    }
+
+    @Test
+    void concurrentConfirmedWeeklyProposalsCreateOnePressureWarningAndOneReflection() throws Exception {
+        var today = LocalDate.now(DateTimes.USER_ZONE);
+        var owner = user("weekly-pressure-" + UUID.randomUUID() + "@example.com", today.minusDays(1));
+        pressure(owner, today.minusDays(55), 115);
+        pressure(owner, today.minusDays(5), 115);
+        pressure(owner, today, 150);
+        var proposal = warnings.read(owner, WarningView.ACTIVE, null, 0).bloodPressureProposal();
+        assertNotNull(proposal);
+        var summary = new com.jllado.weightcontrol.domain.SavedWeeklySummary();
+        summary.setUser(owner);
+        summary.setFridayDate(today.with(java.time.temporal.TemporalAdjusters.previous(java.time.DayOfWeek.FRIDAY)));
+        summary.setCreatedAt(Instant.now());
+        summary.setSnapshotJson("{}");
+        weeklySummaries.saveAndFlush(summary);
+        var section = new com.jllado.weightcontrol.api.dto.WeeklyReflectionDtos.WeeklyReflectionSection("Recorded evidence.", "Keep recording.");
+        var request = new com.jllado.weightcontrol.api.dto.WeeklyReflectionDtos.SaveWeeklyReflectionRequest(true, "Weekly review",
+            "Reviewed records.", section, section, section, section, section, section, List.of("Continue"),
+            new WarningReviewEnvelope(today, List.of(), List.of(proposal.newWarning())));
+        var start = new CyclicBarrier(2);
+        Callable<Integer> save = () -> {
+            start.await(10, TimeUnit.SECONDS);
+            try {
+                weeklyReflections.save(owner, summary.getFridayDate(), request);
+                return 200;
+            } catch (org.springframework.web.server.ResponseStatusException conflict) {
+                return conflict.getStatusCode().value();
+            }
+        };
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var a = executor.submit(save);
+            var b = executor.submit(save);
+            assertEquals(List.of(200, 409), java.util.stream.Stream.of(a.get(20, TimeUnit.SECONDS),
+                b.get(20, TimeUnit.SECONDS)).sorted().toList());
+        }
+        var warning = warnings.overview(owner).active().getFirst();
+        assertEquals(1, warnings.revisions(owner, warning.id(), 0).items().size());
+        assertEquals(warning.id(), weeklyRecords.findByWeeklySummary(summary).orElseThrow().getWarningReview().items().getFirst().id());
+    }
+
+    private BloodPressure pressure(User user, LocalDate date, int systolic) {
+        return pressure(user, date, systolic, 12);
+    }
+
+    private BloodPressure pressure(User user, LocalDate date, int systolic, int hour) {
+        var pressure = new BloodPressure();
+        pressure.setUser(user);
+        pressure.setMeasuredAt(date.atTime(hour, 0).atZone(DateTimes.USER_ZONE).toOffsetDateTime());
+        pressure.setUpper(systolic);
+        pressure.setLower(75);
+        pressure.setLostUpper(0);
+        pressure.setLostLower(0);
+        return pressures.saveAndFlush(pressure);
+    }
+
+    private SaveReflectionRequest confirmed(ReflectionSection section, WarningReviewEnvelope review) {
+        var request = withReview(section, review);
+        return new SaveReflectionRequest(request.title(), request.summary(), request.planProgressScore(),
+            request.planProgressRationale(), request.positiveSignals(), request.watchouts(), request.nextActions(),
+            request.meals(), request.workouts(), review, true);
+    }
 
     @Test
     void weeklyReviewAndWarningResolveCommitTogetherAndRollbackOnLaterFailure() {
