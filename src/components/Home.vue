@@ -186,7 +186,16 @@
           <div class="dashboard-date-actions">
             <Button icon="pi pi-arrow-left" label="Previous Day" class="p-button-outlined p-button-secondary dashboard-navigation-button" @click="previous_daily_status" :disabled="(this.day_navigation_loading) || (this.is_day_navigation_loading())" :loading="this.day_navigation_loading" />
             <Button icon="pi pi-plus" label="New Day" class="p-button-outlined dashboard-navigation-button" @click="new_daily_status" :disabled="(this.day_navigation_loading) || (this.daily_status.isToday() || this.is_day_navigation_loading())" :loading="this.day_navigation_loading" />
-            <Button v-if="!this.can_show_reflection_advice()" icon="chatgpt-icon" :pt="{icon: {'aria-hidden': true}}" label="Reflection" class="p-button-outlined dashboard-reflection-button" @click="request_reflection" :disabled="!this.can_open_reflection() || this.dashboard_completion_loading || this.is_day_navigation_loading()" />
+            <Button v-if="saved_home_reflection" class="p-button-outlined p-button-success dashboard-reflection-button dashboard-saved-reflection"
+                    :aria-label="`View saved reflection for ${reflection_date_key}${saved_home_reflection.planProgressScore ? ', rated ' + saved_home_reflection.planProgressScore + ' out of 10' : ''}`"
+                    :disabled="dashboard_completion_loading || is_day_navigation_loading()" @click="$router.push({name: 'Reflection', query: {date: reflection_date_key}})">
+              <i class="pi pi-check" aria-hidden="true"></i>
+              <span>Reflection</span><strong v-if="saved_home_reflection.planProgressScore">{{ saved_home_reflection.planProgressScore }}/10</strong>
+              <i class="pi pi-angle-right" aria-hidden="true"></i>
+            </Button>
+            <Button v-else-if="home_reflection_state === 'error'" label="Retry reflection" class="p-button-outlined dashboard-reflection-button" @click="load_home_reflection" />
+            <Button v-else-if="!this.can_show_reflection_advice()" icon="chatgpt-icon" :pt="{icon: {'aria-hidden': true}}" label="Reflection" class="p-button-outlined dashboard-reflection-button"
+                    @click="request_reflection" :disabled="!can_open_reflection() || home_reflection_state !== 'ready' || dashboard_completion_loading || is_day_navigation_loading()" />
             <Button v-else icon="chatgpt-icon" :pt="{icon: {'aria-hidden': true}}" label="Ask for advice" class="p-button-outlined dashboard-reflection-button dashboard-reflection-advice-button" @click="ask_for_advice" :disabled="!this.reflection_overview.actionConfigured || this.dashboard_completion_loading || this.is_day_navigation_loading()" />
             <Button v-if="this.can_toggle_dashboard_completion()"
                     :label="this.is_selected_date_completed() ? 'Undo Completed Day' : 'Mark Completed Day'"
@@ -1409,6 +1418,9 @@ export default {
       workout_plan_review_due_date: null,
       reflection_overview: null,
       latest_reflection: null,
+      home_reflection: null,
+      home_reflection_state: 'loading',
+      home_reflection_request: 0,
       active_dashboard_tab: dashboardDeepLink(this.$route.query)?.index ?? (this.$route.query.tab === 'calories' ? 6 : 0),
       dashboard_tab_loading: {},
       loaded_dashboard_tabs: {routines: true},
@@ -1423,6 +1435,8 @@ export default {
   },
   computed: {
     dashboard_date_key() { return this.daily_status ? dayjs(this.daily_status.date).format('YYYY-MM-DD') : null; },
+    reflection_date_key() { return this.daily_status ? madrid_date(this.daily_status.date) : null; },
+    saved_home_reflection() { return this.home_reflection?.reflectionDate === this.reflection_date_key ? this.home_reflection : null; },
     sauna_action_label() {
       if (this.sauna_saved_date) return 'Refresh saved sauna';
       return this.pending_sauna ? `Retry sauna for ${dayjs(this.pending_sauna.workoutDate).format('DD/MM/YYYY')}` : 'Add sauna';
@@ -1612,6 +1626,10 @@ export default {
     }
   },
   watch: {
+    reflection_date_key() {
+      this.home_reflection = null;
+      this.load_home_reflection();
+    },
     'daily_status.date'(date) {
       this.load_weekly_calorie_plan(date);
       if (this.loaded_dashboard_tabs.calories) this.load_calorie_trends();
@@ -1630,6 +1648,8 @@ export default {
     }
   },
   async mounted() {
+    document.addEventListener('visibilitychange', this.refresh_visible_home_reflection);
+    window.addEventListener('focus', this.refresh_visible_home_reflection);
     window.addEventListener('timed-workout-saved', this.refresh_timed_workout);
     this.state.loading = true;
     const deepLink = dashboardDeepLink(this.$route.query);
@@ -1661,6 +1681,9 @@ export default {
     await this.record_decision_outcome_shortcut();
   },
   beforeUnmount() {
+    document.removeEventListener('visibilitychange', this.refresh_visible_home_reflection);
+    window.removeEventListener('focus', this.refresh_visible_home_reflection);
+    this.home_reflection_request++;
     window.removeEventListener('timed-workout-saved', this.refresh_timed_workout);
     this.charts_observer?.disconnect();
     clearInterval(this.fasting_duration_timer);
@@ -2870,8 +2893,27 @@ export default {
     can_show_reflection_advice() {
       return !this.can_open_reflection() && !!this.latest_reflection;
     },
+    refresh_visible_home_reflection() {
+      if (document.visibilityState === 'visible') this.load_home_reflection();
+    },
+    async load_home_reflection() {
+      const date = this.reflection_date_key;
+      const request = ++this.home_reflection_request;
+      this.home_reflection_state = 'loading';
+      if (!date) return;
+      try {
+        const reflection = await reflectionService.get(date);
+        if (request !== this.home_reflection_request) return;
+        this.home_reflection = reflection;
+        this.home_reflection_state = 'ready';
+      } catch (error) {
+        if (request !== this.home_reflection_request) return;
+        this.home_reflection_state = 'error';
+        this.handle_error(error);
+      }
+    },
     request_reflection() {
-      const prompt = buildReflectionPrompt(dayjs(this.daily_status.date).format('YYYY-MM-DD'));
+      const prompt = buildReflectionPrompt(this.reflection_date_key);
       const copyPrompt = navigator.clipboard.writeText(prompt);
       openCoach();
       copyPrompt
@@ -4280,6 +4322,11 @@ class MeasureGraphData {
   align-items: center;
   gap: 0.375rem;
 }
+.dashboard-reflection-button { width: 9rem; justify-content: center; line-height: 1.25rem; }
+.dashboard-saved-reflection { gap: .25rem; padding-inline: .25rem; }
+.dashboard-saved-reflection.p-button.p-button-outlined { color: #207245; border-color: currentColor; }
+.dashboard-saved-reflection span, .dashboard-saved-reflection strong { font-size: .875rem; }
+.dashboard-saved-reflection .pi { font-size: .8rem; }
 .dashboard-date-label {
   font-size: 0.75rem;
   text-transform: uppercase;
@@ -4340,13 +4387,14 @@ class MeasureGraphData {
   }
   .dashboard-reflection-button {
     order: 2;
+    width: 100%;
   }
   .dashboard-completion-button .p-button-label,
-  .dashboard-reflection-button .p-button-label {
+  .dashboard-reflection-advice-button .p-button-label {
     font-size: 0;
   }
   .dashboard-completion-button .p-button-label::after,
-  .dashboard-reflection-button .p-button-label::after {
+  .dashboard-reflection-advice-button .p-button-label::after {
     font-size: 1rem;
   }
   .dashboard-completion-button .p-button-label::after {
@@ -4354,9 +4402,6 @@ class MeasureGraphData {
   }
   .dashboard-completion-button-undo .p-button-label::after {
     content: 'Undo';
-  }
-  .dashboard-reflection-button .p-button-label::after {
-    content: 'Reflection';
   }
   .dashboard-reflection-advice-button .p-button-label::after {
     content: 'Advice';

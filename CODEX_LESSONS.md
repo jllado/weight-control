@@ -1,5 +1,7 @@
 # Weight Control lessons
 
+- A saved daily reflection survives undoing day completion. Read it by the dashboard’s Madrid date, including when the browser is west of UTC. Apply the completion requirement when starting a new reflection. Verify the Home heading, saved rating and destination after reopening a day and after returning from Coach.
+
 Read relevant entries before planning, implementation, and review. Each lesson includes the context needed to apply it; current user requirements and repository contracts take precedence. Update superseded guidance after a correction is verified.
 
 - **Check search result context in the selected state.** Nova’s secondary gray made group names difficult to read on white and on a highlighted result. Keep group names legible alongside destination names and verify the foreground and background contrast in both states. Capture a keyboard-selected row at the supported desktop widths and a touch result on mobile.

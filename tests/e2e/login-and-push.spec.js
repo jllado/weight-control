@@ -426,7 +426,6 @@ async function mockAuthenticatedAgenda(page, agenda) {
 }
 
 async function mockAuthenticatedReflections(page, reflection = null, actionConfigured = reflection !== null, history = null) {
-    const reflections = history || (reflection === null ? [] : [reflection]);
     await page.route('https://accounts.google.com/gsi/client', route => route.fulfill({
         contentType: 'application/javascript',
         body: googleClientScript
@@ -441,11 +440,20 @@ async function mockAuthenticatedReflections(page, reflection = null, actionConfi
         if (path === '/api/profile') {
             return route.fulfill({contentType: 'application/json', body: JSON.stringify(profile)});
         }
+        return route.fulfill({contentType: 'application/json', body: '[]'});
+    });
+    await mockReflectionResponses(page, history || (reflection === null ? [] : [reflection]), actionConfigured);
+}
+
+async function mockReflectionResponses(page, reflections, actionConfigured = true, lastCompletedDate = '2026-08-13') {
+    await page.route('**/api/reflections**', route => {
+        const url = new URL(route.request().url());
+        const path = url.pathname;
         if (path === '/api/reflections') {
             const pageIndex = Number(url.searchParams.get('page') || 0);
             return route.fulfill({contentType: 'application/json', body: JSON.stringify({
                 firstTrackedDate: '2026-07-01',
-                lastCompletedDate: '2026-08-13',
+                lastCompletedDate,
                 actionConfigured,
                 reflections: reflections.slice(pageIndex * 10, (pageIndex + 1) * 10).map(item => ({
                     reflectionDate: item.reflectionDate,
@@ -459,13 +467,10 @@ async function mockAuthenticatedReflections(page, reflection = null, actionConfi
                 totalPages: Math.ceil(reflections.length / 10)
             })});
         }
-        if (path.startsWith('/api/reflections/')) {
-            const saved = reflections.find(item => item.reflectionDate === path.slice('/api/reflections/'.length));
-            return saved
-                ? route.fulfill({contentType: 'application/json', body: JSON.stringify(saved)})
-                : route.fulfill({status: 204});
-        }
-        return route.fulfill({contentType: 'application/json', body: '[]'});
+        const saved = reflections.find(item => item.reflectionDate === path.slice('/api/reflections/'.length));
+        return saved
+            ? route.fulfill({json: saved})
+            : route.fulfill({status: 204});
     });
 }
 
@@ -728,6 +733,7 @@ async function mockRoutineReminderHome(page, initialRoutines, {requiresLogin = f
         if (path === '/api/reflections') {
             return route.fulfill({contentType: 'application/json', body: JSON.stringify({firstTrackedDate: null, lastCompletedDate: null, actionConfigured: false, reflections: [], page: 0, size: 10, totalElements: 0, totalPages: 0})});
         }
+        if (path.startsWith('/api/reflections/')) return route.fulfill({status: 204});
         if (path === '/api/push/config') {
             return route.fulfill({contentType: 'application/json', body: JSON.stringify({enabled: pushEnabled, publicKey: pushEnabled ? 'test-public-key' : null, timeZone: 'Europe/Madrid'})});
         }
@@ -1122,6 +1128,7 @@ async function mockAuthenticatedDashboard(page, selectedDate = dashboard.anchorD
         if (path === '/api/reflections') {
             return route.fulfill({contentType: 'application/json', body: JSON.stringify({firstTrackedDate: null, lastCompletedDate: null, actionConfigured: false, reflections: [], page: 0, size: 10, totalElements: 0, totalPages: 0})});
         }
+        if (path.startsWith('/api/reflections/')) return route.fulfill({status: 204});
         if (path === '/api/decision-outcomes' && request.method() === 'POST') {
             const outcome = request.postDataJSON();
             decisionOutcomes.push(outcome);
@@ -7167,6 +7174,122 @@ test('dashboard reflection copies its dated prompt and opens the private Coach',
     await expect(coachPage).toHaveURL('https://chatgpt.test/g/weight-control-coach');
     await expect(page).toHaveURL('/');
     await coachPage.close();
+});
+
+for (const width of [376, 1280]) {
+    test(`dashboard saved reflection replaces the draft action and opens the selected date at ${width}px`, async ({page, context}, testInfo) => {
+        const date = '2026-08-12';
+        const [latest, selected] = reflectionArchiveFixture(2);
+        const history = [latest];
+        await mockAuthenticatedDashboard(page, date, {dashboardResponse: {...dashboard, lastCompletedDashboardDate: '2026-08-13'}});
+        await mockReflectionResponses(page, history);
+        await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+        await context.route(coachOriginPattern, route => route.fulfill({body: '<title>Coach</title>'}));
+        await page.setViewportSize({width, height: 900});
+        await openSpaRoute(page, '/');
+
+        const header = page.locator('.dashboard-date-header');
+        const draft = header.getByRole('button', {name: 'Reflection', exact: true});
+        const saved = header.getByRole('button', {name: /^View saved reflection for 2026-08-12/});
+        await expect(draft).toBeEnabled();
+        const bounds = await draft.boundingBox();
+        history.push({...selected, planProgressScore: 8, planProgressRationale: 'Met the agreed plan.'});
+        await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+        await expect(saved).toBeEnabled();
+        await expect(saved).toContainText('Reflection');
+        await expect(saved).toContainText('8/10');
+        await expect(saved.locator('.pi-check')).toBeVisible();
+        await expect(saved.locator('.pi-angle-right')).toBeVisible();
+        await expect(draft).toHaveCount(0);
+        const savedBounds = await saved.boundingBox();
+        for (const dimension of ['x', 'y', 'width']) {
+            expect(Math.abs(savedBounds[dimension] - bounds[dimension]), dimension).toBeLessThanOrEqual(1);
+        }
+        expect(await saved.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+        await header.screenshot({path: testInfo.outputPath(`home-saved-reflection-rated-${width}.png`), animations: 'disabled'});
+
+        await page.reload();
+        await expect(saved).toContainText('8/10');
+        await page.evaluate(() => navigator.clipboard.writeText('Keep my clipboard'));
+        await saved.click();
+        await expect(page).toHaveURL('/reflections?date=2026-08-12');
+        await expect(page.locator('.reflection-result h2')).toHaveText(selected.title);
+        await expect(page.locator('.reflection-result')).toContainText(selected.summary);
+        expect(context.pages()).toHaveLength(1);
+        expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('Keep my clipboard');
+    });
+}
+
+test.describe('reopened dashboard days viewed west of UTC', () => {
+    test.use({timezoneId: 'America/Los_Angeles'});
+
+    test('dashboard saved reflection opens after completion was undone and an empty incomplete day keeps its draft action disabled', async ({page}) => {
+        const saved = reflectionArchiveFixture(2)[1];
+        const lastCompletedDate = '2026-08-11';
+        const reopened = {
+            ...dashboard, anchorDate: '2026-08-12', dailyStatus: dashboardDailyStatus('2026-08-12'), lastWeekDailyStatus: dashboardDailyStatus('2026-08-05'),
+            lastCompletedDashboardDate: lastCompletedDate
+        };
+        await mockAuthenticatedDashboard(page, '2026-08-13', {dashboardResponse: {
+            ...reopened, anchorDate: '2026-08-13', dailyStatus: dashboardDailyStatus('2026-08-13'), lastWeekDailyStatus: dashboardDailyStatus('2026-08-06')
+        }});
+        await mockReflectionResponses(page, [saved], true, lastCompletedDate);
+        await page.route('**/api/dashboard/retreat', route => route.fulfill({json: reopened}));
+
+        const emptyDay = page.waitForResponse('**/api/reflections/2026-08-13');
+        await openSpaRoute(page, '/');
+        expect((await emptyDay).status()).toBe(204);
+        const header = page.locator('.dashboard-date-header');
+        await expect(header.locator('.dashboard-date-value')).toHaveText('13/08/2026');
+        await expect(header.getByRole('button', {name: 'Reflection', exact: true})).toBeDisabled();
+        const datedRequest = page.waitForRequest('**/api/reflections/2026-08-12');
+        await header.getByRole('button', {name: 'Previous Day'}).click();
+        await expect(header.locator('.dashboard-date-value')).toHaveText('12/08/2026');
+        await datedRequest;
+        await header.getByRole('button', {name: /^View saved reflection for 2026-08-12/}).click();
+        await expect(page).toHaveURL('/reflections?date=2026-08-12');
+        await expect(page.locator('.reflection-date')).toHaveText('Wednesday, 12 August 2026');
+        await expect(page.locator('.reflection-result h2')).toHaveText(saved.title);
+    });
+});
+
+test('dashboard saved reflection ignores a late response after navigating to an unrated day', async ({page}, testInfo) => {
+    const [latest, current, previous] = reflectionArchiveFixture(3);
+    const completed = {...dashboard, lastCompletedDashboardDate: latest.reflectionDate};
+    await mockAuthenticatedDashboard(page, current.reflectionDate, {dashboardResponse: completed});
+    await mockReflectionResponses(page, [latest, {...current, planProgressScore: 8}, {...previous, planProgressScore: null}]);
+    await page.route('**/api/dashboard/retreat', route => route.fulfill({json: {
+        ...completed, anchorDate: previous.reflectionDate, dailyStatus: dashboardDailyStatus(previous.reflectionDate), lastWeekDailyStatus: dashboardDailyStatus('2026-08-04')
+    }}));
+    await openSpaRoute(page, '/');
+    const header = page.locator('.dashboard-date-header');
+    await expect(header.getByRole('button', {name: /^View saved reflection for 2026-08-12/})).toContainText('8/10');
+    let release;
+    const delayed = new Promise(resolve => { release = resolve; });
+    await page.route('**/api/reflections/2026-08-12', async route => {
+        await delayed;
+        await route.fulfill({json: {...current, planProgressScore: 9}});
+    });
+    const request = page.waitForRequest('**/api/reflections/2026-08-12');
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await request;
+    await header.getByRole('button', {name: 'Previous Day'}).click();
+    const saved = header.getByRole('button', {name: /^View saved reflection for 2026-08-11/});
+    await expect(saved).toBeEnabled();
+    const response = page.waitForResponse('**/api/reflections/2026-08-12');
+    release();
+    await (await response).finished();
+    for (const width of [376, 1280]) {
+        await page.setViewportSize({width, height: 900});
+        await expect(saved).toContainText('Reflection');
+        await expect(saved).not.toContainText('/10');
+        await expect(saved.locator('.pi-check')).toBeVisible();
+        await expect(saved.locator('.pi-angle-right')).toBeVisible();
+        await header.screenshot({path: testInfo.outputPath(`home-saved-reflection-unrated-${width}.png`), animations: 'disabled'});
+    }
+    await saved.click();
+    await expect(page).toHaveURL('/reflections?date=2026-08-11');
+    await expect(page.locator('.reflection-result h2')).toHaveText(previous.title);
 });
 
 test('nutrition history summarizes macros and manages meals and fasting periods', async ({page}, testInfo) => {

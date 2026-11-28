@@ -43,7 +43,7 @@ export default class DailyStatus {
         }
         this.id = source.id;
         this.date = new Date(source.date);
-        this.dateFormat = dayjs(this.date).format('DD/MM/YYYY');
+        this.dateFormat = source.dateFormat || dayjs(source.date).format('DD/MM/YYYY');
         this.weight = source.weight;
         this.blood_pressure = source.blood_pressure;
         this.mood = source.mood;
