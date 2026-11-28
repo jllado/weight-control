@@ -2,6 +2,8 @@
 
 - When a Coach warning uses the Home blood pressure trend, calculate the selected day and its calendar-month window in Europe/Madrid on both surfaces. A browser west of UTC previously dropped the selected day’s readings and showed NORMAL while Coach saw ELEVATED. Compare the displayed averages and stage in a Pacific browser at month end and across both Madrid clock changes.
 
+- Define both outcomes of an optional Coach proposal. The private GPT initially treated an incomplete reflection date as uncertainty after a successful current warning read. Verify a fresh, open-ended question against both the GPT and installed plugin when the proposal is absent.
+
 - For reflection warnings based on a changing average, compare each distinct reading time and day boundary. Daily closing averages can hide a rise, recovery and second rise on the same date. A resolved warning distinguishes the next episode from a retry. Verify the prior and current averages, one active warning, separate histories and stale confirmation rejection.
 
 - A saved daily reflection survives undoing day completion. Read it by the dashboard’s Madrid date, including when the browser is west of UTC. Apply the completion requirement when starting a new reflection. Verify the Home heading, saved rating and destination after reopening a day and after returning from Coach.
