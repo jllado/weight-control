@@ -253,7 +253,13 @@ class CalorieWarningCreationTest {
             if (type == CoachWarningType.NUTRITION_IMBALANCE) continue;
             var owner = owner(end);
             record(owner, end.minusDays(7), 2500, 2500, 2500, 2500, 2500, 2500, 2500, 3190);
-            assertEquals(CoachWarningStatus.ACTIVE, warnings.create(owner, request(type, base)).status());
+            if (type == CoachWarningType.BLOOD_PRESSURE_TREND) {
+                var rejected = assertThrows(BadRequestException.class, () -> warnings.create(owner, request(type, base)));
+                assertTrue(rejected.getMessage().contains("confirmed reflection"));
+                assertTrue(warnings.overview(owner).active().isEmpty());
+            } else {
+                assertEquals(CoachWarningStatus.ACTIVE, warnings.create(owner, request(type, base)).status());
+            }
         }
         for (var other : List.of(
             new WarningMetric("seven_day_calorie_mean", "Calories", "NUTRITION.dailyTotals.proteinGrams", metric.aggregation(), metric.unit(), metric.value(), null, metric.maximum(), 7, metric.goalBasis()),
