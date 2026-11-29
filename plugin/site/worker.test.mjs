@@ -31,6 +31,11 @@ const meal = {
     date, mealType: 'LUNCH', mealTime: '13:45:00', calories: 103, source: 'MANUAL',
     dishes: [dish], nutrientSchemaVersion: 4, confirmed: true
 };
+const previewId = '9ec35980-90f8-4124-bd81-ad0e5ef65605';
+const draft = { date, mealType: 'DINNER', mealTime: '23:30', source: 'MANUAL',
+    recipes: [{ name: 'Yogurt bowl', servings: 2, ingredientTotals: [{ ingredientName: 'Cereal', quantity: 60 }] }] };
+const preview = { previewId, date, mealType: 'DINNER', mealTime: '23:30:00', durationMinutes: 30,
+    foods: [{ name: 'Cereal', quantity: 60, unit: 'GRAM' }], estimatedCalories: 225, assumptions: [], catalogAdditions: [] };
 const fasting = { startTime: '2026-05-11T20:30:00+02:00', endTime: '2026-05-12T08:30:00+02:00', confirmed: true };
 const constraint = { type: 'OTHER', title: 'Fixture', details: 'Acceptance test', source: 'SELF_REPORTED', startDate: date, active: false, endDate: null, confirmed: true };
 const plan = { goal: 'Fixture goal', principles: ['Principle'], priorities: ['Priority'], actions: ['Action'], startDate: date, reviewDate: null, notes: null, confirmed: true };
@@ -65,13 +70,13 @@ const warning = {
 // Keep explicit examples independent of the OpenAPI-to-MCP compiler. The last column is precisely the JSON body.
 const operations = [
     ['getCoachCatalog', 'GET', '/coach/catalog'],
-    ['getHealthContext', 'GET', '/coach/context' + rangeQuery + '&domains=RECORDS%2CFOODS&recordsPage=0&foodQuery=tea+%26+milk&includeMealPreparation=true&recordsPageSize=5',
-        { ...range, domains: ['RECORDS', 'FOODS'], recordsPage: 0, foodQuery: 'tea & milk', includeMealPreparation: true, recordsPageSize: 5 }],
+    ['getHealthContext', 'GET', '/coach/context' + rangeQuery + '&domains=RECORDS%2CFOODS&recordsPage=0&foodQuery=tea+%26+milk&recordsPageSize=5',
+        { ...range, domains: ['RECORDS', 'FOODS'], recordsPage: 0, foodQuery: 'tea & milk', recordsPageSize: 5 }],
     ['listProgressPhotos', 'GET', '/coach/progress-photos'],
     ['getProgressPhotoFiles', 'GET', '/coach/progress-photos/29/files?sides=FRONT%2CLEFT', { photoSetId: 29, sides: ['FRONT', 'LEFT'] }],
     ['createCoachNote', 'POST', '/coach/coach-notes', {}, note],
-    ['getMeals', 'GET', '/coach/meals' + rangeQuery + '&requestKey=9ec35980-90f8-4124-bd81-ad0e5ef65605', { ...range, requestKey: '9ec35980-90f8-4124-bd81-ad0e5ef65605' }],
-    ['createMeal', 'POST', '/coach/meals', {}, { ...meal, requestKey: '9ec35980-90f8-4124-bd81-ad0e5ef65605' }],
+    ['getMeals', 'POST', '/coach/meals/review', {}, { ...range, requestKey: previewId }],
+    ['createMeal', 'POST', '/coach/meals?previewId=' + previewId, { previewId }, { confirmed: true }],
     ['updateMeal', 'PUT', '/coach/meals/11', { id: 11 }, meal],
     ['deleteMeal', 'POST', '/coach/meals/11/delete', { id: 11 }, { confirmed: true }],
     ['getFastingPeriods', 'GET', '/coach/fasting-periods' + rangeQuery, range],
@@ -137,6 +142,7 @@ test('the installed server advertises the coaching instructions and all 30 opera
     for (const [name, method] of operations) {
         const definition = tools.find(t => t.name === name);
         assert.equal(definition.annotations.readOnlyHint, method === 'GET', name);
+        if (name === 'getMeals') assert.equal(definition.annotations.destructiveHint, true);
         assert.equal(definition.inputSchema.type, 'object', name);
         assert.doesNotMatch(JSON.stringify(definition.inputSchema), /#\/components\//, name);
     }
@@ -145,13 +151,14 @@ test('the installed server advertises the coaching instructions and all 30 opera
 for (const [name, method, path, params, body] of operations.filter(([name]) => name !== 'getProgressPhotoFiles')) {
     test(name + ' forwards the contracted method, route, and body', async t => {
         let request;
+        const response = name === 'getMeals' ? [] : name === 'createMeal' ? { id: 1 } : { fixture: name };
         t.mock.method(globalThis, 'fetch', async (url, init) => {
             request = new Request(url, init);
-            return Response.json({ fixture: name });
+            return Response.json(response);
         });
         const result = await tool(name, { ...params, ...body });
         assert.equal(result.isError, false, result.content[0].text);
-        assert.deepEqual(JSON.parse(result.content[0].text), { fixture: name });
+        assert.deepEqual(JSON.parse(result.content[0].text), response);
         const actual = new URL(request.url), expected = new URL(api + path);
         actual.searchParams.sort();
         expected.searchParams.sort();
@@ -195,39 +202,86 @@ test('private records require the configured owner, a Sites identity and the bac
     assert.equal(upstream.mock.callCount(), 0);
 });
 
-test('a declined meal stays unsaved, and one confirmed meal reads back with the full reference', async t => {
-    const records = [];
-    t.mock.method(globalThis, 'fetch', async (url, init) => {
-        if (init.method === 'GET') return Response.json(records);
-        const row = { ...JSON.parse(init.body), id: records.length + 1 };
-        records.push(row);
-        return Response.json(row, { status: 201 });
+test('meal preparation forwards the corrected aggregate once and saves only the confirmed preview ID', async t => {
+    const upstream = t.mock.method(globalThis, 'fetch', async (url, init) => {
+        const body = JSON.parse(init.body);
+        assert.equal(init.method, 'POST');
+        if (String(url).endsWith('/coach/meals/review')) {
+            if (body.draft) {
+                assert.deepEqual(body, { draft });
+                return Response.json(preview);
+            }
+            if (body.discardPreviewId) {
+                assert.deepEqual(body, { discardPreviewId: previewId });
+                return Response.json({ discarded: true });
+            }
+            assert.deepEqual(body, { ...range, requestKey: previewId });
+            return Response.json([{ id: 52, date, mealTime: '23:30:00', dishes: preview.foods }]);
+        }
+        assert.equal(String(url), api + '/coach/meals?previewId=' + previewId);
+        assert.deepEqual(body, { confirmed: true });
+        return Response.json({ id: 52 });
     });
-    assert.equal((await tool('createMeal', { ...meal, confirmed: false })).isError, true);
-    assert.deepEqual(records, []);
-    const saved = await tool('createMeal', meal);
-    assert.equal(saved.isError, false, saved.content[0].text);
-    const read = await tool('getMeals', range);
-    assert.deepEqual(JSON.parse(read.content[0].text), [{ ...meal, id: 1 }]);
+    const prepared = await tool('getMeals', { draft });
+    assert.equal(prepared.isError, false, prepared.content[0].text);
+    assert.deepEqual(JSON.parse(prepared.content[0].text), preview);
+    assert.equal((await tool('createMeal', { previewId, confirmed: false })).isError, true);
+    assert.equal(upstream.mock.callCount(), 1);
+    assert.deepEqual(JSON.parse((await tool('createMeal', { previewId, confirmed: true })).content[0].text), { id: 52 });
+    const read = await tool('getMeals', { ...range, requestKey: previewId });
+    assert.deepEqual(JSON.parse(read.content[0].text)[0].dishes, preview.foods);
+    const discarded = await tool('getMeals', { discardPreviewId: previewId });
+    assert.deepEqual(JSON.parse(discarded.content[0].text), { discarded: true });
+});
+
+test('meal review distinguishes a validated preview, discard acknowledgment, and list', async t => {
+    const upstream = t.mock.method(globalThis, 'fetch');
+    for (const [request, invalid] of [
+        [{ draft }, []], [{ draft }, { ...preview, previewId: 'invented' }],
+        [{ draft }, { ...preview, foods: [] }], [{ draft }, { ...preview, foods: [{ name: 'Cereal', quantity: 0, unit: 'GRAM' }] }],
+        [{ draft }, { ...preview, estimatedCalories: null }], [{ discardPreviewId: previewId }, { discarded: 'false' }],
+        [{ discardPreviewId: previewId }, []], [range, preview], [{ ...range, requestKey: previewId }, { discarded: true }]
+    ]) {
+        upstream.mock.mockImplementation(() => Response.json(invalid));
+        assert.equal((await tool('getMeals', request)).isError, true);
+    }
+    upstream.mock.mockImplementation(() => Response.json([]));
+    assert.equal((await tool('getMeals', range)).isError, false);
+    upstream.mock.mockImplementation(() => Response.json({ discarded: false }));
+    assert.deepEqual(JSON.parse((await tool('getMeals', { discardPreviewId: previewId })).content[0].text), { discarded: false });
+});
+
+test('meal preparation accepts exact catalog foods, supported reference gaps, and complete new foods', async t => {
+    const food = { name: 'New fixture food', unit: 'GRAM', quantity: 60, reference: values, fruit: false, addToCatalog: true };
+    for (const [key, value] of Object.entries(dish)) {
+        if (key.endsWith('Source') || key.endsWith('Estimated')) food[key] = value;
+    }
+    const foods = [{ catalogName: 'Rice', quantity: 100 }, { catalogName: 'Apple', quantity: 95,
+        reference: { fiberGrams: 1.75 }, fiberSource: 'Fruit reference fixture', fiberEstimated: true }, food];
+    const prepared = { ...preview, foods: foods.map(({ catalogName, name, quantity }) => ({ name: catalogName ?? name, quantity, unit: 'GRAM' })), catalogAdditions: [food.name] };
+    t.mock.method(globalThis, 'fetch', async (url, init) => {
+        assert.deepEqual(JSON.parse(init.body).draft.foods, foods);
+        return Response.json(prepared);
+    });
+    const result = await tool('getMeals', { draft: { date, mealType: 'DINNER', mealTime: '23:30', source: 'MANUAL', foods } });
+    assert.equal(result.isError, false, result.content[0].text);
+    assert.deepEqual(JSON.parse(result.content[0].text), prepared);
 });
 
 test('meal discovery accepts decimal fractions while the Worker enforces their precision', async t => {
     const { result: { tools } } = await rpc('tools/list');
     const upstream = t.mock.method(globalThis, 'fetch', () => Response.json({}));
-    for (const name of ['createMeal', 'updateMeal']) {
+    for (const name of ['getMeals', 'updateMeal']) {
         const schema = tools.find(tool => tool.name === name).inputSchema;
         assert.doesNotMatch(JSON.stringify(schema), /"multipleOf":0\./);
-        for (const invalid of [
-            { ...dish, fiberGrams: 0.471 },
-            { ...dish, reference: { ...dish.reference, omega3Milligrams: 5.101 } },
-            { ...dish, reference: { ...dish.reference, quantity: 12.3456 } }
-        ]) {
-            const args = { ...meal, dishes: [invalid] };
-            if (name === 'updateMeal') args.id = 11;
-            const result = await tool(name, args);
-            assert.equal(result.isError, true);
-            assert.match(result.content[0].text, /multipleOf/);
-        }
+    }
+    for (const reference of [{ fiberGrams: 0.471 }, { omega3Milligrams: 5.101 }, { quantity: 12.3456 }]) {
+        const prepared = await tool('getMeals', { draft: { ...draft, foods: [{ catalogName: 'Rice', quantity: 10, reference }] } });
+        assert.equal(prepared.isError, true);
+        const changedDish = 'fiberGrams' in reference ? { ...dish, fiberGrams: reference.fiberGrams } : { ...dish, reference: { ...values, ...reference } };
+        const edited = await tool('updateMeal', { id: 11, ...meal, dishes: [changedDish] });
+        assert.equal(edited.isError, true);
+        assert.match(edited.content[0].text, /multipleOf/);
     }
     assert.equal(upstream.mock.callCount(), 0);
 });
@@ -237,7 +291,15 @@ test('invalid identifiers, obsolete meal payloads and missing consent are reject
     for (const [name, args] of [
         ['getProgressPhotoFiles', { photoSetId: 0, sides: ['FRONT'] }],
         ['getHealthEntries', { entryType: 'OTHER_ACCOUNT' }],
-        ['createMeal', { ...meal, nutrientSchemaVersion: 3 }],
+        ['createMeal', { confirmed: true }], ['createMeal', { previewId, confirmed: false }], ['createMeal', { previewId, ...meal }],
+        ['getMeals', {}], ['getMeals', { from }], ['getMeals', { to: date }], ['getMeals', { requestKey: previewId }],
+        ['getMeals', { ...range, draft }], ['getMeals', { ...range, discardPreviewId: previewId }],
+        ['getMeals', { from, draft }], ['getMeals', { draft, requestKey: previewId }],
+        ['getMeals', { draft, discardPreviewId: previewId }], ['getMeals', { requestKey: previewId, discardPreviewId: previewId }],
+        ['getMeals', { draft: { ...draft, recipes: [] } }],
+        ['getMeals', { draft: { ...draft, recipes: [{ name: 'Yogurt bowl', servings: 2,
+            ingredientTotals: [{ ingredientName: 'Cereal', nutrition: { quantity: 60 } }] }] } }],
+        ['getMeals', { draft: { ...draft, foods: [{ name: 'New food', quantity: 50 }] } }],
         ['createMeal', { ...meal, dishes: [{ ...dish, saltGrams: null }] }],
         ['deleteMeal', { id: 5, confirmed: false }],
         ['saveReflection', { ...daily, date, confirmed: undefined }]

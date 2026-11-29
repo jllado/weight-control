@@ -182,13 +182,25 @@ test('reflection schema exposes compact limits and actionable validation errors'
     assert.deepEqual(Object.keys(errors.properties.errors.items.properties), ['field', 'message']);
 });
 
-test('Coach meal writes default duration and require a food breakdown', () => {
+test('Coach meal review prepares the corrected foods and confirmation takes only the issued preview ID', () => {
     const value = yaml.load(fs.readFileSync(path.resolve(__dirname, '../../docs/coach/coach-action.openapi.yaml'), 'utf8'));
-    const meal = value.components.schemas.MealWrite;
-    assert.ok(!meal.required.includes('durationMinutes'));
-    assert.equal(meal.properties.durationMinutes.default, 30);
-    assert.ok(meal.required.includes('dishes'));
-    assert.equal(meal.properties.dishes.minItems, 1);
+    const review = value.paths['/coach/meals/review'].post;
+    assert.equal(review.operationId, 'getMeals');
+    assert.equal(review['x-openai-isConsequential'], false);
+    const input = review.requestBody.content['application/json'].schema;
+    assert.deepEqual(input.oneOf.map(branch => branch.required), [['from', 'to'], ['draft'], ['discardPreviewId']]);
+    assert.deepEqual(Object.keys(input.properties), ['from', 'to', 'requestKey', 'draft', 'discardPreviewId']);
+    const draft = value.components.schemas.MealDraft;
+    assert.equal(draft.properties.durationMinutes.default, 30);
+    const totals = draft.properties.recipes.items.properties.ingredientTotals.items;
+    assert.match(totals.properties.quantity.description, /across ALL selected servings/i);
+    assert.deepEqual(value.components.schemas.MealPreview.required, ['previewId', 'date', 'mealType', 'mealTime', 'durationMinutes', 'foods', 'estimatedCalories', 'assumptions', 'catalogAdditions']);
+    const save = value.paths['/coach/meals'].post;
+    assert.equal(save.operationId, 'createMeal');
+    assert.equal(save['x-openai-isConsequential'], true);
+    assert.equal(save.parameters[0].name, 'previewId');
+    assert.equal(save.parameters[0].required, true);
+    assert.deepEqual(Object.keys(save.requestBody.content['application/json'].schema.properties), ['confirmed']);
 });
 
 test('Coach meal replacement exposes the required nutrient snapshot version directly', () => {

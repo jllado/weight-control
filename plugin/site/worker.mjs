@@ -39,7 +39,8 @@ async function photoResult(origin, urls, sides) {
     return { content, isError: false };
 }
 
-async function callTool(baseUrl, operation, args, token, validate) {
+async function callTool(baseUrl, operation, args, token, validators) {
+    const validate = validators[operation.tool.name];
     if (!validate(args)) {
         const { instanceLocation, keywordLocation } = validate.errors[0];
         return textResult('Invalid tool input at ' + instanceLocation + ' (' + keywordLocation + ').', true);
@@ -69,6 +70,15 @@ async function callTool(baseUrl, operation, args, token, validate) {
         if (response.status === 204 && operation.allowsNoContent) return textResult('null');
         const body = await response.text();
         const data = JSON.parse(body);
+        if (operation.tool.name === 'getMeals') {
+            if (args.draft && !validators.MealPreview(data)) return textResult('Weight Control did not return a valid meal preview. Prepare the draft again before offering to save.', true);
+            if (args.discardPreviewId && !validators.MealPreviewDiscarded(data)) return textResult('Weight Control did not confirm that the private draft was discarded.', true);
+            if (!args.draft && !args.discardPreviewId && !Array.isArray(data)) return textResult('Weight Control did not return the requested meal list.', true);
+            return textResult(body);
+        }
+        if (operation.tool.name === 'createMeal' && !(Number.isSafeInteger(data?.id) && data.id > 0)) {
+            return textResult('The save returned no meal ID. Use getMeals with the original previewId as requestKey to check the outcome.', true);
+        }
         if (operation.method !== 'GET' && (data === null || typeof data !== 'object' || Array.isArray(data))) {
             return textResult('The save returned no record. Read the saved state before retrying.', true);
         }
@@ -120,7 +130,7 @@ function createWorker({ baseUrl, operations, instructions, reflectionSchemas }, 
             const operation = byName.get(params?.name);
             if (!operation) return rpcError(id, -32602, 'Unknown tool.');
             const args = params.arguments ?? {};
-            const result = await callTool(baseUrl, operation, args, env.CHATGPT_ACTION_TOKEN, validators[operation.tool.name]);
+            const result = await callTool(baseUrl, operation, args, env.CHATGPT_ACTION_TOKEN, validators);
             if (operation.tool.name === 'getReflectionContext' && !result.isError) {
                 const target = args.target ?? operation.tool.inputSchema.properties.target.default;
                 result.content.push({ type: 'text', text: JSON.stringify(reflectionSchemas[target]) });

@@ -191,7 +191,9 @@ class ChatGptCoachActionControllerTest {
             objectMapper,
             currentUserService,
             actionNotifications,
-            new com.jllado.weightcontrol.service.CoachMealCreateService(receiptUsers, mealReceipts, personalRecordMutationService),
+            new com.jllado.weightcontrol.service.CoachMealCreateService(receiptUsers, mealReceipts, personalRecordMutationService,
+                org.mockito.Mockito.mock(com.jllado.weightcontrol.repository.CoachMealDraftRepository.class)),
+            org.mockito.Mockito.mock(com.jllado.weightcontrol.service.CoachMealPreviewService.class),
             Validation.buildDefaultValidatorFactory().getValidator(),
             routineService
         );

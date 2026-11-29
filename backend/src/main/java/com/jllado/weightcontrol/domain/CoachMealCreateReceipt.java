@@ -16,16 +16,19 @@ public class CoachMealCreateReceipt {
     private String requestKey;
     @Column(nullable = false, length = 64)
     private String requestFingerprint;
+    @Column(nullable = false)
+    private boolean previewConfirmation;
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "meal_id")
     private Meal meal;
 
     protected CoachMealCreateReceipt() { }
 
-    public CoachMealCreateReceipt(User user, String requestKey, String requestFingerprint, Meal meal) {
+    public CoachMealCreateReceipt(User user, String requestKey, String requestFingerprint, Meal meal, boolean previewConfirmation) {
         this.user = user;
         this.requestKey = requestKey;
         this.requestFingerprint = requestFingerprint;
         this.meal = meal;
+        this.previewConfirmation = previewConfirmation;
     }
 }

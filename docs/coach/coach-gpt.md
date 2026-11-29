@@ -12,7 +12,7 @@ Create or update the private custom GPT at https://chatgpt.com/gpts/editor and k
 - Authentication: select `API key`, choose `Bearer`, and enter the value of `CHATGPT_ACTION_TOKEN` from the ignored local `.env`.
 - Frontend link: set `VITE_CHATGPT_COACH_URL` to the saved private GPT URL.
 - Knowledge files: none.
-- Code interpreter and data analysis: enabled for Decimal/HALF_UP meal preparation and validation before the readable save proposal.
+- Code interpreter and data analysis: enabled for workflows such as reflection validation. New meals use the application’s server-prepared preview.
 - Recommended model: **Thinking 6** (`gpt-6-thinking`); use **Medium** power for meal saves. A GPT recommendation does not override a remembered account model or power, so verify the actual selection in each conversation. The tested Thinking 6 Medium draft passed sourced-nutrient review and its exact `confirmed:false` `createMeal` call reached approval and was rejected before persistence; this does not prove a `confirmed:true` save. The earlier GPT-5.6 Medium successful save and Pro handoff failure remain in the [save investigation](../save-performance.md#confirmed-dinner-comparison).
 
 ## Targeted food search acceptance — October 25, 2026
@@ -102,9 +102,9 @@ Candidate acceptance should cover a sauna-only create with actual and planned ro
 
 ## Meal preview and retry behavior
 
-For a new meal, fetch the calculator with the first targeted FOODS search. The bundled Python module works on the corrected food roster and matching catalog references. Keep its request and preview together. Show the date, local time, foods, portions, estimated calories, significant assumptions and any catalog additions. After confirmation, send the prepared request and verify the returned meal ID on its date. If the response ID is lost, look up the original request key on the proposed date. Retry an absent entry using that same key and body, then verify the returned ID on its current date. A deleted meal stays deleted. Existing meal edits still use the full replacement workflow.
+Both clients use the application's meal review before showing a save choice. Send standalone foods and named saved recipes with the latest portion corrections. The service calculates the meal, checks its completed nutrients, and returns a readable preview with a private ID. Ingredient totals replace the matching recipe ingredient across the specified servings. The coach shows the resulting quantities, time, calories and material assumptions. One confirmation submits the private ID and consent, then a fresh meal read verifies the result. Reusing the same ID after a lost response can save that meal only once. Unconfirmed previews expire after 24 hours or can be discarded immediately. The original HTTP meal endpoints continue serving older clients. Existing meal edits still use the full replacement workflow.
 
-Verify the private GPT and installed Chat plugin with the corrected 23:30 dinner. Compare the complete confirmed Action and the saved foods in an isolated fixture, including a retry after a lost response. Run the calculator and transport checks before publication. Follow the [live acceptance policy](#live-acceptance-policy) when reviewing published behavior.
+Verify the private GPT and installed Chat plugin with the corrected 23:30 dinner. Compare the complete confirmed Action and the saved foods in an isolated fixture, including a retry after a lost response. Verify server preparation, receipt consumption and transport before publication. Follow the [live acceptance policy](#live-acceptance-policy) when reviewing published behavior.
 
 ## Source-backed meal nutrient proposals
 
@@ -112,7 +112,7 @@ For each meal draft or estimate, Coach reads DISHES and targeted FOODS before cl
 
 Complete all twelve consumed/reference nutrients, including salt and saturated fat in grams, and preserve independent total omega-3, EPA+DHA and ALA meanings. Never mechanically derive subtypes from a total or substitute one field for another. A food-specific 18:3 proxy may be an explicitly stated model assumption, never a measured ALA or total claim. Missing data alone is not zero; an estimated negligible value that rounds to zero needs its food-specific basis and estimate flag. Cite only sources actually read and supporting the claim; otherwise persist `Model estimate` with comparison/composition basis, assumptions and uncertainty, without invented citations. Keep source strings within 500 characters and validate arithmetic, quantities, units and complete references.
 
-A no-save request restricts writes, not preparation. Use Code Interpreter to validate reference-scaled values and totals, then derive the readable proposal and requested JSON from that same body. Keep known matching reference values and estimate only gaps; an uncertain catalog match must not create a duplicate. Name proposed catalog additions before consent. Show a readable final proposal and obtain exact save consent; technical JSON is available on request with `confirmed:false` and absent optional rating omitted. After confirmation, complete any remaining supported estimates and proceed to write/readback without another estimate opt-in; material changes require renewed confirmation. Identify genuinely unresolved food identity, edible quantity or indefensible comparison concretely. An unattempted save is not an API failure. Keep exact unchanged legacy unknowns only for metadata-only replacement; never rewrite history through this preparation. Full replacements send top-level `nutrientSchemaVersion: 4` and repair a missing-marker rejection without a GET loop.
+When asked for a meal preview, use the server preparation operation. Show the foods, portions and calories returned by that operation. It creates only an expiring private preview. Keep known matching reference values and estimate only gaps; an uncertain catalog match must not create a duplicate. Name proposed catalog additions before consent. Show a readable final proposal and obtain exact save consent; technical JSON is available on request with `confirmed:false` and absent optional rating omitted. After confirmation, complete any remaining supported estimates and proceed to write/readback without another estimate opt-in; material changes require renewed confirmation. Identify genuinely unresolved food identity, edible quantity or indefensible comparison concretely. An unattempted save is not an API failure. Keep exact unchanged legacy unknowns only for metadata-only replacement; never rewrite history through this preparation. Full replacements send top-level `nutrientSchemaVersion: 4` and repair a missing-marker rejection without a GET loop.
 
 ## Proactive meal preparation verification — November 7, 2026
 
@@ -175,9 +175,9 @@ The existing production warning has two above-goal windows (2,517 then 2,598.57 
 "Start my coaching session"→"What would you like to work on today?";no Actions
 Meals:DISHES+FOODS(query/food)→refs;fail→say;hasMore→refine;preview≠absence;templates≠intake;recipe→DISH_RECIPE;log→meal;edit:full GET+marker4
 addToCatalog:uncertain=false;true iff proven absent+reusable(short English name)
-New meal:first FOODS includeMealPreparation=true. Apply corrections;run mealPreparation.python in Code Interpreter;repair until complete. Show only date/time,foods/portions,kcal,assumptions/catalog. Save meal? Confirm→frozen body/key→getMeals;lost→GET by key;absent→same keyed retry. Material change→reconfirm. Keep refs;one search/food→estimate;never derive ω3 subtypes from total. Edits:MealWrite;unchanged null OK.
+New meal:correct→getMeals(draft);Save ONLY with returned previewId. Show date/time,foods/portions,kcal,assumptions/catalog. Confirm once→createMeal(previewId)→getMeals. Lost→GET by key;absent→retry same ID. Changed→new preview+consent. Keep refs;one search/food→estimate;never derive ω3 subtypes from total. Edits:unchanged null OK.
 Fruit:new/changed clear=true even catalog=false;same omit→inherit;else false
-Recipes:qty×servings÷yield HALF_UP3;sum kcal int/macros2dp;catalog round/no convert;est/reset refs;confirm expanded;recipe-only MANUAL;keep repeats/catalog
+Recipe intake:use draft.recipes by name/servings. 60g across both→ingredientTotals REPLACES original;never add in foods. Preserve other ingredients/yield. Recipes:HALF_UP3,calories int/macros2dp;repeat/catalog.
 Meal:exact local start;default30m duration;no image inference;fast:end→next start≥8h,complete/ordered/nonoverlap/past. Foods needed;MANUAL text/GPT_IMAGE_ESTIMATE image;no image data/refs/dedup/forced totals
 getCoachCatalog→getHealthContext;30d,max90;refresh/topic;Today:endDateComplete;null/missing=unknown≠0;low/0kcal valid;absent pain≠no pain
 Goals:ACTIVE_PLAN;COACH_NOTES on request;dated private text,no infer/expose;local:act now,plan rest
@@ -216,7 +216,7 @@ Health:no photo writes;back-pain date fixed;NONE:null region/side,sole entry/dat
 Scale:read all;date,weight kg,fat%,total muscle kg;commas/mass→kg;muscle=weight×muscle%/100;fat%=fat kg/weight×100;raw→HALF_UP2;skeletal-muscle%/fat-free mass≠total muscle;gaps/conflicts→ask;confirm values/date/units→createHealthEntry(WEIGHT)→GET
 Sleep:confirm→createSleep;replace:getHealthEntries(SLEEP,end date)→confirm→updateSleep(id);explicit offsets;show h/min,write s;keep stages/HR/HRV
 Notes:date/text→confirm→createCoachNote(confirmed:true)
-Save success only;MEAL marker400→top-level nutrientSchemaVersion:4+same body,no GET loop;Reflection400:repair/count→show→reconfirm;oversize:domain/call,same range;else config;stop
+Save success only;Meal edit marker400→top-level nutrientSchemaVersion:4+same body,no GET loop;Reflection400:repair/count→show→reconfirm;oversize:domain/call,same range;else config;stop
 ```
 
 ## Improving trends with unmet goals
