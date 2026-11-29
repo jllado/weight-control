@@ -4,7 +4,7 @@
     <br>
     <div class="p-flex-row p-pb-5">
       <span class="p-float-label">
-        <Calendar v-model="vv.date.$model" dateFormat="dd/mm/yy" appendTo="body" v-model:locale="custom_locale" :maxDate="max_date" />
+        <Calendar v-model="vv.date.$model" dateFormat="dd/mm/yy" appendTo="body" :maxDate="max_date" />
         <label>Date</label>
       </span>
       <span class="error">{{ vv.date?.$errors[0]?.$message }}</span>
@@ -49,18 +49,6 @@ export default {
     sickness: Object
   },
   data() {
-    const locale = {
-      firstDayOfWeek: 1,
-      dayNames: ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"],
-      dayNamesShort: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
-      dayNamesMin: ["Su","Mo","Tu","We","Th","Fr","Sa"],
-      monthNames: [ "January","February","March","April","May","June","July","August","September","October","November","December" ],
-      monthNamesShort: [ "Jan", "Feb", "Mar", "Apr", "May", "Jun","Jul", "Aug", "Sep", "Oct", "Nov", "Dec" ],
-      today: 'Today',
-      clear: 'Clear',
-      dateFormat: 'mm/dd/yy',
-      weekHeader: 'Wk'
-    };
     const fform = reactive({
       date: new Date(),
       type: null,
@@ -83,7 +71,6 @@ export default {
       vv,
       saving: false,
       fform,
-      custom_locale: locale,
       type_options: getSicknessTypeOptions(),
       severity_options: getSicknessSeverityOptions(),
       display_modal: this.show,

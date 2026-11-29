@@ -1,5 +1,7 @@
 # Weight Control lessons
 
+- Set the first calendar column in the shared PrimeVue locale, preserving its default labels. Verify a known Monday in both a workout and a measurement picker, including the selected date after reopening. Check a saved planning period with a different starting weekday independently.
+
 - Verify weekly-report changes on the same saved week in the app and rendered email. Inspect each summary and expanded table cell for the current value, signed weekly change, and neutral or goal-aware color. Check a measured zero and an unavailable comparison separately. Dated follow-up readings use their own measurement evidence.
 
 - When projecting workout finish time, use fixed interval durations and the active remainder of the current set or rest. Verify that a plan and its newly started guided workout agree, that extending a rest changes the estimate, and that a previous workout shows its recorded duration.

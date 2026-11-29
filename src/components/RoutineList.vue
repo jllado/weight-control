@@ -178,18 +178,6 @@ export default {
       name: { value: null, matchMode: FilterMatchMode.CONTAINS },
       cadence: { value: null, matchMode: FilterMatchMode.EQUALS }
     });
-    const locale = {
-      firstDayOfWeek: 1,
-      dayNames: ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"],
-      dayNamesShort: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
-      dayNamesMin: ["Su","Mo","Tu","We","Th","Fr","Sa"],
-      monthNames: [ "January","February","March","April","May","June","July","August","September","October","November","December" ],
-      monthNamesShort: [ "Jan", "Feb", "Mar", "Apr", "May", "Jun","Jul", "Aug", "Sep", "Oct", "Nov", "Dec" ],
-      today: 'Today',
-      clear: 'Clear',
-      dateFormat: 'mm/dd/yy',
-      weekHeader: 'Wk'
-    };
     const fform = reactive({
       name: null,
       types: null,
@@ -214,7 +202,6 @@ export default {
       vv,
       saving: false,
       fform,
-      custom_locale: locale,
       routine: null,
       routines: [],
       selected_routine_id: undefined,

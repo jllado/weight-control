@@ -9,7 +9,7 @@
     <div class="p-fluid">
       <div v-if="!planning && !fixed_date" class="p-field p-mb-4">
         <span class="p-float-label">
-          <Calendar inputId="workout-date" :inputProps="validationAttrs(workout_errors.workoutDate, 'workout-date-error')" :disabled="!!timerDraft" v-model="workout_form.workoutDate" dateFormat="dd/mm/yy" appendTo="body" v-model:locale="custom_locale" :maxDate="max_date" />
+          <Calendar inputId="workout-date" :inputProps="validationAttrs(workout_errors.workoutDate, 'workout-date-error')" :disabled="!!timerDraft" v-model="workout_form.workoutDate" dateFormat="dd/mm/yy" appendTo="body" :maxDate="max_date" />
           <label for="workout-date">Date</label>
         </span>
         <span v-if="workout_errors.workoutDate" id="workout-date-error" class="error" data-workout-error data-error-target="workout-date">{{ workout_errors.workoutDate }}</span>
@@ -344,23 +344,10 @@ export default {
     guided_transfer: Object,
   },
   data() {
-    const locale = {
-      firstDayOfWeek: 1,
-      dayNames: ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"],
-      dayNamesShort: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
-      dayNamesMin: ["Su","Mo","Tu","We","Th","Fr","Sa"],
-      monthNames: [ "January","February","March","April","May","June","July","August","September","October","November","December" ],
-      monthNamesShort: [ "Jan", "Feb", "Mar", "Apr", "May", "Jun","Jul", "Aug", "Sep", "Oct", "Nov", "Dec" ],
-      today: 'Today',
-      clear: 'Clear',
-      dateFormat: 'mm/dd/yy',
-      weekHeader: 'Wk'
-    };
     return {
       state: userState(),
       ExerciseTrackingMode,
       ExerciseType,
-      custom_locale: locale,
       max_date: new Date(),
       duration_second_options: [
         {label: '00', value: 0},
