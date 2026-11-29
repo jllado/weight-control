@@ -14,6 +14,7 @@ import com.jllado.weightcontrol.domain.CoachMealCreateReceipt;
 import com.jllado.weightcontrol.domain.Meal;
 import com.jllado.weightcontrol.domain.User;
 import com.jllado.weightcontrol.repository.CoachMealCreateReceiptRepository;
+import com.jllado.weightcontrol.repository.CoachMealDraftRepository;
 import com.jllado.weightcontrol.repository.UserRepository;
 import com.jllado.weightcontrol.service.GptActionNotificationService.CreatedResult;
 import jakarta.transaction.Transactional;
@@ -41,11 +42,13 @@ public class CoachMealCreateService {
     private final UserRepository users;
     private final CoachMealCreateReceiptRepository receipts;
     private final PersonalRecordMutationService mutations;
+    private final CoachMealDraftRepository drafts;
 
-    public CoachMealCreateService(UserRepository users, CoachMealCreateReceiptRepository receipts, PersonalRecordMutationService mutations) {
+    public CoachMealCreateService(UserRepository users, CoachMealCreateReceiptRepository receipts, PersonalRecordMutationService mutations, CoachMealDraftRepository drafts) {
         this.users = users;
         this.receipts = receipts;
         this.mutations = mutations;
+        this.drafts = drafts;
     }
 
     public CreatedResult<MealResponse> create(User user, CoachMealRequest request) {
@@ -56,20 +59,33 @@ public class CoachMealCreateService {
 
         // Start with the same owner lock as app and Coach meal writes, before any repeatable-read snapshot.
         var owner = users.findByIdForUpdate(user.getId()).orElseThrow();
+        if (drafts.existsByUserAndId(owner, request.requestKey().toString())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Confirm this prepared meal using its preview ID");
+        }
+        return createKeyed(owner, request, false);
+    }
+
+    CreatedResult<MealResponse> createKeyed(User owner, CoachMealRequest request, boolean previewConfirmation) {
         var key = request.requestKey().toString();
         var fingerprint = fingerprint(request);
         var existing = receipts.findByUserAndRequestKey(owner, key);
         if (existing.isPresent()) {
             var receipt = existing.get();
-            if (!fingerprint.equals(receipt.getRequestFingerprint())) {
+            if ((previewConfirmation && !receipt.isPreviewConfirmation()) || !fingerprint.equals(receipt.getRequestFingerprint())) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "Meal request key already used with different values");
             }
             return new CreatedResult<>(MealResponse.from(savedMeal(receipt)), false);
         }
 
         var meal = mutations.createConfirmedMeal(owner, request);
-        receipts.save(new CoachMealCreateReceipt(owner, key, fingerprint, meal));
+        receipts.save(new CoachMealCreateReceipt(owner, key, fingerprint, meal, previewConfirmation));
         return new CreatedResult<>(MealResponse.from(meal), true);
+    }
+
+    CreatedResult<MealResponse> replayPreview(User owner, UUID previewId) {
+        var receipt = receipts.findByUserAndRequestKey(owner, previewId.toString()).filter(CoachMealCreateReceipt::isPreviewConfirmation)
+            .orElseThrow(() -> new NotFoundException("Meal preview not found"));
+        return new CreatedResult<>(MealResponse.from(savedMeal(receipt)), false);
     }
 
     public List<MealResponse> findByRequestKey(User user, LocalDate from, LocalDate to, UUID requestKey) {

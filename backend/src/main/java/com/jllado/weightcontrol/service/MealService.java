@@ -313,13 +313,14 @@ public class MealService {
         meal.setMealDate(date);
         meal.setMealType(type);
         meal.setMealSequence(type == MealType.SNACK ? nextSnackSequence(user, date) : 1);
-        if (type != MealType.SNACK) {
-            repository.findByUserAndMealDateAndMealTypeAndMealSequence(user, date, type, 1)
-                .filter(existing -> !existing.getId().equals(meal.getId()))
-                .ifPresent(existing -> {
-                    throw new BadRequestException("Meal already exists for this date");
-                });
-        }
+        requireAvailableSlot(user, date, type, meal.getId());
+    }
+
+    void requireAvailableSlot(User user, LocalDate date, MealType type, Long editingMealId) {
+        if (type == MealType.SNACK) return;
+        repository.findByUserAndMealDateAndMealTypeAndMealSequence(user, date, type, 1)
+            .filter(existing -> !existing.getId().equals(editingMealId))
+            .ifPresent(existing -> { throw new BadRequestException("Meal already exists for this date"); });
     }
 
     private int nextSnackSequence(User user, LocalDate date) {

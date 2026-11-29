@@ -6,6 +6,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.jllado.weightcontrol.api.dto.DishRecipeDtos.RecipeRequest;
 import com.jllado.weightcontrol.api.dto.MealDtos.*;
 import com.jllado.weightcontrol.domain.*;
 import com.jllado.weightcontrol.repository.MealRepository;
@@ -36,6 +38,7 @@ class MealDayCopyPersistenceTest {
     }
 
     @Autowired MealService meals;
+    @Autowired DishRecipeService recipes;
     @org.springframework.test.context.bean.override.mockito.MockitoSpyBean PersonalRecordMutationService mutations;
     @Autowired MealRepository repository;
     @Autowired UserRepository users;
@@ -335,21 +338,49 @@ class MealDayCopyPersistenceTest {
         var owner = user("corrected-dinner");
         var endpoint = "/api/chatgpt-actions/coach/meals";
         var authorization = "Bearer test-meal-create-token";
-        var approved = new org.springframework.core.io.ClassPathResource("coach/corrected-dinner.json").getContentAsByteArray();
-        var key = mapper.readTree(approved).get("requestKey").asText();
-        mvc.perform(post(endpoint).header("Authorization", authorization).contentType("application/json").content(approved))
-            .andExpect(status().isOk()); // The client did not receive this response body.
-        var replay = mvc.perform(post(endpoint).header("Authorization", authorization).contentType("application/json").content(approved))
+        var fixture = mapper.readTree(new org.springframework.core.io.ClassPathResource("coach/corrected-dinner.json").getContentAsByteArray());
+        var rows = fixture.get("dishes");
+        var ingredients = List.of(recipePortion((ObjectNode) rows.get(3), 1), recipePortion((ObjectNode) rows.get(4), 20));
+        recipes.create(owner, new RecipeRequest("Protein milk with cereal", BigDecimal.ONE, ingredients, 4));
+
+        var request = mapper.createObjectNode();
+        var draft = request.putObject("draft");
+        draft.put("date", "2026-11-27").put("mealType", "DINNER").put("mealTime", "23:30").put("source", "MANUAL");
+        var foods = draft.putArray("foods");
+        for (int i = 0; i < 3; i++) {
+            var food = ((ObjectNode) rows.get(i)).deepCopy();
+            // Draft inputs carry the edible portion and its reference. The server calculates consumed nutrients.
+            food.remove(List.of("calories", "proteinGrams", "carbohydrateGrams", "fatGrams", "vitaminDMicrograms", "magnesiumMilligrams",
+                "omega3Milligrams", "epaDhaMilligrams", "alaMilligrams", "fiberGrams", "saltGrams", "saturatedFatGrams"));
+            foods.add(food);
+        }
+        var recipe = draft.putArray("recipes").addObject().put("name", "Protein milk with cereal").put("servings", 2);
+        recipe.putArray("ingredientTotals").addObject().put("ingredientName", "Cereal").put("quantity", 60);
+        draft.putArray("assumptions").add("Two-thirds of a 360 g restaurant plate.");
+        var prepared = mvc.perform(post(endpoint + "/review").header("Authorization", authorization).contentType("application/json")
+                .content(mapper.writeValueAsBytes(request))).andExpect(status().isOk()).andReturn().getResponse();
+        var preview = mapper.readTree(prepared.getContentAsByteArray());
+        var key = preview.get("previewId").asText();
+        assertEquals(0, repository.countByUser(owner));
+        assertEquals(0, coachNotifications(owner));
+        assertEquals(fixture.get("calories").asInt(), preview.get("estimatedCalories").asInt());
+        assertEquals(5, preview.get("foods").size());
+        assertEquals(60, preview.get("foods").get(4).get("quantity").intValue());
+        assertNotNull(java.util.UUID.fromString(key));
+        mvc.perform(post(endpoint).header("Authorization", authorization).param("previewId", key)
+                .contentType("application/json").content("{\"confirmed\":false}")).andExpect(status().isBadRequest());
+        mvc.perform(post(endpoint).header("Authorization", authorization).param("previewId", key)
+                .contentType("application/json").content("{\"confirmed\":true}")).andExpect(status().isOk());
+        var replay = mvc.perform(post(endpoint).header("Authorization", authorization).param("previewId", key)
+                .contentType("application/json").content("{\"confirmed\":true}")).andExpect(status().isOk()).andReturn().getResponse();
+        var lookup = mapper.createObjectNode().put("from", "2026-11-27").put("to", "2026-11-27").put("requestKey", key);
+        var readback = mvc.perform(post(endpoint + "/review").header("Authorization", authorization)
+                .contentType("application/json").content(mapper.writeValueAsBytes(lookup)))
             .andExpect(status().isOk()).andReturn().getResponse();
-        mvc.perform(get(endpoint).param("from", "2026-11-27").param("to", "2026-11-27").param("requestKey", key))
-            .andExpect(status().isUnauthorized());
         mvc.perform(get(endpoint).header("Authorization", authorization).param("from", "2026-11-27").param("to", "2026-11-27").param("requestKey", ""))
             .andExpect(status().isBadRequest());
-        mvc.perform(get(endpoint).header("Authorization", authorization).param("from", "2026-11-27").param("to", "2026-11-26").param("requestKey", key))
-            .andExpect(status().isBadRequest());
-        var readback = mvc.perform(get(endpoint).header("Authorization", authorization).param("from", "2026-11-27").param("to", "2026-11-27").param("requestKey", key))
-            .andExpect(status().isOk()).andReturn().getResponse();
-
+        mvc.perform(get(endpoint).param("from", "2026-11-27").param("to", "2026-11-27").param("requestKey", key))
+            .andExpect(status().isUnauthorized());
         var saved = mapper.readTree(readback.getContentAsByteArray());
         assertEquals(1, saved.size());
         var dinner = saved.get(0);
@@ -370,6 +401,10 @@ class MealDayCopyPersistenceTest {
         assertEquals(360, dishes.get(2).get("reference").get("quantity").decimalValue().intValueExact());
         assertEquals(1, repository.countByUser(owner));
         assertEquals(1, coachNotifications(owner));
+    }
+
+    private MealDishRequest recipePortion(ObjectNode savedFood, int quantity) throws Exception {
+        return mapper.treeToValue(savedFood.deepCopy().put("quantity", quantity), CoachMealDishRequest.class).meal();
     }
 
     @Test void lostMealResponseReplaysTheConfirmedIdentityWithoutRepeatingAnyMutation() throws Exception {

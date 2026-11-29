@@ -72,7 +72,7 @@ function operationConfig(path, method, operation) {
         inputSchema.required = [...new Set([...inputSchema.required, 'confirmed'])];
     }
     const destructive = ['put', 'delete'].includes(method) || operation.operationId.startsWith('delete')
-        || ['saveCoachWarning', 'saveReflection'].includes(operation.operationId);
+        || ['getMeals', 'saveCoachWarning', 'saveReflection'].includes(operation.operationId);
     const tool = {
         name: operation.operationId, title: operation.summary,
         description: pluginDescriptions[operation.operationId] ?? operation.description ?? operation.summary,
@@ -105,9 +105,13 @@ function reflectionSchemas() {
 }
 const instructions = readFileSync(values.skill, 'utf8').replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, '').trim();
 const config = { baseUrl: contract.servers[0].url, operations, instructions, reflectionSchemas: reflectionSchemas() };
-const validators = operations.map(({ tool }) => {
-    const validate = schemasafe.validator(tool.inputSchema, { mode: 'spec', formatAssertion: true, includeErrors: true, isJSON: true });
-    return JSON.stringify(tool.name) + ': ' + validate.toModule({ semi: false });
+const schemas = operations.map(({ tool }) => [tool.name, tool.inputSchema]);
+for (const name of ['MealPreview', 'MealPreviewDiscarded']) {
+    schemas.push([name, toolSchema(contract.components.schemas[name])]);
+}
+const validators = schemas.map(([name, schema]) => {
+    const validate = schemasafe.validator(schema, { mode: 'spec', formatAssertion: true, includeErrors: true, isJSON: true });
+    return JSON.stringify(name) + ': ' + validate.toModule({ semi: false });
 });
 // Some MCP clients check fractional multipleOf using binary floating-point division.
 // Advertise the decimal limit in words. The compiled validators above enforce it.

@@ -49,6 +49,8 @@ import com.jllado.weightcontrol.domain.ProgressPhotoSide;
 import com.jllado.weightcontrol.security.CurrentUserService;
 import com.jllado.weightcontrol.service.GptActionNotificationService;
 import com.jllado.weightcontrol.service.CoachMealCreateService;
+import com.jllado.weightcontrol.service.CoachMealPreviewService;
+import com.jllado.weightcontrol.api.dto.CoachMealReviewRequest;
 import com.jllado.weightcontrol.service.CoachingPlanService;
 import com.jllado.weightcontrol.service.CoachNoteService;
 import com.jllado.weightcontrol.service.CoachActionTiming;
@@ -118,6 +120,7 @@ public class ChatGptCoachActionController {
     private final CurrentUserService currentUserService;
     private final GptActionNotificationService actionNotifications;
     private final CoachMealCreateService mealCreates;
+    private final CoachMealPreviewService mealPreviews;
     private final Validator validator;
     private final com.jllado.weightcontrol.service.RoutineService routineService;
 
@@ -144,6 +147,7 @@ public class ChatGptCoachActionController {
         CurrentUserService currentUserService,
         GptActionNotificationService actionNotifications,
         CoachMealCreateService mealCreates,
+        CoachMealPreviewService mealPreviews,
         Validator validator,
         com.jllado.weightcontrol.service.RoutineService routineService
     ) {
@@ -169,6 +173,7 @@ public class ChatGptCoachActionController {
         this.currentUserService = currentUserService;
         this.actionNotifications = actionNotifications;
         this.mealCreates = mealCreates;
+        this.mealPreviews = mealPreviews;
         this.validator = validator;
         this.routineService = routineService;
     }
@@ -270,7 +275,25 @@ public class ChatGptCoachActionController {
         return mealCreates.findByRequestKey(currentUserService.requireUser(), from, to, requestKey);
     }
 
-    @PostMapping("/meals")
+    @PostMapping("/meals/review")
+    public Object reviewMeals(@Valid @RequestBody CoachMealReviewRequest review) {
+        if (review.draft() != null) return mealPreviews.prepare(currentUserService.requireUser(), review.draft());
+        if (review.discardPreviewId() != null) {
+            return new CoachMealReviewRequest.DiscardResponse(mealPreviews.discard(currentUserService.requireUser(), review.discardPreviewId()));
+        }
+        return review.requestKey() == null ? getMeals(review.from(), review.to()) : getMeals(review.from(), review.to(), review.requestKey());
+    }
+
+    @PostMapping(value = "/meals", params = "previewId")
+    public MealResponse confirmMealPreview(@RequestParam UUID previewId, @Valid @RequestBody ConfirmedRequest consent) {
+        var user = currentUserService.requireUser();
+        return CoachActionTiming.time("createMeal", "request", () -> actionNotifications.executeIfCreatedWithResult(
+            user, (MealResponse meal) -> mealLabel(meal.mealType()) + " saved", meal -> dashboardUrl("calories", meal.date()),
+            () -> mealPreviews.confirm(user, previewId, consent.confirmed())
+        ));
+    }
+
+    @PostMapping(value = "/meals", params = "!previewId")
     public MealResponse createMeal(@Valid @RequestBody CoachMealRequest request) {
         var user = currentUserService.requireUser();
         return CoachActionTiming.time("createMeal", "request", () -> actionNotifications.executeIfCreated(
