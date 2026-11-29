@@ -263,6 +263,44 @@ class RoutineAutomationPersistenceTest {
         assertTrue(jdbc.queryForObject("select manual_completion from routine_checkins where routine_id = ?", Boolean.class, kiwi.getId()));
     }
 
+    @Test void floorSitToStandCreditsOneRecordedRepetitionAndExcludesOmittedOrSkippedWork() {
+        var owner = user("floor-sit-to-stand");
+        var sitting = routine(owner, RoutineAutomaticTrigger.SITTING_RISING_WORKOUT);
+        var exercise = exercises.findAll().stream().filter(item -> "floor-sit-to-stand-without-hands".equals(item.getBuiltInImageKey()))
+            .findFirst().orElseThrow();
+        var unrelated = exercises.findAll().stream().filter(item -> "resistance-band-shoulder-pass-through".equals(item.getBuiltInImageKey()))
+            .findFirst().orElseThrow();
+        var oneRep = new WorkoutSegmentRequest(1, null, null, null, null, null, null, null, null);
+        var skipped = new WorkoutSegmentRequest(null, null, null, null, null, null, null, null, null, null, true);
+        var target = new PlannedTargetRequest(exercise.getName(), exercise.getDescription(), exercise.getTrackingMode(),
+            exercise.getExerciseType(), null, null, List.of(oneRep));
+        var performedDate = LocalDate.of(2026, 11, 28);
+        workouts.create(owner, new WorkoutRequest(performedDate.minusDays(1), null, List.of(), null,
+            null, null, null, null, null, "Round 2", List.of(target)));
+        assertDates(sitting);
+        assertEquals(0, evidenceCount(sitting));
+
+        var performed = workouts.create(owner, new WorkoutRequest(performedDate, null,
+            List.of(new WorkoutLineRequest(exercise.getId(), null, null, List.of(oneRep), null)), null,
+            null, null, null, null, null, "Round 2", List.of(target)));
+        assertDates(sitting, performedDate);
+        assertEvidence(sitting, "WORKOUT", performed.getId().toString(), performedDate);
+        workouts.update(owner, performed.getId(), new WorkoutRequest(performedDate, null,
+            List.of(new WorkoutLineRequest(exercise.getId(), null, null, List.of(skipped), null), line(unrelated)), null,
+            null, null, null, null, null, "Round 2", List.of(target)));
+        assertDates(sitting);
+        assertEquals(0, evidenceCount(sitting));
+
+        workouts.update(owner, performed.getId(), new WorkoutRequest(performedDate, null,
+            List.of(new WorkoutLineRequest(exercise.getId(), null, null, List.of(skipped, oneRep), null)), null,
+            null, null, null, null, null, "Mobility", List.of(target)));
+        assertDates(sitting, performedDate);
+        assertEquals(1, evidenceCount(sitting));
+        workouts.delete(owner, performed.getId());
+        assertDates(sitting);
+        assertEquals(0, evidenceCount(sitting));
+    }
+
     @Test void additionalWorkoutRulesReconcileTimingNamesDatesAndDeletedSourcesIndependently() {
         var owner = user("additional-workout-mutations");
         var night = routine(owner, RoutineAutomaticTrigger.NIGHT_STRETCHING_WORKOUT);
