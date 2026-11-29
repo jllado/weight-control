@@ -1,7 +1,7 @@
 import dayjs from 'dayjs';
 import {sleepClock, sleepMidpointMinutes} from './SleepClock.js';
 
-const MIN_TIME_IN_BED_SECONDS = 7 * 60 * 60;
+export const MIN_TIME_IN_BED_SECONDS = 7 * 60 * 60;
 export const MIN_TOTAL_SLEEP_SECONDS = 6 * 60 * 60;
 const MIN_SLEEP_EFFICIENCY_PERCENTAGE = 85;
 const MAX_SLEEP_MIDPOINT_DEVIATION_MINUTES = 60;
@@ -147,6 +147,23 @@ export function formatDuration(seconds) {
     return `${(seconds / 3600).toFixed(1)} h`;
 }
 
+export function roundedSleepMinutes(seconds) {
+    return seconds == null ? null : Math.sign(seconds) * Math.round(Math.abs(seconds) / 60);
+}
+
+export function formatSleepDuration(seconds, signed = false) {
+    const signedMinutes = roundedSleepMinutes(seconds);
+    if (signedMinutes === null) return 'Not recorded';
+    const minutes = Math.abs(signedMinutes);
+    const hours = Math.floor(minutes / 60);
+    const remainder = minutes % 60;
+    const parts = [];
+    if (hours) parts.push(`${hours} h`);
+    if (remainder || !hours) parts.push(`${remainder} min`);
+    const sign = signedMinutes < 0 ? '−' : signed && signedMinutes > 0 ? '+' : '';
+    return sign + parts.join(' ');
+}
+
 export function formatTimeInBedAverage(seconds) {
     return seconds === null ? 'Not enough data' : formatDuration(seconds);
 }
@@ -196,7 +213,7 @@ function formatSleepGoalDeficitAccessibleLabel(seconds, minimum, metric) {
     return `${minutes} ${minutes === 1 ? 'minute' : 'minutes'} below the ${metric} goal`;
 }
 
-function sleepGoalDeficitMinutes(seconds, minimum) {
+export function sleepGoalDeficitMinutes(seconds, minimum) {
     if (seconds == null || seconds >= minimum) return null;
     return Math.ceil((minimum - seconds) / 60);
 }

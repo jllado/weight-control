@@ -723,14 +723,13 @@
                 </div>
               </template>
               <div class="p-grid">
-                <div class="p-col-5">Asleep (6 h minimum): </div>
-                <div class="p-col-7">
-                  <SleepGoalValue :sleep="get_sleep_for(daily_status.date)" />
-                  &nbsp;<span v-if="this.get_sleep_duration_difference(this.get_sleep_for(this.daily_status.date), this.get_sleep_for(this.last_week_daily_status.date)) !== null && this.get_sleep_duration_difference(this.get_sleep_for(this.daily_status.date), this.get_sleep_for(this.last_week_daily_status.date)) !== 0" :class="this.get_difference_class(this.get_sleep_duration_difference(this.get_sleep_for(this.daily_status.date), this.get_sleep_for(this.last_week_daily_status.date)))">{{ this.format_sleep_trend(this.get_sleep_duration_difference(this.get_sleep_for(this.daily_status.date), this.get_sleep_for(this.last_week_daily_status.date))) }}</span>
+                <div class="p-col-5 nightly-sleep-label">Asleep (6 h minimum): </div>
+                <div class="p-col-7 nightly-sleep-value">
+                  <NightlySleepValue :sleep="selected_sleep" :previous-sleep="previous_week_sleep" />
                 </div>
-                <div class="p-col-5">In bed (7 h minimum): </div>
-                <div class="p-col-7">
-                  <SleepGoalValue :sleep="get_sleep_for(daily_status.date)" inBed />
+                <div class="p-col-5 nightly-sleep-label">In bed (7 h minimum): </div>
+                <div class="p-col-7 nightly-sleep-value">
+                  <NightlySleepValue :sleep="selected_sleep" :previous-sleep="previous_week_sleep" in-bed />
                 </div>
                 <div class="p-col-5">Both nightly goals: </div>
                 <div class="p-col-7">
@@ -747,11 +746,11 @@
                 <div class="p-col-5">Bedtime: </div>
                 <div class="p-col-7">{{ selected_sleep ? selected_sleep.bedtimeWindowFormat() : 'Not recorded' }}</div>
                 <div class="p-col-5">Total bedtime: </div>
-                <div class="p-col-7">{{ selected_sleep ? selected_sleep.totalBedtimeFormat() : 'Not recorded' }}</div>
+                <div class="p-col-7">{{ formatSleepDuration(selected_sleep?.timeInBedSeconds()) }}</div>
                 <div class="p-col-5">Deep / REM / Light: </div>
-                <div class="p-col-7">{{ selected_sleep ? `${selected_sleep.deepSleepDurationFormat()} / ${selected_sleep.remSleepDurationFormat()} / ${selected_sleep.lightSleepDurationFormat()}` : 'Not recorded' }}</div>
+                <div class="p-col-7">{{ selected_sleep ? `${formatSleepDuration(selected_sleep.deepSleepDuration)} / ${formatSleepDuration(selected_sleep.remSleepDuration)} / ${formatSleepDuration(selected_sleep.lightSleepDuration)}` : 'Not recorded' }}</div>
                 <div class="p-col-5">Awake: </div>
-                <div class="p-col-7">{{ selected_sleep ? selected_sleep.awakeTimeFormat() : 'Not recorded' }}</div>
+                <div class="p-col-7">{{ formatSleepDuration(selected_sleep?.awakeTime) }}</div>
                 <div class="p-col-5">Trend Status: </div>
                 <div class="p-col-7">
                   <span v-if="this.current_sleep_status" :class="this.current_sleep_status.className">{{ this.current_sleep_status.name }} ({{ this.current_sleep_status.score }}/4)</span>
@@ -1219,7 +1218,7 @@ import lipidPanelService from '../services/LipidPanelService';
 import CreateWeight from "@/components/CreateWeight.vue";
 import CreateBloodPressure from "@/components/CreateBloodPressure.vue";
 import CreateSleep from "@/components/CreateSleep.vue";
-import SleepGoalValue from "@/components/SleepGoalValue.vue";
+import NightlySleepValue from "@/components/NightlySleepValue.vue";
 import MealRating from './MealRating.vue';
 import WorkoutAssessment from './WorkoutAssessment.vue';
 import SleepRatingDetails from "@/components/SleepRatingDetails.vue";
@@ -1241,7 +1240,7 @@ import ScrollableTabView from "@/components/ScrollableTabView.vue";
 import dayjs from 'dayjs';
 import anychart from 'anychart/dist/js/anychart-base.min'
 import anychartLinearGauge from 'anychart/dist/js/anychart-linear-gauge.min'
-import {formatDuration, formatTimeOfDayFromMinutes, formatTimeInBedAverage, formatTimeInBedChange, getSleepStatus, MIN_TOTAL_SLEEP_SECONDS} from "@/model/Sleep";
+import {formatDuration, formatSleepDuration, formatTimeOfDayFromMinutes, getSleepStatus, roundedSleepMinutes, MIN_TOTAL_SLEEP_SECONDS} from "@/model/Sleep";
 import {getMoodOption, getMoodPeriodOption, getMoodPeriodOrder} from "@/model/Mood";
 
 const dashboardTabIndices = {routines: 1, body: 2, back: 3, sleep: 4, mood: 5, calories: 6, workout: 7, coach: 9};
@@ -1281,7 +1280,7 @@ import isToday from 'dayjs/plugin/isToday';
 dayjs.extend(isToday)
 
 export default {
-  components: {MealRating, WorkoutAssessment, DashboardRoutineTable, BackPainTrendSummary, BackPainChart, DashboardActions, WeeklyCaloriePlanEditor, NutrientSummary, NutrientTrendCharts, NutrientTrendSummary, WorkoutTiming, Tag, DecisionOutcomeActions, CoachWarnings, DecisionOutcomeForm, CreateWeight, CreateBloodPressure, CreateSleep, SleepGoalValue, SleepRatingDetails, CreateMeal, CreateWorkout, GuidedWorkoutResume, CreateMood, CreateBackPainEpisode, CreateLipidPanel, MoodForm, BackPainEpisodeForm, WeightForm, BloodPressureForm, WorkoutRecordBadges, PersonalRecordSummary, PushNotificationPrompt, ScrollableTabView},
+  components: {MealRating, WorkoutAssessment, DashboardRoutineTable, BackPainTrendSummary, BackPainChart, DashboardActions, WeeklyCaloriePlanEditor, NutrientSummary, NutrientTrendCharts, NutrientTrendSummary, WorkoutTiming, Tag, DecisionOutcomeActions, CoachWarnings, DecisionOutcomeForm, CreateWeight, CreateBloodPressure, CreateSleep, NightlySleepValue, SleepRatingDetails, CreateMeal, CreateWorkout, GuidedWorkoutResume, CreateMood, CreateBackPainEpisode, CreateLipidPanel, MoodForm, BackPainEpisodeForm, WeightForm, BloodPressureForm, WorkoutRecordBadges, PersonalRecordSummary, PushNotificationPrompt, ScrollableTabView},
   data() {
     return {
       pauseUi,
@@ -1443,6 +1442,7 @@ export default {
     },
     back_pain_chart_today() { return madrid_date(this.fasting_duration_now); },
     selected_sleep() { return this.get_sleep_for(this.daily_status.date); },
+    previous_week_sleep() { return this.get_sleep_for(this.last_week_daily_status.date); },
     selected_weights() { return summaryService.get_measures_through(this.daily_status.date, this.weights); },
     selected_blood_pressures() { return summaryService.get_blood_pressures_through(this.daily_status.date, this.blood_pressures); },
     last_weight() { return this.selected_weights[0]; },
@@ -1610,18 +1610,19 @@ export default {
         ].map(label => ({label, value: 'Not enough data'}));
       }
       const trend = this.current_sleep_trend;
+      const duration = (seconds, signed = false) => seconds == null ? 'Not enough data' : formatSleepDuration(seconds, signed);
       const statusNames = {perfect: 'Excellent', good: 'Good', normal: 'Fair', fail: 'Poor', bad: 'Bad'};
       return [
-        {label: 'Total Sleep', valueStatus: trend.totalSleepDuration == null ? null : trend.totalSleepDuration >= MIN_TOTAL_SLEEP_SECONDS ? 'Duration goal met' : 'Below duration goal', valueClassName: getSleepMetricColor(trend.totalSleepDuration), value: this.format_sleep_duration(trend.totalSleepDuration), change: this.format_sleep_trend(trend.lostTotalSleepDuration), className: this.get_sleep_trend_class(trend.lostTotalSleepDuration)},
-        {label: 'Time in bed', value: formatTimeInBedAverage(trend.timeInBedSeconds), change: formatTimeInBedChange(trend.timeInBedChangeSeconds)},
-        {label: 'Deep Sleep', value: this.format_sleep_duration(trend.deepSleepDuration), change: this.format_sleep_trend(trend.lostDeepSleepDuration), className: this.get_sleep_trend_class(trend.lostDeepSleepDuration)},
-        {label: 'REM Sleep', value: this.format_sleep_duration(trend.remSleepDuration), change: this.format_sleep_trend(trend.lostRemSleepDuration), className: this.get_sleep_trend_class(trend.lostRemSleepDuration)},
-        {label: 'Light Sleep', value: this.format_sleep_duration(trend.lightSleepDuration), change: this.format_sleep_trend(trend.lostLightSleepDuration), className: this.get_sleep_trend_class(trend.lostLightSleepDuration)},
-        {label: 'Awake Time', value: this.format_sleep_duration(trend.awakeTime), change: this.format_sleep_trend(trend.lostAwakeTime), className: this.get_heart_rate_trend_class(trend.lostAwakeTime)},
+        {label: 'Total Sleep', valueStatus: trend.totalSleepDuration == null ? null : trend.totalSleepDuration >= MIN_TOTAL_SLEEP_SECONDS ? 'Duration goal met' : 'Below duration goal', valueClassName: getSleepMetricColor(trend.totalSleepDuration), value: duration(trend.totalSleepDuration), change: duration(trend.lostTotalSleepDuration, true), className: this.get_sleep_trend_class(roundedSleepMinutes(trend.lostTotalSleepDuration))},
+        {label: 'Time in bed', value: duration(trend.timeInBedSeconds), change: trend.timeInBedChangeSeconds === null ? null : duration(trend.timeInBedChangeSeconds, true)},
+        {label: 'Deep Sleep', value: duration(trend.deepSleepDuration), change: duration(trend.lostDeepSleepDuration, true), className: this.get_sleep_trend_class(roundedSleepMinutes(trend.lostDeepSleepDuration))},
+        {label: 'REM Sleep', value: duration(trend.remSleepDuration), change: duration(trend.lostRemSleepDuration, true), className: this.get_sleep_trend_class(roundedSleepMinutes(trend.lostRemSleepDuration))},
+        {label: 'Light Sleep', value: duration(trend.lightSleepDuration), change: duration(trend.lostLightSleepDuration, true), className: this.get_sleep_trend_class(roundedSleepMinutes(trend.lostLightSleepDuration))},
+        {label: 'Awake Time', value: duration(trend.awakeTime), change: duration(trend.lostAwakeTime, true), className: this.get_heart_rate_trend_class(roundedSleepMinutes(trend.lostAwakeTime))},
         {label: 'Average Heart Rate', valueClassName: getHeartRateMetricColor(trend.averageHeartRate, this.daily_status.date, this.sleeps), value: `${trend.averageHeartRate} bpm`, change: this.format_sleep_metric_trend(trend.lostAverageHeartRate, 'bpm'), className: this.get_heart_rate_trend_class(trend.lostAverageHeartRate)},
         {label: 'Average HRV', valueClassName: getHrvMetricColor(trend.averageHrv, this.daily_status.date, this.sleeps), value: `${trend.averageHrv} ms`, change: this.format_sleep_metric_trend(trend.lostAverageHrv, 'ms'), className: this.get_hrv_trend_class(trend.lostAverageHrv)},
-        {label: 'Bedtime', value: trend.bedtimeStartMinutes === null ? 'Not enough data' : formatTimeOfDayFromMinutes(trend.bedtimeStartMinutes), change: trend.bedtimeChangeMinutes === null ? undefined : this.format_sleep_metric_trend(trend.bedtimeChangeMinutes, 'min'), className: this.get_heart_rate_trend_class(trend.bedtimeChangeMinutes)},
-        {label: 'Wake time', value: trend.bedtimeEndMinutes === null ? 'Not enough data' : formatTimeOfDayFromMinutes(trend.bedtimeEndMinutes), change: trend.wakeTimeChangeMinutes === null ? undefined : this.format_sleep_metric_trend(trend.wakeTimeChangeMinutes, 'min')}
+        {label: 'Bedtime', value: trend.bedtimeStartMinutes === null ? 'Not enough data' : formatTimeOfDayFromMinutes(trend.bedtimeStartMinutes), change: trend.bedtimeChangeMinutes === null ? undefined : duration(trend.bedtimeChangeMinutes * 60, true), className: this.get_heart_rate_trend_class(trend.bedtimeChangeMinutes)},
+        {label: 'Wake time', value: trend.bedtimeEndMinutes === null ? 'Not enough data' : formatTimeOfDayFromMinutes(trend.bedtimeEndMinutes), change: trend.wakeTimeChangeMinutes === null ? undefined : duration(trend.wakeTimeChangeMinutes * 60, true)}
       ].map(metric => ({...metric, valueStatus: metric.valueStatus ?? statusNames[metric.valueClassName]}));
     }
   },
@@ -2303,19 +2304,7 @@ export default {
         bad: value > 0
       };
     },
-    format_sleep_duration(value) {
-      return formatDuration(value);
-    },
-    format_sleep_trend(value) {
-      if (value === null || value === undefined) {
-        return 'Not enough data';
-      }
-      const sign = value > 0 ? '+' : value < 0 ? '-' : '';
-      if (Math.abs(value) < 3600) {
-        return `${sign}${Math.round(Math.abs(value) / 60)} min`;
-      }
-      return `${sign}${formatDuration(Math.abs(value))}`;
-    },
+    formatSleepDuration,
     format_calorie_trend(value) {
       if (value === null || value === undefined) {
         return 'Not enough data';
@@ -2791,12 +2780,6 @@ export default {
         }
         return latest;
       }, null);
-    },
-    get_sleep_duration_difference(currentSleep, lastSleep) {
-      if (!currentSleep || !lastSleep) {
-        return null;
-      }
-      return currentSleep.totalSleepDuration - lastSleep.totalSleepDuration;
     },
     get_mood_trend_color_value(value) {
       if (value === null || value === undefined) {
@@ -4939,6 +4922,10 @@ class MeasureGraphData {
 .sleep-coach-warning-copy { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .sleep-coach-warning-date { color: var(--text-color-secondary, #6c757d); font-size: 0.85rem; }
 .sleep-coach-warning .action-group { flex-shrink: 0; }
+@media (max-width: 374px) {
+  .nightly-sleep-label { width: 30%; }
+  .nightly-sleep-value { width: 70%; }
+}
 .sleep-goal-result { font-weight: 600; }
 .trend-calorie-change { margin-left: 0.25rem; }
 .trend-target-status-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
