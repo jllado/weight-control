@@ -111,7 +111,7 @@ async function callTool(baseUrl, operation, args, token, validators) {
     }
 }
 
-function createWorker({ baseUrl, operations, instructions, reflectionSchemas }, validators) {
+function createWorker({ baseUrl, operations, instructions, reflectionDraftSchemas }, validators) {
     const tools = operations.map(operation => operation.tool);
     const byName = new Map(operations.map(operation => [operation.tool.name, operation]));
     return {
@@ -153,7 +153,7 @@ function createWorker({ baseUrl, operations, instructions, reflectionSchemas }, 
             const result = await callTool(baseUrl, operation, args, env.CHATGPT_ACTION_TOKEN, validators);
             if (operation.tool.name === 'getReflectionContext' && !args.draft && !result.isError) {
                 const target = args.target ?? operation.tool.inputSchema.properties.target.default;
-                result.content.push({ type: 'text', text: JSON.stringify(reflectionSchemas[target]) });
+                result.content.push({ type: 'text', text: JSON.stringify(reflectionDraftSchemas[target]) });
             }
             return reply(id, result);
         }

@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonMappingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.databind.cfg.CoercionAction;
 import com.fasterxml.jackson.databind.cfg.CoercionInputShape;
 import com.fasterxml.jackson.databind.type.LogicalType;
@@ -20,6 +21,7 @@ import com.jllado.weightcontrol.api.dto.ReflectionDtos.ReflectionResponse;
 import com.jllado.weightcontrol.api.dto.ReflectionDtos.SaveReflectionRequest;
 import com.jllado.weightcontrol.api.dto.ReflectionDtos.ReflectionValidationError;
 import com.jllado.weightcontrol.api.dto.ReflectionDtos.ReflectionValidationResponse;
+import com.jllado.weightcontrol.api.dto.WeeklyReflectionDtos.ConfirmedWeeklySave;
 import com.jllado.weightcontrol.api.dto.WeeklyReflectionDtos.SaveWeeklyReflectionRequest;
 import com.jllado.weightcontrol.api.dto.WeeklyReflectionDtos.WeeklyReflectionContextResponse;
 import com.jllado.weightcontrol.api.dto.WeeklyReflectionDtos.WeeklyReflectionOverviewResponse;
@@ -36,6 +38,7 @@ import java.util.List;
 import java.util.stream.Collectors;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -155,11 +158,18 @@ public class ChatGptReflectionActionController {
         } catch (JsonProcessingException ex) {
             throw new BadRequestException("Invalid reflection context request");
         }
-        if (body.isObject() && body.isEmpty())
-            return target == ReflectionTarget.WEEKLY ? getWeeklyContext(date) : getDailyContext(date);
+        if (body.isObject() && body.isEmpty()) {
+            ObjectNode evidence = draftMapper.valueToTree(target == ReflectionTarget.WEEKLY ? getWeeklyContext(date) : getDailyContext(date));
+            ObjectNode response = draftMapper.createObjectNode();
+            response.putObject("draftValidation")
+                .put("status", "REQUIRED_BEFORE_PROPOSAL")
+                .put("instruction", "Before showing a new or replacement proposal, call getReflectionContext again for this date and target with the complete draft. Proceed only when it returns valid=true. This is a read-only check.");
+            return response.setAll(evidence);
+        }
         if (!body.isObject() || body.size() != 1 || !body.path("draft").isObject())
             throw new BadRequestException("Provide one draft object or omit the body to read reflection context");
         var draft = body.get("draft");
+        if (draft.path("confirmed").isNull()) throw new BadRequestException("Omit confirmed when validating a draft before consent");
         var user = currentUserService.requireUser();
         if (target == ReflectionTarget.WEEKLY) {
             weeklyReflectionService.validateDraft(user, date, readDraft(draft, SaveWeeklyReflectionRequest.class));
@@ -206,7 +216,7 @@ public class ChatGptReflectionActionController {
     @PostMapping(value = "/{date}", params = "target=WEEKLY")
     public WeeklyReflectionResponse saveWeeklyReflection(
         @PathVariable @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
-        @Valid @RequestBody SaveWeeklyReflectionRequest request
+        @Validated(ConfirmedWeeklySave.class) @RequestBody SaveWeeklyReflectionRequest request
     ) {
         var user = currentUserService.requireUser();
         return actionNotifications.execute(user, "Weekly reflection saved", "/weekly-summaries?date=" + date,

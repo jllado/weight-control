@@ -7,7 +7,6 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.jllado.weightcontrol.api.ChatGptReflectionActionController;
 import com.jllado.weightcontrol.api.dto.ReflectionTarget;
 import com.jllado.weightcontrol.api.dto.WeeklyReflectionDtos.SaveWeeklyReflectionRequest;
-import com.jllado.weightcontrol.api.dto.WeeklyReflectionDtos.WeeklyReflectionContextResponse;
 import com.jllado.weightcontrol.api.dto.WeeklyReflectionDtos.WeeklyReflectionSection;
 import com.jllado.weightcontrol.security.CurrentUserService;
 import com.jllado.weightcontrol.api.dto.CoachDtos.ReflectionsContext;
@@ -146,6 +145,9 @@ class ReflectionSectionsPersistenceTest {
             json.createObjectNode().set("draft", rated).toString()));
 
         assertEquals(new ReflectionDraftResult(true), coach.reviewContext(selected, ReflectionTarget.DAILY, body));
+        draft.remove("confirmed");
+        assertEquals(new ReflectionDraftResult(true), coach.reviewContext(selected, ReflectionTarget.DAILY,
+            json.createObjectNode().set("draft", draft).toString()));
         assertTrue(warnings.overview(owner).active().isEmpty());
         assertTrue(reflections.find(owner, selected).isEmpty());
         assertTrue(notifications.findByUserAndTypeAndDismissedAtIsNull(owner, InAppNotificationType.GPT_ACTION).isEmpty());
@@ -155,6 +157,9 @@ class ReflectionSectionsPersistenceTest {
         assertEquals("SLEEP_DISRUPTION", read.at("/warningReview/items/0/type").asText());
         var warningId = read.at("/warningReview/items/0/id").asLong();
         assertEquals(1, warnings.revisions(owner, warningId, 0).items().size());
+        var replacement = json.valueToTree(coach.reviewContext(selected, ReflectionTarget.DAILY, "{}"));
+        assertEquals("REQUIRED_BEFORE_PROPOSAL", replacement.at("/draftValidation/status").asText());
+        assertEquals(read, replacement.path("existingReflection"));
         assertThrows(org.springframework.web.server.ResponseStatusException.class,
             () -> coach.reviewContext(selected, ReflectionTarget.DAILY, body));
         assertEquals(read, coach.getDailyContext(selected).path("existingReflection"));
@@ -187,19 +192,30 @@ class ReflectionSectionsPersistenceTest {
         String body = json.createObjectNode().set("draft", draft).toString();
         assertThrows(BadRequestException.class, () -> coach.reviewContext(end, ReflectionTarget.WEEKLY, body));
         weeklySummaryService.createForFriday(owner, end, end.plusDays(1));
+        var firstRead = json.valueToTree(coach.reviewContext(end, ReflectionTarget.WEEKLY, "{}"));
+        assertEquals("draftValidation", firstRead.fieldNames().next());
+        assertEquals("REQUIRED_BEFORE_PROPOSAL", firstRead.at("/draftValidation/status").asText());
+        assertTrue(firstRead.get("existingReflection").isNull());
         ObjectNode tooMany = draft.deepCopy();
         tooMany.putArray("nextWeekActions").add("One").add("Two").add("Three").add("Four");
         assertThrows(BadRequestException.class, () -> coach.reviewContext(end, ReflectionTarget.WEEKLY,
             json.createObjectNode().set("draft", tooMany).toString()));
         assertEquals(new ReflectionDraftResult(true), coach.reviewContext(end, ReflectionTarget.WEEKLY, body));
+        draft.remove("confirmed");
+        assertEquals(new ReflectionDraftResult(true), coach.reviewContext(end, ReflectionTarget.WEEKLY,
+            json.createObjectNode().set("draft", draft).toString()));
+        assertThrows(BadRequestException.class, () -> coach.saveWeeklyReflection(end, json.treeToValue(draft, SaveWeeklyReflectionRequest.class)));
         assertEquals(0, warnings.overview(owner).active().getFirst().version());
         assertNull(coach.getWeeklyContext(end).existingReflection());
         assertTrue(notifications.findByUserAndTypeAndDismissedAtIsNull(owner, InAppNotificationType.GPT_ACTION).isEmpty());
 
         var saved = coach.saveWeeklyReflection(end, request);
-        var read = (WeeklyReflectionContextResponse) coach.reviewContext(end, ReflectionTarget.WEEKLY, "{}");
-        assertEquals(saved.warningReview(), read.existingReflection().warningReview());
-        assertEquals(CoachWarningStatus.RESOLVED, read.existingReflection().warningReview().items().getFirst().status());
+        var read = json.valueToTree(coach.reviewContext(end, ReflectionTarget.WEEKLY, "{}"));
+        assertEquals("REQUIRED_BEFORE_PROPOSAL", read.at("/draftValidation/status").asText());
+        assertFalse(read.at("/draftValidation/instruction").asText().isBlank());
+        assertEquals(json.valueToTree(saved.warningReview()), read.at("/existingReflection/warningReview"));
+        assertEquals("RESOLVED", read.at("/existingReflection/warningReview/items/0/status").asText());
+        assertFalse(json.valueToTree(coach.getWeeklyContext(end)).has("draftValidation"));
         assertTrue(warnings.overview(owner).active().isEmpty());
         assertEquals(2, warnings.revisions(owner, warning.id(), 0).items().size());
         assertEquals(1, notifications.findByUserAndTypeAndDismissedAtIsNull(owner, InAppNotificationType.GPT_ACTION).size());
@@ -236,6 +252,11 @@ class ReflectionSectionsPersistenceTest {
         assertEquals(weight, warnings.read(owner, WarningView.ACTIVE, null, 0).weightProposal().newWarning());
         var section = new ReflectionSection("Reviewed evidence.", "Continue recording.");
         var both = confirmed(section, new WarningReviewEnvelope(today, List.of(), List.of(pressure, weight)));
+        ObjectNode unconfirmed = json.valueToTree(both);
+        unconfirmed.remove(List.of("confirmed", "planProgressScore", "planProgressRationale"));
+        assertEquals(new ReflectionDraftResult(true), coach(owner).reviewContext(selected, ReflectionTarget.DAILY,
+            json.createObjectNode().set("draft", unconfirmed).toString()));
+        assertThrows(BadRequestException.class, () -> coach(owner).saveDailyReflection(selected, json.treeToValue(unconfirmed, SaveReflectionRequest.class)));
         var onlyPressure = confirmed(section, new WarningReviewEnvelope(today, List.of(), List.of(pressure)));
         assertThrows(org.springframework.web.server.ResponseStatusException.class, () -> reflections.save(owner, selected, onlyPressure));
         assertTrue(warnings.overview(owner).active().isEmpty());

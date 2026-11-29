@@ -9,8 +9,8 @@ final class ReflectionDraftValidation {
 
     private ReflectionDraftValidation() {}
 
-    static void validate(Validator validator, Object request) {
-        var violations = validator.validate(request);
+    static void validate(Validator validator, Object request, Class<?>... groups) {
+        var violations = validator.validate(request, groups);
         if (!violations.isEmpty()) throw new BadRequestException(violations.stream()
             .map(violation -> violation.getPropertyPath() + " " + violation.getMessage())
             .sorted().collect(Collectors.joining("; ")));

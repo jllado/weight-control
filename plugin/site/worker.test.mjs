@@ -48,6 +48,7 @@ const sleep = {
     awakeTime: 1800, averageHeartRate: 52, averageHrv: 70, confirmed: true
 };
 const section = { summary: 'Synthetic observation', nextAction: 'Synthetic action' };
+const draftValidation = { status: 'REQUIRED_BEFORE_PROPOSAL', instruction: 'Call getReflectionContext again with the complete draft before showing a proposal.' };
 const review = { reviewedDate: date, reviews: [], newWarnings: [] };
 const daily = {
     title: 'Fixture', summary: 'Synthetic reflection', positiveSignals: ['Signal'], watchouts: ['Watchout'],
@@ -638,33 +639,38 @@ test('reflection validation returns actionable errors and requires an explicit s
 
 for (const target of ['DAILY', 'WEEKLY']) {
     test(target + ' prepares the exact draft read-only before a single confirmed write', async t => {
-        const draft = target === 'DAILY' ? daily : weekly;
+        const approved = target === 'DAILY' ? daily : weekly;
+        const { confirmed, ...draft } = approved;
         const other = target === 'DAILY' ? weekly : daily;
         const route = { date, target };
         const calls = [];
         t.mock.method(globalThis, 'fetch', async (url, init) => {
             calls.push([init.method, String(url), JSON.parse(init.body)]);
-            return Response.json(calls.length === 1 ? { valid: true } : draft);
+            return Response.json(calls.length <= 2 ? { valid: true } : approved);
         });
-        for (const wrong of [other, { ...draft, confirmed: false }, { ...draft, confirmed: undefined }, { ...draft, date }, { ...draft, target }]) {
+        for (const wrong of [other, { ...draft, confirmed: false }, { ...draft, date }, { ...draft, target }]) {
             assert.equal((await tool('getReflectionContext', { ...route, draft: wrong })).isError, true);
         }
         assert.equal((await tool('saveReflection', { ...route, ...other })).isError, true);
         const prepared = await tool('getReflectionContext', { ...route, draft });
         assert.deepEqual(prepared.content, [{ type: 'text', text: JSON.stringify({ valid: true }) }]);
         assert.equal(prepared.isError, false);
-        assert.equal((await tool('saveReflection', { ...route, ...draft })).isError, false);
+        assert.equal((await tool('getReflectionContext', { ...route, draft: approved })).isError, false);
+        assert.equal((await tool('saveReflection', { ...route, ...draft })).isError, true);
+        assert.equal((await tool('saveReflection', { ...route, ...approved })).isError, false);
         assert.deepEqual(calls, [
             ['POST', api + '/reflections/' + date + '/context?target=' + target, { draft }],
-            ['POST', api + '/reflections/' + date + '?target=' + target, draft]
+            ['POST', api + '/reflections/' + date + '/context?target=' + target, { draft: approved }],
+            ['POST', api + '/reflections/' + date + '?target=' + target, approved]
         ]);
     });
 
-    test(target + ' reflection context returns its exact write shape and field limits next to unchanged read data', async t => {
+    test(target + ' evidence context returns the target-specific nested draft schema for the required second call', async t => {
         const data = target === 'WEEKLY' ? { summary: { workoutTargets: { schedule: {
             credited: [{ scheduledDate: from, recordedDate: date, position: 1, name: 'Ride', completionPercent: 75 }],
             outstanding: [{ scheduledDate: from, position: 2, name: 'Sauna' }], unavailableDates: []
         } } } } : { selectedDate: date, syntheticObservation: 'Context read' };
+        data.draftValidation = draftValidation;
         t.mock.method(globalThis, 'fetch', () => Response.json(data));
         const result = await tool('getReflectionContext', { target, date });
         assert.equal(result.isError, false);
@@ -683,10 +689,11 @@ for (const target of ['DAILY', 'WEEKLY']) {
         const fields = input => Object.keys(input).sort();
         const unique = input => [...new Set(input)].sort();
         const expected = target === 'DAILY' ? daily : weekly;
-        assert.deepEqual(unique(schema.required), unique(['date', 'target', ...fields(expected)]));
+        assert.deepEqual(unique(schema.required), fields(expected).filter(name => name !== 'confirmed'));
+        assert.equal(props.date, undefined);
+        assert.equal(props.target, undefined);
         for (const name of schema.required) assert.ok(props[name], name);
-        assert.equal(props.confirmed.const, true);
-        assert.equal(props.target.const, target);
+        assert.deepEqual(props.confirmed.enum, [true]);
         assert.equal(props.title.maxLength, 80);
         assert.equal(props.summary.maxLength, target === 'DAILY' ? 200 : 500);
         const warningReview = resolve(props.warningReview);

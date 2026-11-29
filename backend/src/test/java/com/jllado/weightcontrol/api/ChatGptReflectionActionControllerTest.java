@@ -43,7 +43,10 @@ class ChatGptReflectionActionControllerTest {
         var notifications = mock(GptActionNotificationService.class);
         var mvc = MockMvcBuilders.standaloneSetup(new ChatGptReflectionActionController(daily, current, notifications, weekly, new ObjectMapper().registerModule(new JavaTimeModule()))).build();
         String path = "/api/chatgpt-actions/reflections/" + date + "/context";
-        mvc.perform(post(path)).andExpect(status().isOk()).andExpect(jsonPath("$.selectedDate").value("2026-11-28"));
+        mvc.perform(post(path)).andExpect(status().isOk()).andExpect(jsonPath("$.selectedDate").value("2026-11-28"))
+            .andExpect(jsonPath("$.draftValidation.status").value("REQUIRED_BEFORE_PROPOSAL"))
+            .andExpect(jsonPath("$.draftValidation.instruction").isNotEmpty());
+        mvc.perform(get(path)).andExpect(status().isOk()).andExpect(jsonPath("$.draftValidation").doesNotExist());
         mvc.perform(post(path + "?target=DAILY").contentType("application/json").content("{}"))
             .andExpect(status().isOk()).andExpect(jsonPath("$.selectedDate").value("2026-11-28"));
         for (String malformed : java.util.List.of("{\"extra\":true}", "{\"draft\":null}", "{\"draft\":[]}",
@@ -79,7 +82,8 @@ class ChatGptReflectionActionControllerTest {
         var draft = dailyPayload("Action").replace("\"title\":", "\"confirmed\":true,\"title\":")
             .replace("\"reviews\":[]", "\"reviews\":[" + review + "]");
         mvc.perform(post("/api/chatgpt-actions/reflections/2026-11-28/context")
-            .contentType("application/json").content("{\"draft\":" + draft + "}")).andExpect(status().isOk());
+            .contentType("application/json").content("{\"draft\":" + draft + "}")).andExpect(status().isOk())
+            .andExpect(jsonPath("$.valid").value(true)).andExpect(jsonPath("$.draftValidation").doesNotExist());
         verify(daily).validateDraft(eq(user), eq(LocalDate.of(2026, 11, 28)), argThat(value ->
             value.warningReview().reviews().getFirst().assessment().metricsReview().metrics().getFirst().value()
                 .compareTo(new java.math.BigDecimal("1.000000000000000001")) == 0));
@@ -357,6 +361,10 @@ class ChatGptReflectionActionControllerTest {
         mvc.perform(post("/api/chatgpt-actions/reflections/2026-08-14?target=WEEKLY").contentType("application/json")
             .content(weeklyPayload.replace("\"summary\":\"Summary\"", "\"summary\":\"" + "S".repeat(500) + "\"")))
             .andExpect(status().isOk());
+        mvc.perform(post("/api/chatgpt-actions/reflections/2026-08-14?target=WEEKLY").contentType("application/json")
+                .content(weeklyPayload.replace("\"confirmed\":true,", "")))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.errors[0].field").value("confirmed"));
         mvc.perform(post("/api/chatgpt-actions/reflections/2026-08-14?target=WEEKLY").contentType("application/json")
                 .content(weeklyPayload.replace("\"confirmed\":true", "\"confirmed\":false")))
             .andExpect(status().isBadRequest());

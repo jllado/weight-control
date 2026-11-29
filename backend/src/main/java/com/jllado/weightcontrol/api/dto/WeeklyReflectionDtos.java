@@ -7,6 +7,7 @@ import com.jllado.weightcontrol.api.dto.ReflectionDtos.WarningReviewEnvelope;
 import com.jllado.weightcontrol.service.WeeklySummarySnapshot;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.validation.Valid;
+import jakarta.validation.groups.Default;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -53,8 +54,11 @@ public final class WeeklyReflectionDtos {
         }
     }
 
+    public interface ConfirmedWeeklySave extends Default {}
+
     public record SaveWeeklyReflectionRequest(
-        @NotNull Boolean confirmed,
+        @NotNull(groups = ConfirmedWeeklySave.class, message = "Weekly reflection save requires exact user confirmation")
+        @AssertTrue(message = "Weekly reflection save requires exact user confirmation") Boolean confirmed,
         @NotBlank @Size(max = 80) String title,
         @NotBlank @Size(max = 500) String summary,
         @NotNull @Valid WeeklyReflectionSection bodyComposition,
@@ -65,12 +69,7 @@ public final class WeeklyReflectionDtos {
         @NotNull @Valid WeeklyReflectionSection goalProgress,
         @NotNull @Size(min = 1, max = 5) List<@NotBlank @Size(max = 120) String> nextWeekActions,
         @NotNull @Valid WarningReviewEnvelope warningReview
-    ) {
-        @AssertTrue(message = "Weekly reflection save requires exact user confirmation")
-        public boolean isConfirmed() {
-            return Boolean.TRUE.equals(confirmed);
-        }
-    }
+    ) {}
 
     public record WeeklyReflectionSection(
         @NotBlank @Size(max = 400) String summary,

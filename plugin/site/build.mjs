@@ -51,7 +51,7 @@ function toolSchema(source, definitions) {
 
 function reflectionTarget(branch) {
     const name = branch.$ref.split('/').at(-1);
-    const target = { SaveReflection: 'DAILY', SaveWeeklyReflection: 'WEEKLY' }[name];
+    const target = { SaveReflection: 'DAILY', SaveWeeklyReflection: 'WEEKLY', WeeklyReflectionDraft: 'WEEKLY' }[name];
     if (!target) throw new Error('Unmapped reflection branch: ' + name);
     return target;
 }
@@ -105,24 +105,21 @@ const operations = Object.entries(contract.paths).flatMap(([path, methods]) =>
     Object.entries(methods).map(([method, operation]) => operationConfig(path, method, operation)));
 // Chat may expose a union-typed tool as a generic object. Supply its exact selected
 // branch alongside the context, with shared warning definitions included once.
-function reflectionSchemas() {
-    const save = operations.find(operation => operation.tool.name === 'saveReflection');
-    const body = contract.paths[save.path].post.requestBody.content['application/json'].schema;
-    const { date, confirmed } = save.tool.inputSchema.properties;
-    return Object.fromEntries(body.oneOf.map(branch => {
+function reflectionDraftSchemas() {
+    const context = operations.find(operation => operation.tool.name === 'getReflectionContext');
+    const { draft } = contract.paths[context.path].post.requestBody.content['application/json'].schema.properties;
+    return Object.fromEntries(draft.oneOf.map(branch => {
         const name = branch.$ref.split('/').at(-1);
         const target = reflectionTarget(branch);
         const definitions = {};
         const schema = toolSchema(contract.components.schemas[name], definitions);
-        schema.title = 'saveReflection ' + target + ' tool arguments';
-        schema.properties = { date, target: { type: 'string', const: target }, ...schema.properties, confirmed };
-        schema.required = [...new Set(['date', 'target', 'confirmed', ...schema.required])];
+        schema.title = 'getReflectionContext ' + target + ' draft';
         schema.$defs = definitions;
         return [target, schema];
     }));
 }
 const instructions = readFileSync(values.skill, 'utf8').replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, '').trim();
-const config = { baseUrl: contract.servers[0].url, operations, instructions, reflectionSchemas: reflectionSchemas() };
+const config = { baseUrl: contract.servers[0].url, operations, instructions, reflectionDraftSchemas: reflectionDraftSchemas() };
 const schemas = operations.map(({ tool }) => [tool.name, tool.inputSchema]);
 for (const name of ['MealPreview', 'RecoveredPreview', 'MealPreviewDiscarded', 'ReflectionDraftValidation']) {
     schemas.push([name, toolSchema(contract.components.schemas[name])]);

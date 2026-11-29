@@ -109,7 +109,6 @@ public class DashboardReflectionService {
     public void validateDraft(User user, LocalDate date, SaveReflectionRequest request) {
         ReflectionDraftValidation.validate(validator, request);
         validateEligibleDate(user, date);
-        if (!Boolean.TRUE.equals(request.confirmed())) throw new BadRequestException("The proposed draft requires confirmed=true");
         ReflectionDraftValidation.words("title", request.title(), 6);
         ReflectionDraftValidation.words("summary", request.summary(), 25);
         ReflectionDraftValidation.words("positiveSignals", request.positiveSignals().getFirst(), 15);

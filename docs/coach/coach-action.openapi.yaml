@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: Weight Control Coach Action
   description: Discovers and reads scoped Weight Control health data, retrieves selected progress photos, manages confirmed records and coaching plans, assesses workouts, and preserves the reflection workflow.
-  version: 1.13.0
+  version: 1.14.0
 servers:
   - url: https://weightcontrol.devjllado.com/api/chatgpt-actions
 paths:
@@ -821,8 +821,8 @@ paths:
   /reflections/{date}/context:
     post:
       operationId: getReflectionContext
-      summary: Read reflection context or validate a prospective save
-      description: Without draft, read dated DAILY evidence or the saved WEEKLY snapshot and existingReflection. With draft, validate the exact prospective save body for that target, including warningReview and confirmed=true. This read-only check must succeed before asking for consent in plain language.
+      summary: Read evidence, then validate the complete reflection draft
+      description: First read evidence with date and target. Before showing any DAILY or WEEKLY proposal, including a read-only replacement, call getReflectionContext again with the same date, target and full draft including warningReview. Wait for valid=true. Draft validation is read-only and needs no consent.
       x-openai-isConsequential: false
       parameters:
         - name: date
@@ -847,8 +847,8 @@ paths:
               properties:
                 draft:
                   type: object
-                  description: Full prospective save body. Supply date in the path and target in the query. The proposed confirmation flag allows validation only.
-                  required: [confirmed, title, summary]
+                  description: Complete reflection and warning review for the second read-only call. Omit confirmed when preparing a proposal. Keep date in the path and target in the query.
+                  required: [title, summary]
                   properties: &reflectionSaveProperties
                     title: {type: string, minLength: 1, maxLength: 80}
                     summary: {type: string, minLength: 1, maxLength: 500, description: "DAILY maximum 200 characters; WEEKLY maximum 500 characters."}
@@ -872,12 +872,12 @@ paths:
                       minItems: 1
                       maxItems: 5
                       items: {type: string, minLength: 1, maxLength: 120}
-                  oneOf: &reflectionSaveBranches
+                  oneOf:
                     - $ref: "#/components/schemas/SaveReflection"
-                    - $ref: "#/components/schemas/SaveWeeklyReflection"
+                    - $ref: "#/components/schemas/WeeklyReflectionDraft"
       responses:
         "200":
-          description: Context including any saved reflection, or successful read-only draft validation.
+          description: Evidence includes existingReflection and the required next call in draftValidation. Only a second call with the full draft returns valid=true and permits presenting a proposal.
           content:
             application/json:
               schema:
@@ -918,7 +918,9 @@ paths:
               type: object
               required: [title, summary]
               properties: *reflectionSaveProperties
-              oneOf: *reflectionSaveBranches
+              oneOf:
+                - $ref: "#/components/schemas/SaveReflection"
+                - $ref: "#/components/schemas/SaveWeeklyReflection"
       responses:
         "200":
           description: Saved reflection
@@ -3405,6 +3407,12 @@ components:
             properties:
               field: {type: string, example: "nextActions[0]"}
               message: {type: string, example: "size must be between 0 and 200"}
+    ReflectionDraftRequirement:
+      type: object
+      required: [status, instruction]
+      properties:
+        status: {type: string, const: REQUIRED_BEFORE_PROPOSAL}
+        instruction: {type: string, description: Call getReflectionContext again with the complete draft and wait for valid=true before presenting any proposal.}
     ReflectionDraftValidation:
       type: object
       additionalProperties: false
@@ -3428,7 +3436,7 @@ components:
         confirmed:
           type: boolean
           enum: [true]
-          description: Set true in a prospective draft. Submit the save only after approval of the reflection and warning changes. Older DAILY callers may omit this field.
+          description: Omit during read-only validation or supply true. Submit the save only after approval of the reflection and warning changes. Older DAILY callers may omit this field.
         title:
           type: string
           minLength: 1
@@ -3594,6 +3602,7 @@ components:
     ReflectionContext:
       type: object
       required:
+        - draftValidation
         - selectedDate
         - contextStart
         - detailedStart
@@ -3615,6 +3624,7 @@ components:
         - weekProgress
         - baselineWeeks
       properties:
+        draftValidation: {$ref: "#/components/schemas/ReflectionDraftRequirement"}
         existingReflection:
           description: Saved reflection for this date, including its immutable warning review when available.
           oneOf:
@@ -4973,8 +4983,9 @@ components:
               reflectionSaved: {type: boolean}
     WeeklyReflectionContext:
       type: object
-      required: [periodStart, fridayDate, summary]
+      required: [periodStart, fridayDate, summary, draftValidation]
       properties:
+        draftValidation: {$ref: "#/components/schemas/ReflectionDraftRequirement"}
         periodEnd: {type: string, format: date}
         periodStart: {type: string, format: date}
         fridayDate: {type: string, format: date}
@@ -4984,16 +4995,16 @@ components:
           oneOf:
             - $ref: "#/components/schemas/WeeklyReflection"
             - type: "null"
-    SaveWeeklyReflection:
+    WeeklyReflectionDraft:
       type: object
       additionalProperties: false
-      required: [confirmed, title, summary, bodyComposition, bloodPressure, routines, nutrition, trainingRecovery, goalProgress, nextWeekActions, warningReview]
-      properties:
+      required: [title, summary, bodyComposition, bloodPressure, routines, nutrition, trainingRecovery, goalProgress, nextWeekActions, warningReview]
+      properties: &weeklyReflectionProperties
         warningReview: {$ref: "#/components/schemas/WarningReviewEnvelope"}
         confirmed:
           type: boolean
           enum: [true]
-          description: Set true in a prospective draft. Submit the save only after approval of the reflection and warning changes.
+          description: Omit during read-only validation or supply true. Submit the save only after approval of the reflection and warning changes.
         title: {type: string, minLength: 1, maxLength: 80}
         summary: {type: string, minLength: 1, maxLength: 500}
         bodyComposition: {$ref: "#/components/schemas/WeeklyReflectionSection"}
@@ -5007,6 +5018,11 @@ components:
           minItems: 1
           maxItems: 5
           items: {type: string, minLength: 1, maxLength: 120}
+    SaveWeeklyReflection:
+      type: object
+      additionalProperties: false
+      required: [confirmed, title, summary, bodyComposition, bloodPressure, routines, nutrition, trainingRecovery, goalProgress, nextWeekActions, warningReview]
+      properties: *weeklyReflectionProperties
     WeeklyReflectionSection:
       type: object
       additionalProperties: false
