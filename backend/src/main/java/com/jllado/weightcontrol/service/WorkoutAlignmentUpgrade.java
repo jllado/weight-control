@@ -11,6 +11,6 @@ import org.springframework.stereotype.Component;
 record WorkoutAlignmentUpgrade(WorkoutAssessmentRepository repository, WorkoutAssessmentService assessments) implements ApplicationRunner {
     @Override
     public void run(ApplicationArguments arguments) {
-        repository.findOwnersNeedingWeeklyAlignment().forEach(assessments::upgradeWeeklyAlignment);
+        repository.findOwnersNeedingAlignment(WorkoutAssessmentService.ALIGNMENT_VERSION).forEach(assessments::upgradeWeeklyAlignment);
     }
 }

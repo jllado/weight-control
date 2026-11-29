@@ -26,7 +26,9 @@ public final class WorkoutWeekAllocation {
         }
     }
 
-    record Match(OutstandingSession occurrence, String displayName, Double completion) {}
+    record Match(OutstandingSession occurrence, String displayName, WorkoutTargetCompletion.Result execution) {
+        Double completion() { return execution.completion(); }
+    }
     private record Occurrence(LocalDate date, int position, Instant knownSince, AssessmentPlannedSessionData session,
                               String orderedKey, String prescriptionKey) {
         OutstandingSession identity() { return new OutstandingSession(date, position, session.name()); }
@@ -92,9 +94,10 @@ public final class WorkoutWeekAllocation {
                 continue;
             }
             var slot = candidates.stream().min(preference(actual)).orElseThrow();
-            var completion = WorkoutRatingRules.completion(workout, slot.session().plannedTargets(), slot.session().saunaRoundsMinutes());
+            var execution = WorkoutTargetCompletion.evaluate(workout, slot.session().plannedTargets(), slot.session().saunaRoundsMinutes());
+            var completion = execution.completion();
             if (completion == null && !performed(workout)) continue;
-            matched.put(workout.getSessionReference(), new Match(slot.identity(), slot.displayName(), completion));
+            matched.put(workout.getSessionReference(), new Match(slot.identity(), slot.displayName(), execution));
             if (completion != null && completion == 0) continue;
             occurrences.remove(slot);
             credited.add(new CreditedSession(slot.date(), actual, slot.position(), slot.displayName(),

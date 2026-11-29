@@ -36,6 +36,7 @@ import com.jllado.weightcontrol.repository.UserRepository;
 @Transactional
 public class WorkoutAssessmentService {
 
+    static final int ALIGNMENT_VERSION = 2;
     private static final Set<String> LEGACY_GENERATED_GOALS = Set.of("Dated weekly rest day", "No dated workout targets",
         "Recorded session targets", "Dated weekly workout targets");
     private static final int COMPARISON_DAYS = 90;
@@ -142,7 +143,7 @@ public class WorkoutAssessmentService {
                 if (changed.contains(date)) {
                     refreshDay(user, date, sessions, week, row == null ? new WorkoutAssessment() : row);
                 } else if (row != null && row.isAutomatic()) {
-                    realign(row, week);
+                    realign(row, week, true);
                 }
             });
         });
@@ -162,22 +163,23 @@ public class WorkoutAssessmentService {
     /** Upgrade retained automatic scores once, under the same lock as diary and Coach mutations. */
     public void upgradeWeeklyAlignment(long ownerId) {
         var owner = userRepository.findByIdForUpdate(ownerId).orElseThrow();
-        var pending = assessmentRepository.findByUserAndAutomaticTrueAndWeeklyAlignmentFalse(owner);
+        var pending = assessmentRepository.findByUserAndAutomaticTrueAndAlignmentVersionLessThan(owner, ALIGNMENT_VERSION);
         pending.stream().collect(Collectors.groupingBy(row -> PlanningWeekService.period(owner, row.getWorkoutDate())))
             .forEach((period, rows) -> {
                 var week = loadWeek(owner, period);
-                rows.forEach(row -> realign(row, week));
+                rows.forEach(row -> realign(row, week, !row.isWeeklyAlignment()));
             });
     }
 
-    private void realign(WorkoutAssessment row, Week week) {
+    private void realign(WorkoutAssessment row, Week week, boolean refreshGeneratedGoal) {
         var date = row.getWorkoutDate();
         var alignment = WorkoutRatingRules.alignment(week.sessions().get(date), week.plans().get(date), week.allocation());
         if (!row.isWeeklyAlignment() && LEGACY_GENERATED_GOALS.contains(row.getGoalSnapshot())) {
             row.setGeneratedGoal(legacyGoalWasGenerated(row));
         }
-        if (row.isGeneratedGoal()) row.setGoalSnapshot(alignment.goal());
+        if (refreshGeneratedGoal && row.isGeneratedGoal()) row.setGoalSnapshot(alignment.goal());
         row.setWeeklyAlignment(true);
+        row.setAlignmentVersion(ALIGNMENT_VERSION);
         row.setGoalAlignmentScore(alignment.score());
         row.setRationale(alignment.evidence());
         row.setNextWorkoutAction(alignment.action());
@@ -198,6 +200,7 @@ public class WorkoutAssessmentService {
         var load = WorkoutRatingRules.load(sessions);
         var rating = WorkoutRatingRules.calculate(sessions, weekly, load, priorDays(user, date, load), week.allocation());
         assessment.setWeeklyAlignment(true);
+        assessment.setAlignmentVersion(ALIGNMENT_VERSION);
         assessment.setAutomatic(true);
         assessment.setUser(user);
         assessment.setWorkoutDate(date);

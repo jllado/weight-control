@@ -530,7 +530,7 @@ class WorkoutTimingPersistenceTest {
         assertEquals(10, assessments.getContext(owner, friday, null).currentAssessment().goalAlignmentScore());
         service.delete(owner, thursday.getId());
 
-        jdbc.update("update workout_assessments set weekly_alignment=false, generated_goal=false, goal_snapshot='Dated weekly rest day', goal_alignment_score=5, rationale='Old date-only rule' where id=?", original.getId());
+        jdbc.update("update workout_assessments set weekly_alignment=false, alignment_version=1, generated_goal=false, goal_snapshot='Dated weekly rest day', goal_alignment_score=5, rationale='Old date-only rule' where id=?", original.getId());
         assessments.upgradeWeeklyAlignment(owner.getId());
         var repaired = ratings.findByUserAndWorkoutDate(owner, friday).orElseThrow();
         assertEquals(10, repaired.getGoalAlignmentScore());
@@ -542,12 +542,55 @@ class WorkoutTimingPersistenceTest {
         assertEquals(repaired.getUpdatedAt(), ratings.findByUserAndWorkoutDate(owner, friday).orElseThrow().getUpdatedAt());
         // The user can also type a goal identical to a built-in label.
         jdbc.update("update coaching_plans set goal='Dated weekly rest day', created_at='2026-08-01 00:00:00', updated_at='2026-08-01 00:00:00' where user_id=?", owner.getId());
-        jdbc.update("update workout_assessments set weekly_alignment=false, generated_goal=false, goal_snapshot='Dated weekly rest day' where id=?", original.getId());
+        jdbc.update("update workout_assessments set weekly_alignment=false, alignment_version=1, generated_goal=false, goal_snapshot='Dated weekly rest day' where id=?", original.getId());
         assessments.upgradeWeeklyAlignment(owner.getId());
         assertEquals("Dated weekly rest day", ratings.findByUserAndWorkoutDate(owner, friday).orElseThrow().getGoalSnapshot());
-        jdbc.update("update workout_assessments set automatic=false, weekly_alignment=false, goal_alignment_score=4, rationale='My rating' where id=?", original.getId());
+        jdbc.update("update workout_assessments set automatic=false, weekly_alignment=false, alignment_version=1, goal_alignment_score=4, rationale='My rating' where id=?", original.getId());
         assessments.upgradeWeeklyAlignment(owner.getId());
         assertEquals("My rating", ratings.findByUserAndWorkoutDate(owner, friday).orElseThrow().getRationale());
+    }
+
+    @Autowired WorkoutAlignmentUpgrade alignmentUpgrade;
+    @Autowired WeeklySummaryService weeklySummaries;
+
+    @Test void startupRefreshesPreviouslyAlignedAutomaticRatingsOnceWithoutRewritingOtherEvidence() {
+        var owner = assessmentOwner();
+        var date = LocalDate.of(2026, 8, 20);
+        var unassessedDate = date.plusDays(1);
+        service.create(owner, assessmentWorkout(date));
+        service.create(owner, assessmentWorkout(unassessedDate));
+        var expected = ratings.findByUserAndWorkoutDate(owner, date).orElseThrow();
+        assertEquals(WorkoutAssessmentService.ALIGNMENT_VERSION, expected.getAlignmentVersion());
+        jdbc.update("delete from workout_assessments where user_id=?", owner.getId());
+        jdbc.update("""
+            insert into workout_assessments (user_id, workout_date, automatic, weekly_alignment, goal_alignment_score,
+                estimated_training_demand_score, rationale, strength, improvement, next_workout_action, goal_snapshot)
+            values (?, ?, true, true, 1, 9, 'Old explanation', 'Saved workload', 'Saved comparison', 'Old action', 'My dated goal')
+            """, owner.getId(), date);
+        jdbc.update("""
+            insert into dashboard_reflections (user_id, reflection_date, window_start, window_end, generated_at, model,
+                title, summary, positive_signals_json, watchouts_json, next_actions_json)
+            values (?, ?, ?, ?, current_timestamp, 'Coach', 'Training', 'The recorded alignment was 1/10.', '[]', '[]', '[]')
+            """, owner.getId(), date, date.minusDays(6), date);
+        var reflection = jdbc.queryForMap("select * from dashboard_reflections where user_id=?", owner.getId());
+        var report = weeklySummaries.createForFriday(owner, unassessedDate, unassessedDate.plusDays(1));
+
+        alignmentUpgrade.run(null);
+        var updated = ratings.findByUserAndWorkoutDate(owner, date).orElseThrow();
+        assertEquals(expected.getGoalAlignmentScore(), updated.getGoalAlignmentScore());
+        assertEquals(expected.getRationale(), updated.getRationale());
+        assertEquals(expected.getNextWorkoutAction(), updated.getNextWorkoutAction());
+        assertEquals(9, updated.getEstimatedTrainingDemandScore());
+        assertEquals("Saved workload", updated.getStrength());
+        assertEquals("Saved comparison", updated.getImprovement());
+        assertEquals("My dated goal", updated.getGoalSnapshot());
+        assertFalse(ratings.findOwnersNeedingAlignment(WorkoutAssessmentService.ALIGNMENT_VERSION).contains(owner.getId()));
+        assertTrue(ratings.findByUserAndWorkoutDate(owner, unassessedDate).isEmpty());
+        assertEquals(reflection, jdbc.queryForMap("select * from dashboard_reflections where user_id=?", owner.getId()));
+        assertEquals(report.getSnapshotJson(), jdbc.queryForObject("select snapshot_json from weekly_summaries where id=?", String.class, report.getId()));
+
+        alignmentUpgrade.run(null);
+        assertEquals(updated.getUpdatedAt(), ratings.findByUserAndWorkoutDate(owner, date).orElseThrow().getUpdatedAt());
     }
 
     @Test void historyFiltersLoadingBasisAndOwnerBeforeTakingThreePriorDays() {

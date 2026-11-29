@@ -551,7 +551,7 @@ class WorkoutAssessmentServiceTest {
         service.refresh(user, WORKOUT_DATE);
         var stored = org.mockito.ArgumentCaptor.forClass(WorkoutAssessment.class);
         verify(assessmentRepository).save(stored.capture());
-        assertEquals(8, stored.getValue().getGoalAlignmentScore());
+        assertEquals(9, stored.getValue().getGoalAlignmentScore());
         assertEquals(2, stored.getValue().getEstimatedTrainingDemandScore());
         assertEquals("Recorded session targets", stored.getValue().getGoalSnapshot());
         assertNull(stored.getValue().getPlanUpdatedAt());
