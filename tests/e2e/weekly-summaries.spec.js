@@ -558,6 +558,11 @@ test('weekly archive opens standalone summaries, copies selected evidence window
         await expect.poll(() => page.evaluate(() => navigator.clipboard.readText()))
             .toContain(`summary ending ${summary.fridayDate} (${summary.periodStart} to ${summary.fridayDate})`);
         const prompt = await page.evaluate(() => navigator.clipboard.readText());
+        expect(prompt).toContain('How did your usual routine feel this week: manageable, a stretch, or too much?');
+        expect(prompt).toContain('one of the choices or my own words');
+        expect(prompt).toContain('If I tell you I chose and took a lighter week, ask instead');
+        expect(prompt).toContain('What did you miss about your usual routine, and what felt good to return to?');
+        expect(prompt).toContain('I decide when to take a lighter week.');
         expect(prompt).toContain(`${summary.transition ? 'Sunday–Tuesday' : 'Friday–Sunday'} window ${summary.fridayDate} to ${shiftDate(summary.fridayDate, 2)}`);
         expect(prompt).toContain(summary.transition ? 'Saturday–Sunday average' : 'Saturday–Friday average');
         expect(prompt).toContain(summary.snapshot.workoutTargets?.schedule ? 'Identify moved sessions and those still unrecorded at week end' : 'Leave moved or missed sessions unknown');

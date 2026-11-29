@@ -48,6 +48,8 @@ The archive shows the latest preview and paginated weeks; opening a week display
 
 The private GPT schema keeps 30 Actions by extending getReflectionOverview, getReflectionContext and saveReflection with the optional target. Publish schema and instructions only after deploying backend support, then verify weekly read/save behavior in a fresh private-GPT conversation using an existing saved period. Follow the [live acceptance policy](coach-gpt.md#live-acceptance-policy); repository tests and schema validation do not establish live GPT acceptance.
 
+When drafting a weekly reflection, [ask how the usual routine felt](coach-gpt.md#weekly-reflection-acceptance). Use the owner’s words in Routines. After a lighter week they chose and took, ask what they missed and what felt good to return to. The existing preview and confirmation cover this text.
+
 ## Weekly review and shared nutrient assessments
 
 The report now separates Overview, Measurements and Reflection & actions. Daily routines lead; only three low-completion routines and three next-week priorities appear initially. Searchable routines, separate weekly habits, all saved recommendations and detailed evidence remain accessible. Measurements group body/pressure, sleep/mood, training/back pain, nutrition, routines and other evidence. Existing classification colors describe absolute status independently of signed changes.

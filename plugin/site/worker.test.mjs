@@ -137,6 +137,16 @@ test('the installed server advertises the coaching instructions and all 30 opera
     const guide = readFileSync(new URL('../../docs/coach/coach-gpt.md', import.meta.url), 'utf8');
     const canonical = guide.match(/^## Instructions\r?\n\s*```text\r?\n([\s\S]+?)\r?\n```/m)[1];
     assert.ok(result.instructions.includes(canonical), 'The hosted skill must include the current Coach instructions.');
+    assert.ok(canonical.includes('WEEKLY drafts only: ask “How did your usual routine feel this week: manageable, a stretch, or too much?”'));
+    assert.match(canonical, /chose AND took lighter week/);
+    assert.match(canonical, /Skip answered;await free text\/skip→Routines/);
+    assert.match(canonical, /user decides;gaps\/strain\/intent≠rest;no schedules\/reminders\/plan edits/);
+    assert.ok(canonical.includes('edit:full GET+v4'));
+    assert.ok(canonical.includes('meal EDIT marker400→top-level nutrientSchemaVersion:4+same body'));
+    assert.ok(canonical.includes('confirm full updateActivePlan(saunaSchemaVersion=1)'));
+    const dailyMood = canonical.split('\n').find(line => line.startsWith('DAILY mood:'));
+    assert.ok(dailyMood.includes('no forced/unrelated notes'));
+    assert.ok(canonical.includes('null/missing=unknown≠0'));
     assert.match(canonical, /Consent\/cancel\+lost ID→getMeals\(pendingPreview\)/);
     assert.match(canonical, /Uncertain save\+lost ID→read saved date,report only/);
     assert.match(canonical, /Known ID→keyed read before same-ID retry/);
@@ -531,6 +541,29 @@ test('daily assessment preserves the owner’s planning dates, credited targets 
         assert.equal(result.isError, false);
         assert.deepEqual(JSON.parse(result.content[0].text), context);
     }
+});
+
+test('a free-text routine check-in uses the existing confirmed weekly reflection and its readback', async t => {
+    const routines = { summary: 'The evenings felt full, but I enjoyed my walks.', nextAction: 'Keep the evening walk I look forward to.' };
+    const draft = { ...weekly, routines };
+    const endpoint = api + '/reflections/' + date;
+    const upstream = t.mock.method(globalThis, 'fetch', async (url, init) => {
+        if (init.method === 'GET') {
+            assert.equal(String(url), endpoint + '/context?target=WEEKLY');
+            return Response.json({ existingReflection: draft });
+        }
+        assert.equal(init.method, 'POST');
+        assert.equal(String(url), endpoint + '?target=WEEKLY');
+        assert.deepEqual(JSON.parse(init.body), draft);
+        return Response.json({ ...draft, fridayDate: date });
+    });
+    const args = { ...draft, target: 'WEEKLY', date };
+    assert.equal((await tool('saveReflection', { ...args, confirmed: false })).isError, true);
+    assert.equal(upstream.mock.callCount(), 0);
+    assert.equal((await tool('saveReflection', args)).isError, false);
+    const read = await tool('getReflectionContext', { target: 'WEEKLY', date });
+    assert.deepEqual(JSON.parse(read.content[0].text).existingReflection.routines, routines);
+    assert.equal(upstream.mock.callCount(), 2);
 });
 
 for (const target of ['DAILY', 'WEEKLY']) {
