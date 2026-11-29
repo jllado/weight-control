@@ -25,6 +25,27 @@ import {workoutPhases, phaseMilliseconds, formatElapsed as formatElapsedValue, p
 import {createScreenWakeLockController} from '@/services/ScreenWakeLockService';
 import {loadWorkoutRecordContext, metricRecords, loadMetricRecords, segmentMetricRecords, formatRecordValue} from '@/services/WorkoutRecordContext';
 
+function formatActionClock(milliseconds) {
+  const [hours, minutes, seconds] = formatElapsedValue(milliseconds).split(':');
+  return hours === '00' ? `${Number(minutes)}:${seconds}` : `${Number(hours)}:${minutes}:${seconds}`;
+}
+
+function countdownDisplayMilliseconds(remaining) {
+  return remaining < 0 ? -remaining : Math.ceil(remaining / 1000) * 1000;
+}
+
+function countdownClock(action, remaining) {
+  const time = formatActionClock(countdownDisplayMilliseconds(remaining));
+  return remaining < 0 ? {label: `${action} overtime`, value: `+${time}`} : {label: `${action} remaining`, value: time};
+}
+
+function formatForecastDuration(seconds) {
+  const minutes = Math.ceil(seconds / 60);
+  if (minutes < 60) return `${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  return minutes % 60 ? `${hours} h ${minutes % 60} min` : `${hours} h`;
+}
+
 export default {
   name: 'GuidedWorkout',
   components: {WorkoutEditor},
@@ -56,9 +77,11 @@ export default {
     restActive() { return !!this.guidedWorkoutState.draft?.restTimer; },
     restPrepared() { return !!this.guidedWorkoutState.draft?.preparedRest; },
     restTimer() { return this.guidedWorkoutState.draft?.restTimer; },
+    restRemainingMilliseconds() { return this.restTimer.paused ? this.restTimer.pausedRemainingMilliseconds : this.restTimer.endsAt - this.now; },
     restTimerLabel() {
-      const remaining = this.restTimer.paused ? this.restTimer.pausedRemainingMilliseconds : this.restTimer.endsAt - this.now;
-      const label = remaining < 0 ? `+${formatElapsedValue(-remaining)} overtime` : `${formatElapsedValue(remaining)} remaining`;
+      const remaining = this.restRemainingMilliseconds;
+      const time = formatElapsedValue(countdownDisplayMilliseconds(remaining));
+      const label = remaining < 0 ? `+${time} overtime` : `${time} remaining`;
       return this.restTimer.paused ? `Paused · ${label}` : label;
     },
     progressLabel() { return guidedWorkoutProgressLabel(this.guidedWorkoutState.draft); },
@@ -66,17 +89,24 @@ export default {
     guidedTimer() { return this.guidedWorkoutState.draft?.timer; },
     timerStatus() {
       if (this.preparationActive) return this.guidedWorkoutState.draft.preparation.endsAt == null ? 'Preparation paused' : 'Get ready';
-      if (this.currentStep) return !this.guidedTimer ? 'Untimed' : this.guidedTimer.runningPhase ? 'Running' : 'Paused';
       if (this.restActive) return this.restTimer.paused ? 'Rest paused' : 'Resting';
       if (this.restPrepared) return 'Rest pending';
+      if (this.currentStep) return !this.guidedTimer ? 'Untimed' : this.guidedTimer.runningPhase ? 'Running' : 'Paused';
       return this.guidedWorkoutState.draft.workout.endTime || this.steps.length && !this.guidedWorkoutState.draft.workout.saunaSession ? 'Complete' : 'Ready to complete';
     },
     phaseLabel() { return this.phases.find(phase => phase.key === guidedPhaseKey(this.currentLine)).label; },
     phaseElapsed() { return formatElapsedValue(phaseMilliseconds(this.guidedTimer, guidedPhaseKey(this.currentLine), this.now)); },
-    finishAround() {
+    remainingSeconds() {
       if (!this.guidedTimer || this.reviewing || (!this.currentStep && !this.restPrepared && !this.restActive)) return null;
-      const remaining = remainingGuidedWorkoutSeconds(this.guidedWorkoutState.draft, this.now);
-      return formatMadridWorkoutEnd(this.now + remaining * 1000, madridWallDate(this.now));
+      return remainingGuidedWorkoutSeconds(this.guidedWorkoutState.draft, this.now);
+    },
+    remainingTimeLabel() { return this.remainingSeconds == null ? null : formatForecastDuration(this.remainingSeconds); },
+    finishAround() {
+      return this.remainingSeconds == null ? null : formatMadridWorkoutEnd(this.now + this.remainingSeconds * 1000, madridWallDate(this.now));
+    },
+    originalEstimateLabel() {
+      const seconds = this.guidedWorkoutState.draft.originalEstimateSeconds;
+      return seconds == null ? null : formatForecastDuration(seconds);
     },
     totalElapsed() { return formatElapsedValue(this.phases.reduce((sum, {key}) => sum + phaseMilliseconds(this.guidedTimer, key, this.now), 0)); },
     savedPhaseMinutes() { return this.guidedTimer ? roundedPhaseMinutes(this.guidedTimer) : null; },
@@ -113,14 +143,27 @@ export default {
       return timer.pendingMilliseconds + (timer.startedAt == null ? 0 : Math.max(0, this.now - timer.startedAt));
     },
     setElapsed() { return formatElapsedValue(this.setElapsedMilliseconds); },
+    currentInterval() {
+      return this.currentLine && this.currentLine.stretchingUnit !== 'BREATHS' && (this.currentLine.trackingMode === 'SECONDS' || this.currentLine.trackingMode === 'CARDIO');
+    },
+    actionClock() {
+      if (this.preparationActive) return {label: 'Get ready', value: formatActionClock(this.preparationSecondsRemaining * 1000)};
+      if (this.restActive) return countdownClock('Rest', this.restRemainingMilliseconds);
+      if (!this.currentStep || !this.guidedTimer) return null;
+      if (this.currentInterval) return countdownClock('Interval', this.currentSegment.durationSeconds * 1000 - this.setElapsedMilliseconds);
+      return {label: 'Set elapsed', value: formatActionClock(this.setElapsedMilliseconds)};
+    },
+    actionClockLabel() { return this.actionClock?.label; },
+    actionClockValue() { return this.actionClock?.value; },
     currentSetTargetMilliseconds() {
       return (this.currentDurationBased ? this.plannedSegment.durationSeconds : this.guidedWorkoutState.draft.estimatedSecondsByLine[this.currentStep.lineIndex][this.currentStep.segmentIndex]) * 1000;
     },
     setTimeStatus() {
-      if (this.setElapsedMilliseconds > this.currentSetTargetMilliseconds) return 'danger';
-      return this.setElapsedMilliseconds >= this.currentSetTargetMilliseconds * .8 ? 'warning' : null;
+      const target = this.currentInterval ? this.currentSegment.durationSeconds * 1000 : this.currentSetTargetMilliseconds;
+      if (this.setElapsedMilliseconds > target) return 'danger';
+      return this.setElapsedMilliseconds >= target * .8 ? 'warning' : null;
     },
-    setTimeStatusLabel() { return `${this.setTimeStatus === 'danger' ? 'Over' : 'Near'} ${this.currentDurationBased ? 'planned time' : 'estimate'}`; },
+    setTimeStatusLabel() { return `${this.setTimeStatus === 'danger' ? 'Over' : 'Near'} ${this.currentInterval ? 'interval time' : 'estimate'}`; },
     exerciseElapsed() {
       const timer = this.guidedWorkoutState.draft?.exerciseTimer;
       if (!this.currentLine || !timer || timer.lineIndex !== this.currentStep.lineIndex) return '00:00:00';
@@ -208,7 +251,7 @@ export default {
         return;
       }
       if (!acquired) { this.lockError = 'This guided workout is open in another tab. Close it there first.'; this.opening = false; this.visible = true; await this.$router.push('/workouts/guided'); return; }
-      if (!guidedWorkoutState.draft && source) createGuidedWorkoutDraft(this.normalizeSource(source));
+      if (!guidedWorkoutState.draft && source) createGuidedWorkoutDraft(this.normalizeSource(source), Date.now(), this.defaultRestDuration);
       if (guidedWorkoutState.draft && !guidedWorkoutState.draft.exerciseTimer) {
         const step = guidedWorkoutSteps(guidedWorkoutState.draft.workout)[guidedWorkoutState.draft.currentStep || 0];
         guidedWorkoutState.draft.exerciseTimer = {lineIndex: step?.lineIndex ?? null, segmentIndex: step?.segmentIndex ?? null, pendingMilliseconds: 0, startedAt: guidedWorkoutState.draft.timer?.runningPhase ? Date.now() : null};
@@ -319,7 +362,7 @@ export default {
     segmentError(segment) {
       if (this.currentLine.trackingMode === 'REPS' && (!Number.isInteger(segment.repetitions) || segment.repetitions <= 0)) return 'Enter the completed repetitions as a positive whole number.';
       if (this.currentLine.stretchingUnit === 'BREATHS' && (!Number.isInteger(segment.breaths) || segment.breaths <= 0)) return 'Enter the completed breaths as a positive whole number.';
-      if (this.currentDurationBased && (!Number.isInteger(segment.guidedMinutes) || segment.guidedMinutes < 0 || !Number.isInteger(segment.guidedSeconds) || segment.guidedSeconds < 0 || segment.guidedSeconds > 59 || segment.guidedMinutes * 60 + segment.guidedSeconds <= 0)) return 'Enter the completed duration using whole minutes and seconds.';
+      if (this.currentInterval && (!Number.isInteger(segment.guidedMinutes) || segment.guidedMinutes < 0 || !Number.isInteger(segment.guidedSeconds) || segment.guidedSeconds < 0 || segment.guidedSeconds > 59 || segment.guidedMinutes * 60 + segment.guidedSeconds <= 0)) return 'Enter the completed duration using whole minutes and seconds.';
       return '';
     },
     finishSetEdit(restart = false) {
@@ -339,7 +382,7 @@ export default {
     applyEdit(restart = false) {
       this.editError = this.segmentError(this.editSegment);
       if (this.editError) return false;
-      if (this.currentDurationBased) this.editSegment.durationSeconds = this.editSegment.guidedMinutes * 60 + this.editSegment.guidedSeconds;
+      if (this.currentInterval) this.editSegment.durationSeconds = this.editSegment.guidedMinutes * 60 + this.editSegment.guidedSeconds;
       Object.assign(this.currentSegment, this.editSegment);
       if (this.currentLine.trackingMode === 'CARDIO') Object.assign(this.currentLine, this.editLine);
       this.saveError = '';

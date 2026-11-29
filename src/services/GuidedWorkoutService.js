@@ -234,7 +234,7 @@ export function guidedWorkoutExerciseProgress(draft) {
     return rows;
 }
 
-export function createGuidedWorkoutDraft(workout, now = Date.now()) {
+export function createGuidedWorkoutDraft(workout, now = Date.now(), defaultRestSeconds = 60) {
     const overrides = workout.estimatedSecondsPerSetByLine ?? [];
     const estimatedSecondsByLine = estimateGuidedWorkout(workout, overrides);
     const catalogSetSeconds = {};
@@ -251,6 +251,7 @@ export function createGuidedWorkoutDraft(workout, now = Date.now()) {
     if (workout.lines.length) switchPhaseTimer(timer, guidedPhaseKey(workout.lines[0]), now);
     guidedWorkoutState.draft = {
         workout,
+        defaultRestSeconds,
         estimatedSecondsByLine,
         catalogSetSeconds,
         currentStep: 0,
@@ -261,6 +262,7 @@ export function createGuidedWorkoutDraft(workout, now = Date.now()) {
         recordingKey: crypto.randomUUID()
     };
     ensureGuidedDraftIdentity(guidedWorkoutState.draft);
+    guidedWorkoutState.draft.originalEstimateSeconds = remainingGuidedWorkoutSeconds(guidedWorkoutState.draft, now);
     persist();
 }
 
