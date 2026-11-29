@@ -138,6 +138,9 @@ test('weekly report pairs current values with signed weekly changes and keeps da
     visual.overview[5].yearAgo = {text: '-4 / -2 mmHg', color: '#486277'};
     summary.snapshot.progress.previousComparablePeriod.weight = {weightKg: 69.8, measurementCount: 1};
     summary.snapshot.progress.previousComparablePeriod.bloodPressure = {systolic: 118, diastolic: 78, measurementCount: 1};
+    summary.snapshot.workoutTargets = {
+        current: {strengthSessions: 3}, previous: {strengthSessions: 7}, yearAgo: {strengthSessions: 1}
+    };
     Object.assign(visual.workouts[0], {
         target: 'Target ≥ 3 sessions', status: {label: 'Goal met', color: '#287d4b'},
         previousTarget: 'Target ≥ 7 sessions', previousStatus: {label: 'Below target', color: '#bc4749'},
@@ -362,7 +365,12 @@ test('weekly summary warns before a missing-outcome save and stays usable at tar
     const mood = page.getByRole('table', {name: 'Sleep and mood measurements'}).getByRole('row').filter({has: page.getByRole('rowheader', {name: 'Mood', exact: true})});
     await expect(mood).toContainText('3.5 / 5');
     await expect(mood).toContainText('2 days');
-    await expect(page.getByText(/Flexibility 75% · Mind 50%/)).toBeVisible();
+    const statusMetrics = page.getByRole('table', {name: 'Other weekly metrics'});
+    for (const [label, percent] of [['Flexibility', '75 %'], ['Mind', '50 %']]) {
+        const row = statusMetrics.getByRole('row').filter({has: page.getByRole('rowheader', {name: 'Daily status completion · ' + label, exact: true})});
+        await expect(row.getByRole('cell').first()).toContainText(percent);
+        await expect(row.getByRole('cell').first()).toContainText('(No weekly comparison)');
+    }
     await openDisclosure(page, 'Routine details');
     await expect(page.getByText('Below 60%', {exact: true})).toBeVisible();
     for (const width of [320, 376, 390, 640, 760, 761, 1280]) {
