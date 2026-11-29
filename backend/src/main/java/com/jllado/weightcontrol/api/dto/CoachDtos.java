@@ -137,7 +137,10 @@ public final class CoachDtos {
         }
     }
 
-    public record FoodsContext(List<NutritionDishData> foods, String query, boolean hasMore, boolean preview) { }
+    public record MealPreparation(String python) {}
+
+    public record FoodsContext(List<NutritionDishData> foods, String query, boolean hasMore, boolean preview,
+                               @JsonInclude(JsonInclude.Include.NON_NULL) MealPreparation mealPreparation) {}
 
     /**
      * Compact nutrition evidence for broad Coach reviews. Detailed meals and fasting periods

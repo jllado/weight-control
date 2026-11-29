@@ -48,8 +48,11 @@ import com.jllado.weightcontrol.repository.WorkoutRepository;
 import com.jllado.weightcontrol.util.DateTimes;
 import com.jllado.weightcontrol.util.Numbers;
 import jakarta.transaction.Transactional;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.Period;
@@ -61,6 +64,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Service;
 import com.jllado.weightcontrol.domain.WorkoutAssessment;
 import com.jllado.weightcontrol.repository.WorkoutAssessmentRepository;
@@ -205,8 +209,7 @@ public class HealthDataContextService {
         int recordsPage,
         int recordsPageSize
     ) {
-        return getHealthContext(user, from, to, domains, recordsPage, recordsPageSize, null,
-            OffsetDateTime.now(DateTimes.USER_ZONE).withNano(0));
+        return getHealthContext(user, from, to, domains, recordsPage, recordsPageSize, null, false);
     }
 
     public CoachDtos.CoachContextResponse getHealthContext(
@@ -218,6 +221,13 @@ public class HealthDataContextService {
         int recordsPageSize,
         String foodQuery
     ) {
+        return getHealthContext(user, from, to, domains, recordsPage, recordsPageSize, foodQuery, false);
+    }
+
+    public CoachDtos.CoachContextResponse getHealthContext(
+        User user, LocalDate from, LocalDate to, Set<CoachDomain> domains,
+        int recordsPage, int recordsPageSize, String foodQuery, boolean includeMealPreparation
+    ) {
         return getHealthContext(
             user,
             from,
@@ -226,6 +236,7 @@ public class HealthDataContextService {
             recordsPage,
             recordsPageSize,
             foodQuery,
+            includeMealPreparation,
             OffsetDateTime.now(DateTimes.USER_ZONE).withNano(0)
         );
     }
@@ -249,10 +260,10 @@ public class HealthDataContextService {
         int recordsPageSize,
         OffsetDateTime currentLocalDateTime
     ) {
-        return getHealthContext(user, from, to, domains, recordsPage, recordsPageSize, null, currentLocalDateTime);
+        return getHealthContext(user, from, to, domains, recordsPage, recordsPageSize, null, false, currentLocalDateTime);
     }
 
-    CoachDtos.CoachContextResponse getHealthContext(
+    private CoachDtos.CoachContextResponse getHealthContext(
         User user,
         LocalDate from,
         LocalDate to,
@@ -260,6 +271,7 @@ public class HealthDataContextService {
         int recordsPage,
         int recordsPageSize,
         String foodQuery,
+        boolean includeMealPreparation,
         OffsetDateTime currentLocalDateTime
     ) {
         validateCoachContextRange(from, to, domains, currentLocalDateTime.toLocalDate());
@@ -267,7 +279,7 @@ public class HealthDataContextService {
         Map<CoachDomain, Object> data = new LinkedHashMap<>();
         EnumSet.copyOf(domains).forEach(domain -> data.put(
             domain,
-            getDomainContext(user, domain, from, to, currentLocalDateTime.toLocalDate(), recordsPage, recordsPageSize, foodQuery)
+            getDomainContext(user, domain, from, to, currentLocalDateTime.toLocalDate(), recordsPage, recordsPageSize, foodQuery, includeMealPreparation)
         ));
         LocalDate lastCompletedDate = user.getLastCompletedDashboardDate();
         return new CoachDtos.CoachContextResponse(
@@ -487,7 +499,8 @@ public class HealthDataContextService {
         LocalDate currentDate,
         int recordsPage,
         int recordsPageSize,
-        String foodQuery
+        String foodQuery,
+        boolean includeMealPreparation
     ) {
         return switch (domain) {
             case PROFILE -> toProfileData(user, currentDate, from, to, weeklyCaloriePlanService.effectiveTargets(user, from, to));
@@ -499,7 +512,7 @@ public class HealthDataContextService {
                 var found = catalogFoodService.searchForCoach(user, foodQuery);
                 yield new CoachDtos.FoodsContext(
                     found.foods().stream().map(CoachDtos.NutritionDishData::from).toList(),
-                    found.query(), found.hasMore(), found.preview()
+                    found.query(), found.hasMore(), found.preview(), includeMealPreparation ? mealPreparation() : null
                 );
             }
             case WORKOUT_PLAN -> new CoachDtos.WorkoutPlanContext(workoutPlanService.current(user).map(CoachDtos.PlannedWeek::from).orElse(null));
@@ -515,6 +528,14 @@ public class HealthDataContextService {
             case PROGRESS_PHOTOS -> new CoachDtos.ProgressPhotosContext(progressPhotoService.findBetween(user, from, to));
             case COACH_NOTES -> new CoachDtos.CoachNotesContext(coachNoteRepository.findByUserAndNoteDateBetweenOrderByNoteDateAscIdAsc(user, from, to).stream().map(note -> new CoachDtos.CoachNoteData(note.getNoteDate(), note.getContent())).toList());
         };
+    }
+
+    private CoachDtos.MealPreparation mealPreparation() {
+        try {
+            return new CoachDtos.MealPreparation(new ClassPathResource("coach/prepare_meal.py").getContentAsString(StandardCharsets.UTF_8));
+        } catch (IOException e) {
+            throw new UncheckedIOException("Could not read the bundled meal preparation program", e);
+        }
     }
 
     private CoachDtos.BodyContext bodyContext(User user, LocalDate from, LocalDate to) {

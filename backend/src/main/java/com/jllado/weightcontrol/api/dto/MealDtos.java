@@ -28,6 +28,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
+import java.util.UUID;
 
 public final class MealDtos {
 
@@ -381,11 +382,15 @@ public final class MealDtos {
         @NotEmpty List<@Valid CoachMealDishRequest> dishes,
         @Positive @JsonDeserialize(using = WholeNumberDeserializer.class) Integer durationMinutes,
         @Min(1) @Max(10) @JsonDeserialize(using = RequiredWholeNumberDeserializer.class) Integer rating,
-        @NotNull @Min(2) @Max(4) Integer nutrientSchemaVersion
+        @NotNull @Min(2) @Max(4) Integer nutrientSchemaVersion,
+        UUID requestKey
     ) {
         public CoachMealRequest {
             dishes = dishes == null ? List.of() : dishes;
             durationMinutes = durationMinutes == null ? 30 : durationMinutes;
+        }
+        public CoachMealRequest(LocalDate date, MealType mealType, Integer calories, BigDecimal proteinGrams, BigDecimal carbohydrateGrams, BigDecimal fatGrams, LocalTime mealTime, String notes, MealSource source, boolean confirmed, List<CoachMealDishRequest> dishes, Integer durationMinutes, Integer rating, Integer nutrientSchemaVersion) {
+            this(date, mealType, calories, proteinGrams, carbohydrateGrams, fatGrams, mealTime, notes, source, confirmed, dishes, durationMinutes, rating, nutrientSchemaVersion, null);
         }
         public CoachMealRequest(LocalDate date, MealType mealType, Integer calories, BigDecimal proteinGrams, BigDecimal carbohydrateGrams, BigDecimal fatGrams, LocalTime mealTime, String notes, MealSource source, boolean confirmed, Integer durationMinutes) {
             this(date, mealType, calories, proteinGrams, carbohydrateGrams, fatGrams, mealTime, notes, source, confirmed, List.of(), durationMinutes, null, null);
