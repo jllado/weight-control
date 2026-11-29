@@ -26,7 +26,13 @@
           <strong role="status" aria-live="polite">{{ session.currentStep ? session.phaseLabel : 'Workout' }} · {{ session.timerStatus }}</strong>
           <Button v-if="session.currentStep" :label="session.guidedTimer.runningPhase ? 'Pause' : 'Resume'" :icon="session.guidedTimer.runningPhase ? 'pi pi-pause' : 'pi pi-play'" class="p-button-outlined" @click="session.toggleTimer" />
         </div>
-        <div class="guided-status-row"><span v-if="!session.reviewing" class="guided-progress" role="status">{{ session.progressLabel }}</span><span role="timer" aria-live="off" aria-label="Total elapsed time">Total {{ session.totalElapsed }}</span></div>
+        <div class="guided-status-row">
+          <span v-if="!session.reviewing" class="guided-progress" role="status">{{ session.progressLabel }}</span>
+          <div class="guided-total-time">
+            <span role="timer" aria-live="off" aria-label="Total elapsed time">Total {{ session.totalElapsed }}</span>
+            <small v-if="session.finishAround">Finish around {{ session.finishAround }}</small>
+          </div>
+        </div>
       </section>
       <p v-else-if="!session.guidedTimer" class="guided-timing-note">This draft started before automatic timing. Finish it without phase times or start a new guided workout.</p>
       <section v-else-if="!session.steps.length" class="guided-completion" aria-label="Guided workout completion"><strong role="status">{{ session.timerStatus }}</strong></section>
@@ -228,6 +234,7 @@ h1 { font-size: 1.5rem; margin: 0; overflow-wrap: anywhere; }
 .guided-timer { margin-bottom: 1rem; }
 .guided-timer-summary, .guided-status-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; }
 .guided-status-row { color: #59636e; margin-top: .6rem; }
+.guided-total-time { display: grid; gap: .15rem; text-align: right; margin-left: auto; font-variant-numeric: tabular-nums; }
 .guided-set-elapsed { display: grid; gap: .25rem; min-width: 0; }
 .guided-set-elapsed span { color: #59636e; }
 .guided-set-elapsed strong { font-size: 1.6rem; font-variant-numeric: tabular-nums; }

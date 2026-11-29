@@ -1,5 +1,6 @@
 import {reactive} from 'vue';
 import dayjs from 'dayjs';
+import {defaultsToNoRest} from '../model/WorkoutExercise';
 import {readWorkoutDraft, loadLockedWorkoutDraft, moveWorkoutDraft, touchesWorkoutDraft} from './WorkoutDraftHandoff';
 import {timerState, createPhaseTimer, pausePhaseTimer, switchPhaseTimer, workoutPhases, roundedPhaseMinutes} from './WorkoutTimerService';
 
@@ -68,14 +69,16 @@ export function guidedPhaseKey(line) {
     return line.trackingMode === 'CARDIO' ? 'cardioMinutes' : 'trainingMinutes';
 }
 
+function estimatedSetSeconds(line, segment, override) {
+    if (override != null) return override;
+    if (line.stretchingUnit === 'BREATHS') return 45;
+    if (segment.durationSeconds > 0) return segment.durationSeconds;
+    if (segment.repetitions > 0) return segment.repetitions * 3;
+    return 45;
+}
+
 export function estimateGuidedWorkout(workout, overrides = []) {
-    return workout.plannedTargets.map((line, lineIndex) => line.segments.map(segment => {
-        if (overrides[lineIndex] != null) return overrides[lineIndex];
-        if (line.stretchingUnit === 'BREATHS') return 45;
-        if (segment.durationSeconds > 0) return segment.durationSeconds;
-        if (segment.repetitions > 0) return segment.repetitions * 3;
-        return 45;
-    }));
+    return workout.plannedTargets.map((line, index) => line.segments.map(segment => estimatedSetSeconds(line, segment, overrides[index])));
 }
 
 export function guidedWorkoutSteps(workout) {
@@ -104,6 +107,56 @@ export function unfinishedGuidedSteps(draft, steps = guidedWorkoutSteps(draft.wo
     if (!draft.completedSegmentKeys) return steps.slice(draft.currentStep || 0);
     const completed = new Set(draft.completedSegmentKeys);
     return steps.filter(step => !completed.has(draft.workout.lines[step.lineIndex].segments[step.segmentIndex].guidedSegmentKey));
+}
+
+export function guidedDefaultRestSeconds(email) {
+    const stored = email ? localStorage.getItem(`guided-workout-rest-duration-v1:${email}`) : null;
+    return Number(stored ?? 60);
+}
+
+function workoutSetSeconds(line, target, estimate) {
+    const timed = line.trackingMode === 'CARDIO' || line.trackingMode === 'SECONDS';
+    if (timed && line.stretchingUnit !== 'BREATHS' && target.durationSeconds > 0) return target.durationSeconds;
+    return estimatedSetSeconds(line, target, estimate);
+}
+
+function workoutDurationSeconds(workout, steps, defaultRestSeconds, setSeconds) {
+    let total = workout.saunaSession && !workout.endTime ? workout.saunaRoundsMinutes.reduce((sum, minutes) => sum + minutes * 60, 0) : 0;
+    for (const [index, step] of steps.entries()) {
+        const line = workout.lines[step.lineIndex];
+        total += setSeconds(line, step);
+        if (index < steps.length - 1) total += line.restSeconds ?? (defaultsToNoRest(line.exerciseType) ? 0 : defaultRestSeconds);
+    }
+    return total;
+}
+
+export function plannedWorkoutDurationSeconds(session, exerciseCatalog, defaultRestSeconds = 60) {
+    const estimates = new Map(exerciseCatalog.map(exercise => [exercise.id, exercise.estimatedSecondsPerSet]));
+    return workoutDurationSeconds(session, guidedWorkoutSteps(session), defaultRestSeconds, (line, step) =>
+        workoutSetSeconds(line, line.segments[step.segmentIndex], estimates.get(line.exerciseId)));
+}
+
+export function remainingGuidedWorkoutSeconds(draft, now = Date.now()) {
+    const steps = guidedWorkoutSteps(draft.workout);
+    const current = steps[draft.currentStep ?? 0];
+    const unfinished = unfinishedGuidedSteps(draft, steps);
+    // Edits can move the current set behind other unfinished work. It still executes first.
+    const ordered = unfinished.indexOf(current) > 0 ? [current, ...unfinished.filter(step => step !== current)] : unfinished;
+    const defaultRest = draft.defaultRestSeconds ?? 60;
+    const work = workoutDurationSeconds(draft.workout, ordered, defaultRest, (line, step) => {
+        const segment = line.segments[step.segmentIndex];
+        // Legacy snapshots contain the resulting estimate but do not identify a catalog override.
+        const catalogSeconds = draft.catalogSetSeconds?.[line.exerciseId];
+        const estimate = catalogSeconds === undefined ? draft.estimatedSecondsByLine?.[step.lineIndex]?.[step.segmentIndex] : catalogSeconds;
+        const seconds = workoutSetSeconds(line, segment, estimate);
+        if (step !== current || !draft.exerciseTimer) return seconds;
+        const {pendingMilliseconds, startedAt} = draft.exerciseTimer;
+        const elapsed = (pendingMilliseconds ?? 0) + (startedAt == null ? 0 : Math.max(0, now - startedAt));
+        return Math.max(0, seconds - elapsed / 1000);
+    });
+    const rest = draft.restTimer;
+    if (rest) return work + Math.max(0, rest.paused ? rest.pausedRemainingMilliseconds : rest.endsAt - now) / 1000;
+    return work + (draft.preparedRest ? draft.preparedRest.durationSeconds ?? defaultRest : 0);
 }
 
 export function guidedWorkoutProgressLabel(draft) {
@@ -135,11 +188,14 @@ export function guidedWorkoutExerciseProgress(draft) {
 }
 
 export function createGuidedWorkoutDraft(workout, now = Date.now()) {
-    const estimatedSecondsByLine = estimateGuidedWorkout(workout, workout.estimatedSecondsPerSetByLine);
+    const overrides = workout.estimatedSecondsPerSetByLine ?? [];
+    const estimatedSecondsByLine = estimateGuidedWorkout(workout, overrides);
+    const catalogSetSeconds = {};
     delete workout.estimatedSecondsPerSetByLine;
     Object.assign(workout, {startTime: dayjs(now).format('HH:mm'), endTime: null, durationMinutes: null,
         warmUpMinutes: null, trainingMinutes: null, cardioMinutes: null, stretchingMinutes: null});
-    workout.lines.forEach(line => {
+    workout.lines.forEach((line, index) => {
+        catalogSetSeconds[line.exerciseId] = overrides[index] ?? null;
         line.exerciseDurationMilliseconds = 0;
         line.exerciseElapsedBySegment = [];
         line.omitFromActual = false;
@@ -149,6 +205,7 @@ export function createGuidedWorkoutDraft(workout, now = Date.now()) {
     guidedWorkoutState.draft = {
         workout,
         estimatedSecondsByLine,
+        catalogSetSeconds,
         currentStep: 0,
         timer,
         exerciseTimer: {lineIndex: workout.lines.length ? 0 : null, segmentIndex: workout.lines.length ? 0 : null, pendingMilliseconds: 0, startedAt: workout.lines.length && timer.runningPhase ? now : null},
@@ -188,10 +245,25 @@ export function ensureGuidedDraftIdentity(draft) {
 function guidedEditEstimate(line, segment, planned) {
     if (planned?.durationSeconds > 0) return planned.durationSeconds;
     if (planned?.repetitions > 0) return planned.repetitions * 3;
-    if (line.stretchingUnit === 'BREATHS') return 45;
-    if (segment.durationSeconds > 0) return segment.durationSeconds;
-    if (segment.repetitions > 0) return segment.repetitions * 3;
-    return 45;
+    return estimatedSetSeconds(line, segment);
+}
+
+function editedCatalogSetSeconds(draft, form) {
+    const captured = {...draft.catalogSetSeconds};
+    const previousIds = new Set(draft.workout.lines.map(line => line.exerciseId));
+    form.lines.forEach((line, index) => {
+        if (!previousIds.has(line.exerciseId) && captured[line.exerciseId] === undefined) {
+            captured[line.exerciseId] = form.estimatedSecondsPerSetByLine?.[index] ?? null;
+        }
+    });
+    const retainedIds = new Set(form.lines.filter(line => line.guidedLineKey).map(line => line.exerciseId));
+    for (const id of previousIds) {
+        if (captured[id] !== undefined || retainedIds.has(id)) continue;
+        // Once legacy lines are gone, keep their common snapshot, or use the ordinary fallback for a new set.
+        const estimates = new Set(draft.workout.lines.flatMap((line, index) => line.exerciseId === id ? draft.estimatedSecondsByLine[index] : []));
+        captured[id] = estimates.size === 1 ? [...estimates][0] : null;
+    }
+    return captured;
 }
 
 export function applyGuidedWorkoutEdit(draft, form, now = Date.now()) {
@@ -255,10 +327,11 @@ function reconcileGuidedEdit(draft, form, now) {
             };
         })
     }));
+    const catalogSetSeconds = editedCatalogSetSeconds(draft, form);
     const estimateByLine = lines.map(line => line.segments.map(segment => {
         const original = oldSegmentByKey.get(segment.guidedSegmentKey);
         if (original) return original.estimate;
-        return guidedEditEstimate(line, segment, draft.plannedTargetsBySegmentKey[segment.guidedSegmentKey]);
+        return catalogSetSeconds[line.exerciseId] ?? guidedEditEstimate(line, segment, draft.plannedTargetsBySegmentKey[segment.guidedSegmentKey]);
     }));
     lines.forEach(line => {
         line.exerciseElapsedBySegment = line.segments.map(segment => oldSegmentByKey.get(segment.guidedSegmentKey)?.elapsed || 0);
@@ -271,6 +344,7 @@ function reconcileGuidedEdit(draft, form, now) {
             saunaSession: form.saunaSession, saunaRoundsMinutes: [...form.saunaRoundsMinutes],
             plannedSaunaRoundsMinutes: form.plannedSaunaRoundsMinutes, lines, plannedTargets: draft.workout.plannedTargets},
         estimatedSecondsByLine: estimateByLine,
+        catalogSetSeconds,
         completedSegmentKeys: [...completed].filter(key => lines.some(line => line.segments.some(segment => segment.guidedSegmentKey === key)))
     };
     const retainsRestOwner = rest => lines.some(line => rest.lineKey ? line.guidedLineKey === rest.lineKey : guidedPhaseKey(line) === rest.phase);
@@ -359,7 +433,8 @@ export function prepareManualWorkoutTransfer(source, now = Date.now()) {
 function legacyManualCheckpoint(form) {
     const workout = {workoutDate: form.workoutDate, plannedTargets: form.plannedTargets || [], lines: []};
     return {workout, recordingKey: form.recordingKey, currentStep: 0, completedSegmentKeys: [],
-        plannedTargetsBySegmentKey: {}, estimatedSecondsByLine: [], exerciseTimer: {}, restTimer: null};
+        plannedTargetsBySegmentKey: {}, estimatedSecondsByLine: [],
+        catalogSetSeconds: Object.fromEntries(form.lines.map(line => [line.exerciseId, null])), exerciseTimer: {}, restTimer: null};
 }
 
 export function exerciseDurationMilliseconds(line) {
