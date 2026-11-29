@@ -1,5 +1,7 @@
 # Weight Control lessons
 
+- When clearing a workout phase, count exercise entries across its subgroups, including supersets. Apply the removal to completed and unfinished sets together. Verify cancellation at both dialogs, the next surviving set, and the saved plan after reopening the workout.
+
 - Use the original creation instant when describing when a back check-in was logged. Compare it with each workout’s recorded start and end, including a session spanning midnight in Madrid. One timed session can establish “after” while another establishes “before”. Keep an untimed session unknown even when other comparisons are available. A backdated check-in records when the entry was made, but leaves its workout sequence on the reported day unknown. Verify an edit preserves the original instant, and keep symptom onset and cause separate from the logging order.
 
 - Score workout execution against a single outstanding session in the owner’s dated planning week. A Friday recording can fulfill Wednesday’s targets. Verify the match by saved session identity, completion and separate training demand. Give the Coach the configured period bounds and the credited occurrence for that recording. Check its reply against a Saturday–Friday week and a short transition week. After an edit, deletion or backdated entry, verify that the same occurrence earns credit once and that the closed weekly reflection retains the original schedule evidence.

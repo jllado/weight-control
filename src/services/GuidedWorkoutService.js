@@ -180,7 +180,8 @@ export function ensureGuidedDraftIdentity(draft) {
     draft.preparedRest ??= null;
     if (draft.preparedRest?.completedStep != null) {
         const step = guidedWorkoutSteps(draft.workout)[draft.preparedRest.completedStep];
-        draft.preparedRest = {phase: guidedPhaseKey(draft.workout.lines[step.lineIndex]), phaseWasRunning: draft.preparedRest.phaseWasRunning ?? true};
+        const line = draft.workout.lines[step.lineIndex];
+        draft.preparedRest = {lineKey: line.guidedLineKey, phase: guidedPhaseKey(line), phaseWasRunning: draft.preparedRest.phaseWasRunning ?? true};
     }
 }
 
@@ -196,6 +197,18 @@ function guidedEditEstimate(line, segment, planned) {
 export function applyGuidedWorkoutEdit(draft, form, now = Date.now()) {
     reconcileGuidedEdit(draft, form, now);
     persist();
+}
+
+function keepFinalRestOpen(draft, now) {
+    draft.reviewing = false;
+    draft.workout.endTime = null;
+    if (!draft.timer) return;
+    if (draft.restTimer && !draft.restTimer.paused) {
+        const phase = draft.restTimer.phase || draft.preparedRest?.phase;
+        if (phase && draft.timer.runningPhase !== phase) switchPhaseTimer(draft.timer, phase, now);
+    } else {
+        pausePhaseTimer(draft.timer, now);
+    }
 }
 
 function reconcileGuidedEdit(draft, form, now) {
@@ -260,6 +273,19 @@ function reconcileGuidedEdit(draft, form, now) {
         estimatedSecondsByLine: estimateByLine,
         completedSegmentKeys: [...completed].filter(key => lines.some(line => line.segments.some(segment => segment.guidedSegmentKey === key)))
     };
+    const retainsRestOwner = rest => lines.some(line => rest.lineKey ? line.guidedLineKey === rest.lineKey : guidedPhaseKey(line) === rest.phase);
+    if (draft.preparedRest && !retainsRestOwner(draft.preparedRest)) nextDraft.preparedRest = null;
+    if (draft.restTimer) {
+        const rest = draft.restTimer;
+        if (rest.lineKey || rest.phase) {
+            if (!retainsRestOwner(rest)) nextDraft.restTimer = null;
+        } else {
+            // An older countdown could belong to either a deferred choice or the current exercise.
+            const line = oldCurrent && draft.workout.lines[oldCurrent.lineIndex];
+            if (!nextDraft.preparedRest && !lines.some(candidate => candidate.guidedLineKey === line?.guidedLineKey)) nextDraft.restTimer = null;
+            else if (!draft.preparedRest && line) nextDraft.restTimer = {...rest, lineKey: line.guidedLineKey, phase: guidedPhaseKey(line)};
+        }
+    }
     if (reviewEdit && form.timing) {
         Object.assign(nextDraft.workout, form.timing);
         nextDraft.timer = draft.timer ? {...draft.timer, elapsed: {...draft.timer.elapsed}} : createPhaseTimer(form.timing);
@@ -285,9 +311,14 @@ function reconcileGuidedEdit(draft, form, now) {
         lineIndex: current?.lineIndex ?? null,
         segmentIndex: current?.segmentIndex ?? null,
         pendingMilliseconds: current ? nextDraft.workout.lines[current.lineIndex].exerciseElapsedBySegment[current.segmentIndex] || 0 : 0,
-        startedAt: !reviewEdit && current && draft.timer?.runningPhase && !draft.restTimer ? now : null
+        startedAt: !reviewEdit && current && draft.timer?.runningPhase && !nextDraft.restTimer ? now : null
     };
-    if (!reviewEdit) {
+    if (!current && (nextDraft.restTimer || nextDraft.preparedRest)) {
+        keepFinalRestOpen(nextDraft, now);
+    } else if (!current && (draft.restTimer || draft.preparedRest)) {
+        if (nextDraft.timer?.runningPhase) pausePhaseTimer(nextDraft.timer, now);
+        if (!nextDraft.workout.saunaSession) nextDraft.workout.endTime ??= new Date(now).toISOString();
+    } else if (!reviewEdit) {
         if (draft.timer?.runningPhase && !current) pausePhaseTimer(draft.timer, now);
         else if (draft.timer?.runningPhase && draft.timer.runningPhase !== currentPhase) switchPhaseTimer(draft.timer, currentPhase, now);
     }
@@ -360,7 +391,9 @@ function restoredGuidedDraft(manual, form, timing, now) {
     draft.completedSegmentKeys = [...completed];
     draft.currentStep = current ? nextIndex : steps.length;
     draft.reviewing = !current && (reviewing ?? true);
-    Object.assign(draft.workout, timing, {endTime: current ? null : form.endTimeManual ? timing.endTime : savedEnd ?? null});
+    const restRemoved = (resume?.draft.restTimer || resume?.draft.preparedRest) && !draft.restTimer && !draft.preparedRest;
+    const endTime = form.endTimeManual ? timing.endTime : savedEnd ?? (restRemoved ? draft.workout.endTime : null);
+    Object.assign(draft.workout, timing, {endTime: current ? null : endTime});
     const phase = manual.runningPhase || (!resume?.phaseChanged && resume?.runningPhase);
     if (resume?.draft.timer || !resume || resume.phaseChanged || Object.values(manual.elapsed).some(Boolean)) {
         draft.timer = {elapsed: {...manual.elapsed}, runningPhase: manual.runningPhase, startedAt: manual.startedAt};
@@ -378,6 +411,7 @@ function restoredGuidedDraft(manual, form, timing, now) {
             rest.pausedRemainingMilliseconds = null;
         }
     }
+    if (!current && (draft.restTimer || draft.preparedRest)) keepFinalRestOpen(draft, now);
     draft.exerciseTimer = {lineIndex: current?.lineIndex ?? null, segmentIndex: current?.segmentIndex ?? null,
         pendingMilliseconds: current ? draft.workout.lines[current.lineIndex].exerciseElapsedBySegment[current.segmentIndex] : 0,
         startedAt: current && !draft.reviewing && !draft.restTimer && draft.timer?.runningPhase ? now : null};

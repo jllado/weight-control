@@ -3,7 +3,7 @@
     <WorkoutSourcePicker idPrefix="workout-start" @overlay-change="starterSourceOverlays[$event.kind] = $event.visible" :modelValue="selectedWorkoutSource" :previousOptions="previousSourceOptions" :plannedOptions="plannedSourceOptions" :previousLoading="previousLoading" :plannedLoading="planLoading" :previousError="previousError" :plannedError="planError" @update:modelValue="chooseWorkoutSource" @retry="retryWorkoutSource" />
     <template #footer><div class="action-group"><Button label="Continue" icon="pi pi-arrow-right" @click="continueStarter" /><Button label="Cancel" class="p-button-secondary" @click="starterVisible = false" /></div></template>
   </Dialog>
-  <Dialog id="workout-form" appendTo="body" :header="planning ? 'Planned workout' : 'Workout'" v-model:visible="display_modal" :closeOnEscape="guided_edit && !saving && !stretchingPicker && !editorOverlayOpen && !editorPictureOpen" :closable="guided_edit && !saving" @update:visible="!$event && guided_edit && close_modal()" :modal="true" :style="{width: 'min(960px, 96vw)'}">
+  <Dialog id="workout-form" appendTo="body" :header="planning ? 'Planned workout' : 'Workout'" v-model:visible="display_modal" :closeOnEscape="guided_edit && !saving && !phaseRemoval && !stretchingPicker && !editorOverlayOpen && !editorPictureOpen" :closable="guided_edit && !saving" @update:visible="!$event && guided_edit && close_modal()" :modal="true" :style="{width: 'min(960px, 96vw)'}">
     <SaveFields :saving="saving">
     <br>
     <div class="p-fluid">
@@ -83,16 +83,19 @@
         <span v-if="selectedSupersetLines.length >= 2 && !selectedSupersetIsContiguous" class="error" role="alert">Move selected exercises together before grouping.</span>
       </div>
       <section v-for="group in exerciseGroups" :key="group.key" class="workout-exercise-group" :class="{'workout-exercise-group--primary': group.primary, 'workout-exercise-group--superset': group.categoryKey === null}" :aria-labelledby="`workout-exercise-group-${group.key}-heading`">
-        <h3 :id="`workout-exercise-group-${group.key}-heading`" class="workout-exercise-group-heading" :aria-label="group.label">
-          <button type="button" class="workout-exercise-group-toggle p-link" :aria-expanded="!collapsedExerciseGroups[group.collapseKey]" :aria-controls="`workout-exercise-group-${group.key}`" :aria-label="`${collapsedExerciseGroups[group.collapseKey] ? 'Expand' : 'Collapse'} ${group.label}, ${group.count ?? group.lines.length} ${(group.count ?? group.lines.length) === 1 ? group.countSingular : group.countPlural}`" @click="toggleExerciseGroup(group.collapseKey)">
-            <span class="workout-exercise-group-identity">
-              <i :class="group.icon" class="workout-exercise-group-icon" aria-hidden="true"></i>
-              <span class="workout-exercise-group-label"><small v-if="group.primary && !group.parent">Training</small><strong>{{ group.label }}</strong></span>
-            </span>
-            <span class="workout-exercise-group-count">{{ group.count ?? group.lines.length }}</span>
-            <i :class="collapsedExerciseGroups[group.collapseKey] ? 'pi pi-chevron-right' : 'pi pi-chevron-down'" class="workout-exercise-group-chevron" aria-hidden="true"></i>
-          </button>
-        </h3>
+        <div class="workout-phase-header">
+          <h3 :id="`workout-exercise-group-${group.key}-heading`" class="workout-exercise-group-heading" :aria-label="group.label">
+            <button type="button" :id="`workout-phase-toggle-${group.key}`" class="workout-exercise-group-toggle p-link" :aria-expanded="!collapsedExerciseGroups[group.collapseKey]" :aria-controls="`workout-exercise-group-${group.key}`" :aria-label="`${collapsedExerciseGroups[group.collapseKey] ? 'Expand' : 'Collapse'} ${group.label}, ${group.count ?? group.lines.length} ${(group.count ?? group.lines.length) === 1 ? group.countSingular : group.countPlural}`" @click="toggleExerciseGroup(group.collapseKey)">
+              <span class="workout-exercise-group-identity">
+                <i :class="group.icon" class="workout-exercise-group-icon" aria-hidden="true"></i>
+                <span class="workout-exercise-group-label"><small v-if="group.primary && !group.parent">Training</small><strong>{{ group.label }}</strong></span>
+              </span>
+              <span class="workout-exercise-group-count">{{ group.count ?? group.lines.length }}</span>
+              <i :class="collapsedExerciseGroups[group.collapseKey] ? 'pi pi-chevron-right' : 'pi pi-chevron-down'" class="workout-exercise-group-chevron" aria-hidden="true"></i>
+            </button>
+          </h3>
+          <CompactAction v-if="!planning && group.key === group.categoryKey && (group.count ?? group.lines.length)" :id="`workout-remove-phase-${group.key}`" icon="pi pi-trash" :aria-label="`Remove all exercises from ${group.label}`" destructive @click="requestPhaseRemoval(group)" />
+        </div>
         <div v-show="!collapsedExerciseGroups[group.collapseKey]" :id="`workout-exercise-group-${group.key}`" class="workout-exercise-group-lines">
           <template v-for="renderGroup in (group.parent ? group.children : [group])" :key="renderGroup.key">
             <component :is="group.parent ? 'section' : 'div'" class="workout-exercise-subgroup" :class="{'workout-exercise-subgroup--superset': renderGroup.categoryKey === null}" :aria-labelledby="group.parent ? `workout-exercise-group-${renderGroup.key}-heading` : undefined">
@@ -273,6 +276,13 @@
       <Button icon="pi pi-plus" label="Add stretching" class="p-button-outlined" @click="addLine(ExerciseType.STRETCHING)" />
       <Button icon="pi pi-plus" label="Add stretching set" class="p-button-outlined" @click="openStretchingPicker" />
     </div>
+    <Dialog v-if="phaseRemoval" :visible="true" :header="`Remove all exercises from ${phaseRemoval.label}?`" appendTo="body" :modal="true" :style="{width: 'min(420px, 96vw)'}" @update:visible="closePhaseRemoval(false)">
+      <p>Remove {{ phaseRemoval.ids.length }} {{ phaseRemoval.ids.length === 1 ? 'exercise' : 'exercises' }} from {{ phaseRemoval.label }} in this workout, including completed sets?</p>
+      <template #footer><div class="action-group">
+        <Button label="Remove all exercises" class="p-button-danger" @click="closePhaseRemoval(true)" />
+        <Button label="Cancel" class="p-button-secondary" autofocus @click="closePhaseRemoval(false)" />
+      </div></template>
+    </Dialog>
     <Dialog header="Add stretching set" appendTo="body" v-model:visible="stretchingPicker" :modal="true" :style="{width: 'min(560px, 96vw)'}">
       <p v-if="stretchingLoading" role="status">Loading stretching sets…</p>
       <p v-else-if="stretchingError" role="alert" class="error">{{ stretchingError }} <Button label="Retry" class="p-button-text" @click="openStretchingPicker" /></p>
@@ -409,6 +419,7 @@ export default {
       workout_form: buildEmptyWorkoutForm(this.initial_date),
       workout_errors: {},
       selectedSupersetIds: [],
+      phaseRemoval: null,
       guidedWorkoutState
     };
   },
@@ -672,6 +683,7 @@ export default {
       return line.segments.slice(0, segmentIndex).reduce((total, segment) => total + this.toDurationSeconds(segment), 0);
     },
     async load_form() {
+      this.phaseRemoval = null;
       const generation = ++this.formGeneration;
       this.selectedWorkoutSource = null;
       this.starterSourceOverlays = {previous: false, planned: false};
@@ -828,7 +840,7 @@ export default {
         error: null
       }));
     },
-    retireForm() { this.formGeneration += 1; this.preloadsGeneration += 1; },
+    retireForm() { this.formGeneration += 1; this.preloadsGeneration += 1; this.phaseRemoval = null; },
     continueStarter() { this.showEditorAfterStarter = true; this.starterVisible = false; },
     starterHidden() {
       if (!this.show) return;
@@ -964,6 +976,25 @@ export default {
         this.collapsedExerciseGroups[this.lineGroupKey(added[0])] = false;
         this.$nextTick(() => document.getElementById(`workout-line-${added[0].localId}`).scrollIntoView({behavior: 'smooth', block: 'center'}));
       }
+    },
+    requestPhaseRemoval(group) {
+      const ids = this.exerciseGroups.filter(phase => phase.categoryKey === group.categoryKey)
+          .flatMap(phase => phase.parent ? phase.children.flatMap(child => child.lines) : phase.lines)
+          .map(({line}) => line.localId);
+      this.phaseRemoval = {key: group.key, label: group.label, ids};
+    },
+    async closePhaseRemoval(remove) {
+      const {key, ids} = this.phaseRemoval;
+      if (remove) {
+        const removed = new Set(ids);
+        this.workout_form.lines = this.workout_form.lines.filter(line => !removed.has(line.localId));
+        this.selectedSupersetIds = this.selectedSupersetIds.filter(id => !removed.has(id));
+      }
+      this.phaseRemoval = null;
+      await this.$nextTick();
+      const trigger = document.getElementById(`workout-remove-phase-${key}`);
+      const toggle = document.getElementById(`workout-phase-toggle-${key}`);
+      (trigger || toggle || document.querySelector('#workout-form .workout-exercise-group-toggle'))?.focus();
     },
     removeLine(index) {
       const groupId = this.workout_form.lines[index].supersetGroupId;
@@ -1190,7 +1221,8 @@ export default {
           if (shortfall > 0 && !(this.preservingSourceEndTime && shortfall < 60000)) errors.endTime = 'End time must be at least the full duration after the start';
         }
       }
-      if (this.workout_form.lines.length === 0 && !this.workout_form.saunaSession) {
+      const canOmitAllExercises = !this.planning && (this.guided_edit || this.workout_form.plannedTargets != null);
+      if (!this.workout_form.lines.length && !this.workout_form.saunaSession && !canOmitAllExercises) {
         errors.lines = 'Add at least one exercise';
       }
       const usedIds = new Set();
@@ -1422,7 +1454,8 @@ function buildEmptyWorkoutForm(initialDate) {
 .workout-exercise-option > span { overflow-wrap: anywhere; }
 
 .workout-exercise-group { display: block; margin-bottom: 1.5rem; }
-.workout-exercise-group-heading { margin: 0 0 .75rem; font-size: 1rem; }
+.workout-phase-header { display: flex; align-items: center; gap: .5rem; margin-bottom: .75rem; }
+.workout-exercise-group-heading { flex: 1; min-width: 0; margin: 0; font-size: 1rem; }
 .workout-exercise-group-toggle {
   display: flex;
   align-items: center;

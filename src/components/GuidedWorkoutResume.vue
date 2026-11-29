@@ -18,6 +18,8 @@ export default {
     timerStatus() {
       const draft = this.guidedWorkoutState.draft;
       const complete = draft.currentStep >= this.steps.length;
+      if (complete && draft.restTimer) return draft.restTimer.paused ? 'Rest paused' : 'Resting';
+      if (complete && draft.preparedRest) return 'Rest pending';
       return complete ? 'Complete' : draft.timer.runningPhase ? 'Running' : 'Paused';
     }
   },
