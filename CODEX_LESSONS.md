@@ -12,7 +12,7 @@
 
 - Verify weekly-report changes on the same saved week in the app and rendered email. Inspect each summary and expanded table cell for the current value, signed weekly change, and neutral or goal-aware color. Check a measured zero and an unavailable comparison separately. Dated follow-up readings use their own measurement evidence.
 
-- When projecting workout finish time, use fixed interval durations and the active remainder of the current set or rest. Verify that a plan and its newly started guided workout agree, that extending a rest changes the estimate, and that a previous workout shows its recorded duration.
+- Use one forecast for the editable plan and the guided workout. Count fixed intervals, unfinished sets, remaining rest or preparation and applicable exercise transitions once. Verify that preview and start agree, cancel preserves the estimate, applying an edit or completing a set updates it, and previous-workout choices retain recorded durations. After completion, reload and verify zero remaining with the original finish time.
 
 - When clearing a workout phase, keep the action label “Remove all”, name the phase in the confirmation heading, and count exercise entries across its subgroups, including supersets. Apply the removal to completed and unfinished sets together. Verify cancellation at both dialogs, the next surviving set, and the saved plan after reopening the workout.
 

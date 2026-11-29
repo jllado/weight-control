@@ -51,8 +51,11 @@
                   <CompactAction :aria-label="`Edit ${sessionTitle(session, sessionIndex)}`" icon="pi pi-pencil" @click="editDay(index, sessionIndex)" />
                   <CompactAction aria-label="Remove" icon="pi pi-trash" destructive @click="removeSession(index, sessionIndex)" />
                 </div>
-                <Button v-else-if="current && !viewed && day.day === todayDay" label="Start guided" icon="pi pi-play" class="p-button-outlined p-button-sm" :loading="exercisesLoading" :aria-busy="exercisesLoading" :disabled="!!guidedWorkoutState.draft || !exercisesReady" @click="startGuidedSession(session)" />
               </div>
+              <WorkoutForecast v-if="!draft && current && !viewed && day.day === todayDay && expanded.includes(day.day)"
+                before :seconds="exercisesReady ? startDuration(session) : null">
+                <Button label="Start guided" icon="pi pi-play" class="p-button-outlined p-button-sm" :loading="exercisesLoading" :aria-busy="exercisesLoading" :disabled="!!guidedWorkoutState.draft || !exercisesReady" @click="startGuidedSession(session)" />
+              </WorkoutForecast>
               <p v-if="session.note" class="plan-note">{{ session.note }}</p>
               <p v-if="session.saunaSession" class="plan-note">{{ saunaSummary(session.saunaRoundsMinutes) }} · {{ session.saunaRoundsMinutes.map((minutes, index) => `Round ${index + 1}: ${minutes} min`).join(' · ') }}</p>
               <div v-for="line in session.lines" :key="line.exerciseId" class="planned-exercise">
@@ -107,10 +110,12 @@ import service from '../services/WorkoutPlanService';
 import {exerciseTypeLabel} from '../model/WorkoutExercise';
 import ExercisePicture from './ExercisePicture.vue';
 import WorkoutEditor from './WorkoutEditor.vue';
-import {guidedWorkoutState, startGuidedWorkout} from '@/services/GuidedWorkoutService';
+import {guidedDefaultRestSeconds, guidedWorkoutState, plannedWorkoutDurationSeconds, startGuidedWorkout} from '@/services/GuidedWorkoutService';
+import {userState} from '@/state';
+import WorkoutForecast from './WorkoutForecast.vue';
 
 export default {
-  name: 'WeeklyWorkoutPlan', components: {ExercisePicture, WorkoutEditor, Tag},
+  name: 'WeeklyWorkoutPlan', components: {ExercisePicture, WorkoutEditor, Tag, WorkoutForecast},
   props: {exercises: {type: Array, required: true}, exercisesReady: {type: Boolean, required: true}, exercisesLoading: {type: Boolean, required: true}},
   data() { return {current: null, viewed: null, draft: null, guidedWorkoutState, creating: false, loading: false, saving: false, loadError: '', saveError: '', expanded: [], newDialog: false, dayIndex: null, sessionIndex: null, copyIndex: null, copySource: null, archiveDialog: false, archiveLoading: false, archiveError: '', archive: {items: [], page: 0, totalElements: 0}}; },
   computed: {
@@ -135,6 +140,9 @@ export default {
     dayLabel, exerciseTypeLabel, saunaSummary, periodLabel,
     date(value) { return dayjs(value).format('DD/MM/YYYY'); },
     picture(id) { return this.exercises.find(exercise => exercise.id === id)?.imageUrl; },
+    startDuration(session) {
+      return plannedWorkoutDurationSeconds(session, this.exercises, guidedDefaultRestSeconds(userState().user.mail));
+    },
     startGuidedSession(session) {
       const lines = session.lines.map(line => ({...line, imageUrl: this.picture(line.exerciseId), segments: line.segments.map(segment => ({...segment}))}));
       const targets = lines.map(line => ({exerciseName: line.exerciseName, exerciseDescription: line.exerciseDescription, trackingMode: line.trackingMode, exerciseType: line.exerciseType, cardioMetric: line.cardioMetric, stretchingUnit: line.stretchingUnit, supersetGroupId: line.supersetGroupId, segments: line.segments.map(segment => ({...segment}))}));

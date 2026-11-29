@@ -21,11 +21,8 @@
       </div>
       <p v-if="session.transferError" role="alert" class="error">{{ session.transferError }}</p>
       <p v-if="session.guidedWorkoutState.draft.workout.plannedSessionName" class="guided-session-name">{{ session.guidedWorkoutState.draft.workout.plannedSessionName }}</p>
+      <WorkoutForecast v-if="session.finishAround" :seconds="session.remainingSeconds" :finish="session.finishAround" :finished="session.forecastFinished" />
       <section v-if="session.guidedTimer && session.steps.length" class="guided-timer" aria-label="Guided workout timer">
-        <dl v-if="session.finishAround" class="guided-forecast" aria-label="Workout forecast">
-          <div><dt>Time remaining</dt><dd>{{ session.remainingTimeLabel }}</dd></div>
-          <div><dt>Estimated finish</dt><dd>{{ session.finishAround }}</dd></div>
-        </dl>
         <div class="guided-status-row">
           <strong role="status" aria-live="polite">{{ session.currentStep ? session.phaseLabel : 'Workout' }} · {{ session.timerStatus }}</strong>
           <span v-if="!session.reviewing" class="guided-progress" role="status">{{ session.progressLabel }}</span>
@@ -186,6 +183,7 @@
 </template>
 <script>
 import GuidedExerciseSummary from './GuidedExerciseSummary.vue';
+import WorkoutForecast from './WorkoutForecast.vue';
 import ExercisePicture from './ExercisePicture.vue';
 import SaunaRoundsEditor from './SaunaRoundsEditor.vue';
 import WorkoutEditor from './WorkoutEditor.vue';
@@ -193,7 +191,7 @@ export default {
   name: 'GuidedWorkoutPage',
   inject: ['guidedWorkout'],
   data() { return {removeRouteGuard: null, restFocusTarget: 'restButton', movePrompt: null, moveMenuOpen: false, actionHelp: {minimize: 'Return to Workouts with the floating panel; timing and screen lock continue.', close: 'Return to Workouts and release editing and screen lock; the draft and timers remain.'}}; },
-  components: {GuidedExerciseSummary, ExercisePicture, SaunaRoundsEditor, WorkoutEditor},
+  components: {GuidedExerciseSummary, ExercisePicture, SaunaRoundsEditor, WorkoutEditor, WorkoutForecast},
   computed: {
     session() { return this.guidedWorkout; },
     clockStatus() { return this.session.restActive || this.session.restPrepared ? null : this.session.setTimeStatus; },
@@ -295,11 +293,7 @@ h1 { font-size: 1.5rem; margin: 0; overflow-wrap: anywhere; }
 .guided-screen-lock span { flex-basis: 100%; font-size: .875rem; color: #59636e; }
 .guided-manual-action { margin-left: auto; }
 .guided-timer { margin: .5rem 0 .75rem; }
-.guided-forecast { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0 0 1rem; padding: .65rem 0; background: #f1f7fb; border: 1px solid #c7ddeb; border-radius: .5rem; }
-.guided-forecast > div { min-width: 0; padding: 0 clamp(.7rem, 3vw, 1.35rem); }
-.guided-forecast > div + div { border-left: 1px solid #bfd4e2; }
-.guided-forecast dt, .guided-set-elapsed > span { color: #485f70; font-size: .875rem; }
-.guided-forecast dd { margin: .2rem 0 0; color: #183c56; font-size: clamp(1.2rem, 4.5vw, 1.55rem); font-weight: 650; font-variant-numeric: tabular-nums; }
+.guided-set-elapsed > span { color: #485f70; font-size: .875rem; }
 .guided-status-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem 1rem; color: #506576; font-size: .875rem; }
 .guided-clock-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: .75rem 0; }
 .guided-set-elapsed { display: grid; gap: .1rem; min-width: 0; }

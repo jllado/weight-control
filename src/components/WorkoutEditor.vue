@@ -5,7 +5,10 @@
   </Dialog>
   <Dialog id="workout-form" appendTo="body" :header="planning ? 'Planned workout' : 'Workout'" v-model:visible="display_modal" :closeOnEscape="guided_edit && !saving && !phaseRemoval && !stretchingPicker && !editorOverlayOpen && !editorPictureOpen" :closable="guided_edit && !saving" @update:visible="!$event && guided_edit && close_modal()" :modal="true" :style="{width: 'min(960px, 96vw)'}">
     <SaveFields :saving="saving">
-    <br>
+    <WorkoutForecast v-if="newManualWorkout && !timerDraft && (workout_form.lines.length || workout_form.saunaSession)" :seconds="estimateSeconds" before>
+      <Button label="Start guided workout" icon="pi pi-play" :disabled="saving || !!timerState.draft || !!guidedWorkoutState.draft" @click="startGuided" />
+    </WorkoutForecast>
+    <br v-else>
     <div class="p-fluid">
       <div v-if="!planning && !fixed_date" class="p-field p-mb-4">
         <span class="p-float-label">
@@ -298,15 +301,15 @@
     </Dialog>
     </SaveFields>
     <template #footer>
-      <div class="action-group workout-editor-actions" :class="{'workout-editor-actions--guided': !planning && !guided_edit && !is_editing && (workout_form.lines.length || workout_form.saunaSession)}"><Button v-if="guided_edit" label="Apply" icon="pi pi-check" :disabled="saving" @click="applyGuidedEdit" /><Button v-else :label="saving ? 'Saving…' : 'Save'" icon="pi pi-check" :loading="saving" :disabled="saving || returningToGuided || timerRunning" :aria-busy="saving" @click="saveWorkout" />
-      <Button v-if="timerDraft?.form.recordingKey" label="Return to guided mode" icon="pi pi-play" class="p-button-outlined workout-editor-start-guided" :disabled="saving || returningToGuided" :loading="returningToGuided" @click="returnToGuided" />
-      <Button v-else-if="!guided_edit && !planning && !is_editing && (workout_form.lines.length || workout_form.saunaSession)" label="Start guided workout" icon="pi pi-play" class="p-button-outlined workout-editor-start-guided" :disabled="saving || !!timerDraft || !!guidedWorkoutState.draft" @click="startGuided" />
+      <div class="action-group workout-editor-actions" :class="{'workout-editor-actions--handoff': timerDraft?.form.recordingKey}"><Button v-if="guided_edit" label="Apply" icon="pi pi-check" :disabled="saving" @click="applyGuidedEdit" /><Button v-else :label="saving ? 'Saving…' : 'Save'" icon="pi pi-check" :loading="saving" :disabled="saving || returningToGuided || timerRunning" :aria-busy="saving" @click="saveWorkout" />
+      <Button v-if="timerDraft?.form.recordingKey" label="Return to guided mode" icon="pi pi-play" class="p-button-outlined workout-editor-return-guided" :disabled="saving || returningToGuided" :loading="returningToGuided" @click="returnToGuided" />
       <Button :label="timerDraft ? 'Close' : 'Cancel'" :disabled="saving || returningToGuided" icon="pi pi-times" @click="close_modal" class="p-button-secondary" />
     </div></template>
   </Dialog>
 </template>
 
 <script>
+import WorkoutForecast from './WorkoutForecast.vue';
 import WorkoutPhaseTimers from './WorkoutPhaseTimers.vue';
 import WorkoutSourcePicker from './WorkoutSourcePicker.vue';
 import {copyPlan} from '@/model/WorkoutPlan';
@@ -330,7 +333,7 @@ let nextLocalId = 1;
 
 export default {
   name: "WorkoutEditor",
-  components: {ExercisePicture, WorkoutPhaseTimers, SaunaRoundsEditor, WorkoutSourcePicker},
+  components: {ExercisePicture, WorkoutForecast, WorkoutPhaseTimers, SaunaRoundsEditor, WorkoutSourcePicker},
   emits: ["onSave", "onClose", "onApply", "onTransfer", "onTransferFailed"],
   props: {
     show: Boolean,
@@ -514,6 +517,13 @@ export default {
       };
       return [...groups.filter(group => group.categoryKey === ExerciseType.WARM_UP), ...(trainingChildren.length ? [parent] : []), ...groups.filter(group => group.categoryKey === ExerciseType.STRETCHING)];
     },
+    saunaRoundsError() {
+      const {saunaSession, saunaRoundsMinutes} = this.workout_form;
+      if (!saunaSession) return null;
+      if (!saunaRoundsMinutes.length) return 'Add at least one sauna round';
+      if (saunaRoundsMinutes.some(minutes => !Number.isInteger(minutes) || minutes <= 0)) return 'Enter positive whole minutes for this sauna round';
+      return this.saunaDuration > 2147483647 ? 'Total sauna time is too long; reduce the round minutes' : null;
+    },
     invalidSaunaRound() {
       if (!this.workout_errors.saunaRoundsMinutes || !this.workout_form.saunaRoundsMinutes.length) return -1;
       const index = this.workout_form.saunaRoundsMinutes.findIndex(minutes => !Number.isInteger(minutes) || minutes <= 0);
@@ -524,8 +534,19 @@ export default {
       if (!this.workout_errors.durationMinutes || !this.workout_form.breakdown) return null;
       return this.durationPhases.find(phase => !Number.isInteger(this.workout_form[phase.key]) || this.workout_form[phase.key] < 0)?.key ?? null;
     },
-    is_editing() {
-      return !!this.workout_form.id;
+    estimateSeconds() {
+      const {lines, saunaSession, saunaRoundsMinutes} = this.workout_form;
+      if (this.timerState.draft || this.guidedWorkoutState.draft || this.saunaRoundsError) return null;
+      if (lines.some(line => !line.exerciseId || !line.segments.length || line.segments.some(segment => this.validateSegment(line, segment)))) return null;
+      const session = {lines: this.guidedStartLines, saunaSession, saunaRoundsMinutes};
+      return plannedWorkoutDurationSeconds(session, this.exercises, guidedDefaultRestSeconds(this.state.user.mail)) || null;
+    },
+    guidedStartLines() {
+      return this.buildWorkoutLines().map((line, index) => {
+        const {restSeconds, exerciseName, exerciseDescription, trackingMode, cardioMetric} = this.workout_form.lines[index];
+        return {...line, restSeconds, exerciseName, exerciseDescription, trackingMode, cardioMetric,
+          imageUrl: this.exercises.find(exercise => exercise.id === line.exerciseId)?.imageUrl};
+      });
     },
     preload_options() {
       const formDate = dayjs(this.planning ? new Date() : this.workout_form.workoutDate).startOf('day');
@@ -623,18 +644,10 @@ export default {
       }
     },
     startGuided() {
-      if (this.timerDraft || this.guidedWorkoutState.draft) return;
+      if (this.saving || this.timerState.draft || this.guidedWorkoutState.draft) return;
       if (!this.validateWorkoutForm('Workout not started')) return;
-      const source = this.buildWorkoutPayload();
-      source.lines = source.lines.map((line, index) => ({...line,
-        restSeconds: this.workout_form.lines[index].restSeconds,
-        exerciseName: this.workout_form.lines[index].exerciseName,
-        exerciseDescription: this.workout_form.lines[index].exerciseDescription,
-        trackingMode: this.workout_form.lines[index].trackingMode,
-        exerciseType: this.workout_form.lines[index].exerciseType,
-        cardioMetric: this.workout_form.lines[index].cardioMetric,
-        imageUrl: this.exercises.find(exercise => exercise.id === line.exerciseId)?.imageUrl
-      }));
+      const source = this.buildWorkoutPayload(this.guidedStartLines);
+      source.workoutDate = dayjs(this.workout_form.workoutDate).format('YYYY-MM-DD');
       source.estimatedSecondsPerSetByLine = this.catalogSetEstimates(source.lines);
       startGuidedWorkout(source);
       this.close_modal();
@@ -1210,13 +1223,7 @@ export default {
       if ((this.workout_form.note || '').length > 500) {
         errors.note = 'Note cannot be longer than 500 characters';
       }
-      if (this.workout_form.saunaSession && !this.workout_form.saunaRoundsMinutes.length) {
-        errors.saunaRoundsMinutes = 'Add at least one sauna round';
-      } else if (this.workout_form.saunaSession && this.workout_form.saunaRoundsMinutes.some(minutes => !Number.isInteger(minutes) || minutes <= 0)) {
-        errors.saunaRoundsMinutes = 'Enter positive whole minutes for this sauna round';
-      } else if (this.saunaDuration > 2147483647) {
-        errors.saunaRoundsMinutes = 'Total sauna time is too long; reduce the round minutes';
-      }
+      if (this.saunaRoundsError) errors.saunaRoundsMinutes = this.saunaRoundsError;
       if (!this.planning && this.validateTiming && this.sessionDuration !== null && this.sessionDuration < this.saunaDuration) errors.durationMinutes = 'Duration cannot be shorter than sauna rounds';
       if (this.validateTiming && this.endTimeAvailable && this.workout_form.startTime) {
         const startInstant = madridInstant(this.startDateTime());
@@ -1316,7 +1323,7 @@ export default {
       }
       return workout;
     },
-    buildWorkoutPayload() {
+    buildWorkoutPayload(lines = this.buildWorkoutLines()) {
       const workout = new Workout();
       workout.id = this.workout_form.id;
       workout.plannedSessionName = this.workout_form.plannedSessionName || null;
@@ -1327,7 +1334,11 @@ export default {
       workout.workoutDate = this.workout_form.workoutDate;
       workout.note = this.workout_form.note || null;
       if (!this.planning) Object.assign(workout, this.buildWorkoutTiming());
-      workout.lines = this.workout_form.lines.map(line => ({
+      workout.lines = lines;
+      return {...workout.toObject(), recordingKey: this.workout_form.recordingKey};
+    },
+    buildWorkoutLines() {
+      return this.workout_form.lines.map(line => ({
         exerciseId: line.exerciseId,
         exerciseType: line.exerciseType,
         supersetGroupId: line.supersetGroupId || undefined,
@@ -1349,7 +1360,6 @@ export default {
           skipped: segment.skipped
         }))
       }));
-      return {...workout.toObject(), recordingKey: this.workout_form.recordingKey};
     },
     async saveWorkout() {
       if (this.saving || this.returningToGuided || this.timerRunning) return;
@@ -1445,6 +1455,7 @@ function buildEmptyWorkoutForm(initialDate) {
 </script>
 
 <style scoped>
+.workout-forecast + .p-fluid { padding-top: .85rem; }
 .workout-breakdown-toggle { display: flex; align-items: center; gap: .5rem; }
 .workout-sauna-toggle { display: flex; align-items: center; gap: .5rem; }
 .superset-controls { display: grid; justify-items: start; gap: .4rem; margin-bottom: 1rem; }
@@ -1563,8 +1574,8 @@ function buildEmptyWorkoutForm(initialDate) {
   width: 100%;
 }
 @media (max-width: 575px) {
-  .workout-editor-actions--guided { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: none; }
-  .workout-editor-actions--guided > .workout-editor-start-guided { grid-column: 1 / -1; grid-row: 1; }
+  .workout-editor-actions--handoff { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: none; }
+  .workout-editor-actions--handoff > .workout-editor-return-guided { grid-column: 1 / -1; grid-row: 1; }
   .workout-line-card {
     padding: 12px;
   }
