@@ -2446,7 +2446,7 @@ test('dashboard shows sleep durations in hours', async ({page}) => {
     const tabs = page.locator('.home-panels-tabs');
     await tabs.getByRole('tab', {name: 'Sleep'}).click();
     const panel = tabs.locator('.p-tabview-panel:visible');
-    await expect(panel.getByText('0.5 h / 1.5 h / 4.0 h')).toBeVisible();
+    await expect(panel.getByText('30 min / 1 h 30 min / 4 h')).toBeVisible();
 });
 
 test('dashboard marks both nightly sleep minimums for the selected date', async ({page}, testInfo) => {
@@ -2460,9 +2460,9 @@ test('dashboard marks both nightly sleep minimums for the selected date', async 
     await tabs.getByRole('tab', {name: 'Sleep'}).click();
     const panel = tabs.locator('.p-tabview-panel:visible');
     await expect(panel).toContainText('Asleep (6 h minimum):');
-    await expect(panel).toContainText('6.0 h');
+    await expect(panel).toContainText('6 h');
     await expect(panel).toContainText('In bed (7 h minimum):');
-    await expect(panel).toContainText('7.0 h');
+    await expect(panel).toContainText('7 h');
     await expect(panel).toContainText('Both nightly goals:');
     await expect(panel.getByText('Met', {exact: true})).toHaveCount(1);
     await expect(panel.getByRole('note')).toHaveCount(0);
@@ -2588,16 +2588,61 @@ test('sleep history assesses raw durations against separate nightly minimums', a
     await table.screenshot({path: testInfo.outputPath('sleep-history-goals-page-2-1280.png')});
 });
 
+test('short night separates weekday comparisons from goal shortfalls on mobile and desktop', async ({page}, testInfo) => {
+    const datedNight = (date, asleepMinutes, inBedMinutes) => {
+        const night = sleepHistory(date, 1)[0];
+        const end = new Date(`${date}T07:00:00+02:00`);
+        return {...night, bedtimeStart: new Date(end.getTime() - inBedMinutes * 60000).toISOString(),
+            bedtimeEnd: end.toISOString(), totalSleepDuration: asleepMinutes * 60};
+    };
+    await mockAuthenticatedDashboard(page, dashboard.anchorDate, {initialSleeps: [
+        datedNight(dashboard.anchorDate, 265, 316), datedNight('2026-08-05', 401, 463),
+        datedNight('2026-08-11', 454, 480)
+    ].map((sleep, index) => ({...sleep, id: index + 1}))});
+    await openSpaRoute(page, '/');
+    const tabs = page.locator('.home-panels-tabs');
+    await tabs.getByRole('tab', {name: 'Sleep'}).click();
+    const panel = tabs.locator('.p-tabview-panel:visible');
+    for (const width of [320, 360, 375, 1280]) {
+        await page.setViewportSize({width, height: 900});
+        for (const [label, reading, change, shortfall] of [
+            ['Asleep (6 h minimum):', '4 h 25 min', '−2 h 16 min', '−1 h 35 min'],
+            ['In bed (7 h minimum):', '5 h 16 min', '−2 h 27 min', '−1 h 44 min']
+        ]) {
+            const row = panel.getByText(label, {exact: true}).locator('+ div');
+            const value = row.getByText(reading, {exact: true});
+            const delta = row.getByText(change, {exact: true});
+            const deficit = row.getByText(shortfall, {exact: true});
+            const goal = row.getByText('goal', {exact: true});
+            await expect(value).toBeVisible();
+            await expect(delta).toHaveCSS('color', 'rgb(188, 71, 73)');
+            await expect(deficit).toHaveCSS('color', 'rgb(188, 71, 73)');
+            await expect(goal).not.toHaveCSS('color', 'rgb(188, 71, 73)');
+            const [v, d, f, g] = await Promise.all([value, delta, deficit, goal].map(node => node.boundingBox()));
+            const panelBounds = await panel.locator('.p-panel').first().boundingBox();
+            expect(d.x + d.width).toBeLessThanOrEqual(panelBounds.x + panelBounds.width - 2);
+            expect(Math.abs(v.y - d.y)).toBeLessThan(5);
+            expect(f.y).toBeGreaterThan(v.y + v.height / 2);
+            expect(Math.abs(g.y - f.y)).toBeLessThan(5);
+            expect(g.x).toBeGreaterThan(f.x);
+        }
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+        await panel.screenshot({path: testInfo.outputPath(`sleep-short-night-${width}.png`)});
+    }
+});
+
 const nightlySleepCases = [
-    {name: 'sub-minute deficits', totalSeconds: 21600 - 1, bedSeconds: 25200 - 1, asleep: '6.0 h -1', inBed: '7.0 h -1', asleepDeficit: 1, bedDeficit: 1, combined: 'Not met'},
-    {name: 'minute deficits and an independent positive weekly comparison', totalSeconds: 21600 - 18 * 60, bedSeconds: 25200 - 37 * 60, asleep: '5.7 h -18', inBed: '6.4 h -37', asleepDeficit: 18, bedDeficit: 37, combined: 'Not met', previousSeconds: 21600 - 29 * 60, trend: '+11 min', trendClass: 'perfect', screenshots: true},
-    {name: 'multi-hour deficits and an independent negative weekly comparison', totalSeconds: 3 * 3600, bedSeconds: 4 * 3600, asleep: '3.0 h -180', inBed: '4.0 h -180', asleepDeficit: 180, bedDeficit: 180, combined: 'Not met', previousSeconds: 3 * 3600 + 11 * 60, trend: '-11 min', trendClass: 'bad'},
-    {name: 'the saved screenshot example without a total-sleep deficit', totalSeconds: 6 * 3600 + 34 * 60, bedSeconds: 7 * 3600 + 35 * 60, asleep: '6.6 h', inBed: '7.6 h', combined: 'Met'},
-    {name: 'above-goal values without positive goal deltas', totalSeconds: 7 * 3600, bedSeconds: 10 * 3600, asleep: '7.0 h', inBed: '10.0 h', combined: 'Met'},
-    {name: 'an unchanged weekly comparison', totalSeconds: 21600 - 18 * 60, bedSeconds: 25200, asleep: '5.7 h -18', inBed: '7.0 h', asleepDeficit: 18, combined: 'Not met', previousSeconds: 21600 - 18 * 60},
-    {name: 'a missing total sleep measurement', totalSeconds: null, bedSeconds: 25200, asleep: 'Not recorded', inBed: '7.0 h', combined: 'Not recorded'},
-    {name: 'a missing bedtime start', totalSeconds: 21600, bedSeconds: 25200, missingStart: true, asleep: '6.0 h', inBed: 'Not recorded', combined: 'Not recorded'},
-    {name: 'a missing bedtime end', totalSeconds: 21600, bedSeconds: 25200, missingEnd: true, asleep: '6.0 h', inBed: 'Not recorded', combined: 'Not recorded'}
+    {name: 'sub-minute deficits', totalSeconds: 21600 - 1, bedSeconds: 25200 - 1, asleep: '6 h', inBed: '7 h', asleepDeficit: 1, bedDeficit: 1, combined: 'Not met'},
+    {name: 'minute deficits and an independent positive weekly comparison', totalSeconds: 21600 - 18 * 60, bedSeconds: 25200 - 37 * 60, asleep: '5 h 42 min', inBed: '6 h 23 min', asleepDeficit: 18, bedDeficit: 37, combined: 'Not met', previousSeconds: 21600 - 29 * 60, trend: '+11 min', trendClass: 'perfect', screenshots: true},
+    {name: 'multi-hour deficits and an independent negative weekly comparison', totalSeconds: 3 * 3600, bedSeconds: 4 * 3600, asleep: '3 h', inBed: '4 h', asleepDeficit: 180, bedDeficit: 180, combined: 'Not met', previousSeconds: 3 * 3600 + 11 * 60, trend: '−11 min', trendClass: 'bad'},
+    {name: 'the saved screenshot example without a total-sleep deficit', totalSeconds: 6 * 3600 + 34 * 60, bedSeconds: 7 * 3600 + 35 * 60, asleep: '6 h 34 min', inBed: '7 h 35 min', combined: 'Met'},
+    {name: 'above-goal values without positive goal deltas', totalSeconds: 7 * 3600, bedSeconds: 10 * 3600, asleep: '7 h', inBed: '10 h', combined: 'Met'},
+    {name: 'a weekly difference that rounds to zero', totalSeconds: 21600, bedSeconds: 25200, asleep: '6 h', inBed: '7 h', combined: 'Met', previousSeconds: 21599},
+    {name: 'an earlier night missing the asleep measurement', totalSeconds: 21600, bedSeconds: 25200, asleep: '6 h', inBed: '7 h', combined: 'Met', previousSeconds: null},
+    {name: 'an unchanged weekly comparison', totalSeconds: 21600 - 18 * 60, bedSeconds: 25200, asleep: '5 h 42 min', inBed: '7 h', asleepDeficit: 18, combined: 'Not met', previousSeconds: 21600 - 18 * 60},
+    {name: 'a missing total sleep measurement', totalSeconds: null, bedSeconds: 25200, asleep: 'Not recorded', inBed: '7 h', combined: 'Not recorded'},
+    {name: 'a missing bedtime start', totalSeconds: 21600, bedSeconds: 25200, missingStart: true, asleep: '6 h', inBed: 'Not recorded', combined: 'Not recorded'},
+    {name: 'a missing bedtime end', totalSeconds: 21600, bedSeconds: 25200, missingEnd: true, asleep: '6 h', inBed: 'Not recorded', combined: 'Not recorded'}
 ];
 
 for (const scenario of nightlySleepCases) {
@@ -2610,7 +2655,7 @@ for (const scenario of nightlySleepCases) {
             totalSleepDuration: scenario.totalSeconds
         }];
         if (scenario.previousSeconds !== undefined) {
-            initialSleeps.push({...sleepHistory('2026-08-05', 1)[0], id: 2, totalSleepDuration: scenario.previousSeconds});
+            initialSleeps.push({...sleepWithElapsedHours(sleepHistory('2026-08-05', 1)[0], scenario.bedSeconds / 3600), id: 2, totalSleepDuration: scenario.previousSeconds});
         }
         await mockAuthenticatedDashboard(page, dashboard.anchorDate, {initialSleeps});
         await page.route('**/api/coach-warnings', route => route.fulfill({json: {active: [warningFixture(2, 'SLEEP_DISRUPTION')], hasHistory: true}}));
@@ -2622,16 +2667,17 @@ for (const scenario of nightlySleepCases) {
         const valueFor = label => sleepGrid.locator('.p-col-5').filter({hasText: label}).locator('xpath=following-sibling::div[1]');
         const asleepValue = valueFor('Asleep (6 h minimum):');
         const inBedValue = valueFor('In bed (7 h minimum):');
-        await expect(asleepValue).toHaveText(`${scenario.asleep}${scenario.trend ? ` ${scenario.trend}` : ''}`);
-        await expect(inBedValue).toHaveText(scenario.inBed);
+        await expect(asleepValue.getByText(scenario.asleep, {exact: true})).toBeVisible();
+        await expect(inBedValue.getByText(scenario.inBed, {exact: true})).toBeVisible();
         await expect(valueFor('Both nightly goals:')).toHaveText(scenario.combined);
         for (const [value, text, deficit, metric] of [[asleepValue, scenario.asleep, scenario.asleepDeficit, 'total sleep'], [inBedValue, scenario.inBed, scenario.bedDeficit, 'in-bed']]) {
             await expect(value).not.toContainText(/Met|Not met|Below minimum|·|[+]0|[-]0/);
             if (deficit) {
                 const note = value.getByRole('note', {name: `${deficit} ${deficit === 1 ? 'minute' : 'minutes'} below the ${metric} goal`});
-                await expect(note).toHaveText(`-${deficit}`);
-                await expect(value.locator('.sleep-goal-missed')).toHaveCSS('color', 'rgb(188, 71, 73)');
-                expect(await note.evaluate(element => element.previousSibling.textContent.endsWith(' '))).toBe(true);
+                const expectedDelta = deficit === 180 ? '−3 h' : `−${deficit} min`;
+                await expect(note.getByText(expectedDelta, {exact: true})).toHaveCSS('color', 'rgb(188, 71, 73)');
+                await expect(note.getByText('goal', {exact: true})).toBeVisible();
+                await expect(value.getByText(text, {exact: true})).toHaveCSS('color', 'rgb(188, 71, 73)');
             } else {
                 await expect(value.getByRole('note')).toHaveCount(0);
                 if (text === 'Not recorded') {
@@ -2641,23 +2687,25 @@ for (const scenario of nightlySleepCases) {
                 }
             }
         }
-        const weeklyTrend = asleepValue.locator(':scope > span.perfect, :scope > span.bad');
+        const weeklyTrend = asleepValue.locator('.perfect, .bad');
         if (scenario.trend) {
             await expect(weeklyTrend).toHaveText(scenario.trend);
-            await expect(weeklyTrend).toHaveClass(scenario.trendClass);
+            await expect(weeklyTrend).toHaveClass(new RegExp(scenario.trendClass));
         } else {
             await expect(weeklyTrend).toHaveCount(0);
         }
+        await expect(inBedValue.locator('.perfect, .bad')).toHaveCount(0);
         await expect(panel.locator('.sleep-coach-warning')).toContainText('Disrupted sleep · Active');
         await expect(panel.locator('.sleep-coach-warning')).toContainText('Current Coach warning · Last reviewed 2026-09-08');
         if (scenario.screenshots) {
             await page.reload();
             await tabs.getByRole('tab', {name: 'Sleep'}).click();
-            await expect(asleepValue).toHaveText('5.7 h -18 +11 min');
-            await expect(inBedValue).toHaveText('6.4 h -37');
+            await expect(asleepValue.getByText('5 h 42 min', {exact: true})).toBeVisible();
+            await expect(asleepValue.getByText('+11 min', {exact: true})).toBeVisible();
+            await expect(inBedValue.getByText('6 h 23 min', {exact: true})).toBeVisible();
             await expect(valueFor('Both nightly goals:')).toHaveText('Not met');
-            await expect(asleepValue.getByRole('note', {name: '18 minutes below the total sleep goal'})).toHaveText('-18');
-            await expect(inBedValue.getByRole('note', {name: '37 minutes below the in-bed goal'})).toHaveText('-37');
+            await expect(asleepValue.getByRole('note', {name: '18 minutes below the total sleep goal'})).toContainText('−18 min');
+            await expect(inBedValue.getByRole('note', {name: '37 minutes below the in-bed goal'})).toContainText('−37 min');
             for (const width of [375, 376, 390, 393, 575, 640, 960, 1280]) {
                 await page.setViewportSize({width, height: 900});
                 expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
@@ -2848,7 +2896,7 @@ test('total bedtime includes awake time on dashboard and history', async ({page}
     const panel = tabs.locator('.p-tabview-panel:visible');
     await expect(panel.getByText('Total bedtime:', {exact: true})).toBeVisible();
     const bedtimeValue = panel.getByText('Total bedtime:', {exact: true}).locator('xpath=following-sibling::*[1]');
-    await expect(bedtimeValue).toHaveText('8.5 h');
+    await expect(bedtimeValue).toHaveText('8 h 30 min');
     for (const width of [393, 575, 640, 960, 1280]) {
         await page.setViewportSize({width, height: 900});
         await panel.screenshot({path: test.info().outputPath(`total-bedtime-dashboard-${width}.png`)});
@@ -2880,7 +2928,7 @@ test('total bedtime uses elapsed time across daylight saving changes', async ({p
     await expect(sevenAndHalfHoursInBed.locator('.sleep-goal-met')).toHaveCount(1);
 });
 
-async function expectTimeInBedTrend(page, value, change = '') {
+async function expectTimeInBedTrend(page, value, change = '', historyDuration = value, historyDelta = change) {
     const tabs = page.locator('.home-panels-tabs');
     await tabs.getByRole('tab', {name: 'Sleep'}).click();
     const panel = tabs.locator('.p-tabview-panel:visible');
@@ -2896,8 +2944,8 @@ async function expectTimeInBedTrend(page, value, change = '') {
     await openSpaRoute(page, '/sleep');
     const history = page.locator('.sleep-trend-summary');
     const historyValue = history.locator('.sleep-trend-summary-item').filter({has: page.getByText('Time in bed', {exact: true})});
-    await expect(historyValue.locator('.sleep-trend-summary-value')).toHaveText(value);
-    await expect(historyValue.locator('.sleep-trend-summary-change')).toHaveText(change);
+    await expect(historyValue.locator('.sleep-trend-summary-value')).toHaveText(historyDuration);
+    await expect(historyValue.locator('.sleep-trend-summary-change')).toHaveText(historyDelta);
     await expect(historyValue.locator('.sleep-trend-summary-change')).not.toHaveClass(/positive|negative/);
     const historyLabels = await history.locator('.sleep-trend-summary-label').allTextContents();
     expect(historyLabels.indexOf('Time in bed')).toBe(historyLabels.indexOf('Total sleep') + 1);
@@ -2941,7 +2989,7 @@ test('sleep rating explains unmet efficiency despite met duration goals at mobil
         await expect(criteria.getByRole('listitem').filter({hasText: 'Efficiency'})).toContainText('81.25%');
         await expect(criteria.getByRole('listitem').filter({hasText: 'Efficiency'})).toContainText('Not met');
         await expect(criteria.getByRole('listitem').filter({hasText: 'Midpoint consistency'})).toContainText('0.00 min');
-        await expect(page.getByLabel('6.5 h: Duration goal met', {exact: true})).toBeVisible();
+        await expect(page.getByLabel('6 h 30 min: Duration goal met', {exact: true})).toBeVisible();
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
         await criteria.screenshot({path: test.info().outputPath(`sleep-rating-${width}.png`)});
         await page.reload();
@@ -2951,13 +2999,17 @@ test('sleep rating explains unmet efficiency despite met duration goals at mobil
     expect(errors).toEqual([]);
 });
 
-for (const [currentHours, previousHours, change] of [[9, 7, '+120 min'], [7, 9, '-120 min'], [8, 8, '0 min'], [8 + 1 / 120, 8, '+1 min'], [8 - 1 / 120, 8, '-1 min'], [8 + 1 / 3600, 8, '0 min (rounded)']]) {
+for (const [currentHours, previousHours, duration, delta, change] of [
+    [9, 7, '9 h', '+2 h', '+120 min'], [7, 9, '7 h', '−2 h', '-120 min'], [8, 8, '8 h', '0 min', '0 min'],
+    [8 + 1 / 120, 8, '8 h 1 min', '+1 min', '+1 min'], [8 - 1 / 120, 8, '8 h', '−1 min', '-1 min'],
+    [8 + 1 / 3600, 8, '8 h', '0 min', '0 min (rounded)']
+]) {
     test(`time in bed trend shows neutral signed change ${change} on both summaries`, async ({page}) => {
         const sleeps = sleepHistory(dashboard.anchorDate, 60).map((sleep, index) =>
             sleepWithElapsedHours(sleep, index < 30 ? currentHours : previousHours));
         await mockAuthenticatedDashboard(page, dashboard.anchorDate, {initialSleeps: sleeps});
         await openSpaRoute(page, '/');
-        await expectTimeInBedTrend(page, `${currentHours.toFixed(1)} h`, change.replace(' (rounded)', ''));
+        await expectTimeInBedTrend(page, duration, delta, `${currentHours.toFixed(1)} h`, change.replace(' (rounded)', ''));
     });
 }
 
@@ -3000,11 +3052,11 @@ test('time in bed trend averages only complete intervals and fits both summaries
         await tabs.getByRole('tab', {name: 'Sleep'}).click();
         const panel = tabs.locator('.p-tabview-panel:visible');
         await expect(panel.getByText('Trend Status:', {exact: true}).locator('+ div')).toHaveText('Not enough data (20/30)');
-        await expect(panel.getByLabel('7.0 h: Duration goal met', {exact: true})).toBeVisible();
-        await expect(panel.getByText('Trend Time in bed:', {exact: true}).locator('+ div')).toHaveText('9.0 h +60 min');
+        await expect(panel.getByLabel('7 h: Duration goal met', {exact: true})).toBeVisible();
+        await expect(panel.getByText('Trend Time in bed:', {exact: true}).locator('+ div')).toHaveText('9 h +1 h');
         await panel.screenshot({path: test.info().outputPath(`time-in-bed-home-${width}.png`)});
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-        await expectTimeInBedTrend(page, '9.0 h', '+60 min');
+        await expectTimeInBedTrend(page, '9 h', '+1 h', '9.0 h', '+60 min');
         const history = page.locator('.sleep-trend-summary');
         await history.screenshot({path: test.info().outputPath(`time-in-bed-history-${width}.png`)});
         if ([376, 1280].includes(width)) {
@@ -3033,7 +3085,7 @@ for (const missing of ['current', 'previous', 'all', 'current-start-only', 'curr
         await openSpaRoute(page, '/');
         const tabs = page.locator('.home-panels-tabs');
         await tabs.getByRole('tab', {name: 'Sleep'}).click();
-        await expect(tabs.getByLabel('7.0 h: Duration goal met', {exact: true})).toBeVisible();
+        await expect(tabs.getByLabel('7 h: Duration goal met', {exact: true})).toBeVisible();
         await expectTimeInBedTrend(page, 'Not enough data');
         await expect(page.locator('.sleep-trend-summary-item').filter({has: page.getByText('Total sleep', {exact: true})}).locator('.sleep-trend-summary-value')).toHaveText('7.0 h');
     });
@@ -3058,7 +3110,7 @@ for (const [selectedDate, bedtimeStart, bedtimeEnd] of [
         sleeps[0] = {...sleeps[0], bedtimeStart, bedtimeEnd};
         await mockAuthenticatedDashboard(page, selectedDate, {initialSleeps: sleeps});
         await openSpaRoute(page, '/');
-        await expectTimeInBedTrend(page, '8.0 h', '+60 min');
+        await expectTimeInBedTrend(page, '8 h', '+1 h', '8.0 h', '+60 min');
     });
 }
 
@@ -3070,7 +3122,7 @@ test('time in bed trend uses the selected historical dashboard date and excludes
     await openSpaRoute(page, '/');
     const tabs = page.locator('.home-panels-tabs');
     await tabs.getByRole('tab', {name: 'Sleep'}).click();
-    await expect(tabs.getByText('Trend Time in bed:', {exact: true}).locator('+ div')).toHaveText('8.0 h +60 min');
+    await expect(tabs.getByText('Trend Time in bed:', {exact: true}).locator('+ div')).toHaveText('8 h +1 h');
 });
 
 test('dashboard shows all sleep status trends', async ({page}) => {
@@ -3107,11 +3159,11 @@ test('dashboard shows all sleep status trends', async ({page}) => {
     await expect(wakeTime).toHaveText('08:00 0 min');
     await expect(panel.getByText(/30-Day Average/)).toHaveCount(0);
     await expect(panel.getByText('Trend Status:', {exact: true})).toBeVisible();
-    await expect(panel.getByLabel('7.0 h: Duration goal met', {exact: true})).toHaveClass(/perfect/);
+    await expect(panel.getByLabel('7 h: Duration goal met', {exact: true})).toHaveClass(/perfect/);
     await expect(panel.getByLabel('60 bpm: Fair', {exact: true})).toHaveClass(/normal/);
     await expect(panel.getByLabel('30 ms: Fair', {exact: true})).toHaveClass(/normal/);
     await expect(panel.getByText('+30 min', {exact: true}).first()).toHaveClass(/good/);
-    await expect(panel.getByText('Trend Awake Time:', {exact: true}).locator('+ div').getByText('-30 min', {exact: true})).toHaveClass(/good/);
+    await expect(panel.getByText('Trend Awake Time:', {exact: true}).locator('+ div').getByText('−30 min', {exact: true})).toHaveClass(/good/);
     await expect(panel.getByText('-5 bpm', {exact: true})).toHaveClass(/good/);
     await expect(panel.getByText('+5 ms', {exact: true})).toHaveClass(/good/);
     await expect(panel.locator('.extra_info')).toHaveCount(10);
@@ -3126,8 +3178,8 @@ test('dashboard shows all sleep status trends', async ({page}) => {
 });
 
 for (const [currentBedtime, previousBedtime, change, color, currentWake, previousWake, wakeChange] of [
-    ['22:51', '23:30', '-39 min', 'good', '07:00', '08:00', '-60 min'],
-    ['23:45', '00:15', '-30 min', 'good', '08:30', '08:00', '+30 min'],
+    ['22:51', '23:30', '−39 min', 'good', '07:00', '08:00', '−1 h'],
+    ['23:45', '00:15', '−30 min', 'good', '08:30', '08:00', '+30 min'],
     ['00:15', '23:45', '+30 min', 'bad', '08:00', '08:00', '0 min'],
     ['00:15', '00:15', '0 min', null, '08:00', '08:00', '0 min']
 ]) {
@@ -3249,7 +3301,7 @@ for (const missingTimes of ['previous', 'current', 'all', 'some', 'current-start
         await expect(wakeTime).toHaveText(['some', 'current-end-only'].includes(missingTimes) ? '08:00 0 min' : 'Not enough data');
         const status = panel.getByText('Trend Status:', {exact: true}).locator('+ div');
         await expect(status).toHaveText(missingTimes === 'previous' ? 'EXCELLENT (4/4)' : `Not enough data (${missingTimes === 'some' ? 15 : 0}/30)`);
-        await expect(panel.getByLabel('7.0 h: Duration goal met', {exact: true})).toBeVisible();
+        await expect(panel.getByLabel('7 h: Duration goal met', {exact: true})).toBeVisible();
         await expect(panel.getByLabel('60 bpm: Fair', {exact: true})).toBeVisible();
         await expect(panel.getByLabel('30 ms: Fair', {exact: true})).toBeVisible();
         for (const value of await bedtime.locator('span').all()) {
@@ -8730,7 +8782,7 @@ test('Sleep Coach warning stays current beside favorable historical trends and s
     const panel = tabs.locator('.p-tabview-panel:visible');
     const row = panel.locator('.sleep-coach-warning');
     await expect(panel.getByText('EXCELLENT (4/4)', {exact: true})).toBeVisible();
-    await expect(panel.getByLabel('7.0 h: Duration goal met', {exact: true})).toBeVisible();
+    await expect(panel.getByLabel('7 h: Duration goal met', {exact: true})).toBeVisible();
     await expect(row).toContainText('Disrupted sleep · Active');
     await expect(row).toContainText('Current Coach warning · Last reviewed 2026-09-08');
     expect(overviewRequests).toBe(1);
@@ -17710,9 +17762,9 @@ test.describe('dashboard selected-date consistency', () => {
         const panel = tabs.locator('.p-tabview-panel:visible');
         const value = label => panel.getByText(label, {exact: true}).locator('+ div');
         await expect(value('Bedtime:')).toHaveText('24/10 23:30 - 25/10 07:30');
-        await expect(value('Total bedtime:')).toHaveText('9.0 h');
-        await expect(value('Deep / REM / Light:')).toHaveText('1.0 h / 2.0 h / 5.0 h');
-        await expect(value('Awake:')).toHaveText('1.0 h');
+        await expect(value('Total bedtime:')).toHaveText('9 h');
+        await expect(value('Deep / REM / Light:')).toHaveText('1 h / 2 h / 5 h');
+        await expect(value('Awake:')).toHaveText('1 h');
         await expect(value('Today Average Heart Rate:')).toHaveText('55 bpm');
         await expect(value('Today HRV:')).toHaveText('42 ms');
         for (const width of [390, 1280]) {
@@ -17725,7 +17777,7 @@ test.describe('dashboard selected-date consistency', () => {
         await tabs.getByRole('tab', {name: /^Sleep/}).click();
         await expect(value('Bedtime:')).toHaveText('Not recorded');
         await page.getByRole('button', {name: 'Previous Day', exact: true}).click();
-        await expect(value('Total bedtime:')).toHaveText('9.0 h');
+        await expect(value('Total bedtime:')).toHaveText('9 h');
         await page.getByRole('button', {name: 'Previous Day', exact: true}).click();
         await expect(value('Bedtime:')).toHaveText('Not recorded');
         await expect(value('Trend Total Sleep:')).toHaveText('Not enough data');
@@ -17742,13 +17794,13 @@ test.describe('dashboard selected-date consistency', () => {
         const tabs = page.locator('.home-panels-tabs');
         await tabs.getByRole('tab', {name: /^Sleep/}).click();
         const trend = tabs.getByText('Trend Time in bed:', {exact: true}).locator('+ div');
-        await expect(trend).toHaveText('8.0 h +60 min');
+        await expect(trend).toHaveText('8 h +1 h');
         await page.getByRole('button', {name: 'New Day', exact: true}).click();
-        await expect(trend).toHaveText('8.4 h +82 min');
+        await expect(trend).toHaveText('8 h 24 min +1 h 22 min');
         await page.getByRole('button', {name: 'Previous Day', exact: true}).click();
-        await expect(trend).toHaveText('8.0 h +60 min');
+        await expect(trend).toHaveText('8 h +1 h');
         await page.getByRole('button', {name: 'Previous Day', exact: true}).click();
-        await expect(trend).toHaveText('8.0 h +58 min');
+        await expect(trend).toHaveText('7 h 58 min +58 min');
     });
 
     test('Last body values retain their record dates and exclude future evidence across navigation', async ({page}, testInfo) => {
