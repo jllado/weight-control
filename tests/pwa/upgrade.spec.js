@@ -89,13 +89,23 @@ test('installed Vue CLI app upgrades to Vite once, keeps its identity and works 
     await expect(page.getByAltText('Weight Control', {exact:true})).toBeVisible();
     await context.setOffline(false);
     await page.goto(origin + '/login');
+    await expect(page.getByRole('button', {name: 'Sign in with Google'})).toBeVisible();
     pendingNotifications = [{id: 71}];
-    await cdp.send('ServiceWorker.deliverPushMessage', {origin, registrationId, data: JSON.stringify({title: 'Handled reminder', body: 'Already handled.', url: '/', tag: 'pwa-handled', notificationId: 70})});
-    await cdp.send('ServiceWorker.deliverPushMessage', {origin, registrationId, data: JSON.stringify({title: 'Pending reminder', body: 'Still pending.', url: '/', tag: 'pwa-pending', notificationId: 71})});
-    await cdp.send('ServiceWorker.deliverPushMessage', {origin, registrationId, data: JSON.stringify({title: 'Legacy reminder', body: 'Keep this notification.', url: '/', tag: 'pwa-legacy'})});
-    await expect.poll(() => page.evaluate(async () => (await (await navigator.serviceWorker.ready).getNotifications()).length)).toBe(3);
-    await cdp.send('ServiceWorker.deliverPushMessage', {origin, registrationId, data: JSON.stringify({title: 'PWA upgrade reminder', body: 'Open the saved action.', url: '/?decisionOutcome=WIN', tag: 'pwa-upgrade'})});
-    await expect.poll(() => page.evaluate(async () => (await (await navigator.serviceWorker.ready).getNotifications()).length)).toBe(4);
+    const reminders = [
+      {title: 'Handled reminder', body: 'Already handled.', url: '/', tag: 'pwa-handled', notificationId: 70},
+      {title: 'Pending reminder', body: 'Still pending.', url: '/', tag: 'pwa-pending', notificationId: 71},
+      {title: 'Legacy reminder', body: 'Keep this notification.', url: '/', tag: 'pwa-legacy'},
+      {title: 'PWA upgrade reminder', body: 'Open the saved action.', url: '/?decisionOutcome=WIN', tag: 'pwa-upgrade'}
+    ];
+    const deliveredTags = [];
+    for (const reminder of reminders) {
+      await cdp.send('ServiceWorker.deliverPushMessage', {origin, registrationId, data: JSON.stringify(reminder)});
+      deliveredTags.push(reminder.tag);
+      await expect.poll(() => page.evaluate(async () => {
+        const registration = await navigator.serviceWorker.ready;
+        return (await registration.getNotifications()).map(notification => notification.tag).sort();
+      })).toEqual([...deliveredTags].sort());
+    }
     await worker.evaluate(async () => {
       const notification = (await self.registration.getNotifications()).find(candidate => candidate.tag === 'pwa-upgrade');
       self.dispatchEvent(new self.NotificationEvent('notificationclick', {notification}));

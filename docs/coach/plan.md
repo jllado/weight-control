@@ -583,6 +583,8 @@ Preserve the selected-date cutoff, compact DAILY field limits and save contract.
 
 Before advice or reflections, compare recent and earlier comparable periods and acknowledge supported improvement alongside remaining concerns. A mild recurrence after earlier moderate symptoms does not erase improvement; distinguish symptom locations, explicit pain-free check-ins, severity, frequency, and recording coverage. Use dated evidence and preserve existing missing-data semantics, historical cutoffs, reflection fields, and warning lifecycle rules.
 
+When back-pain check-ins are relevant, use the HEALTH_EVENTS logging instant and each returned workout’s relation, including workouts spanning midnight. Report a check-in after one session and before another as logged between them. Backdated entries and incomplete session times leave the affected order unknown. Timing alone cannot establish symptom onset or cause; no additional form question is needed.
+
 This changes private GPT instructions only; Coach domains, context, Actions, schema, persistence, and privacy boundaries remain unchanged. Validate the instruction limit and [progress comparison scenarios](coach-gpt.md#progress-comparison-acceptance-scenarios), run the release gate, then publish the private GPT instructions and verify fresh hypothetical conversations without production health writes. Repository checks alone do not verify live Coach behavior.
 
 ## Shared meal ratings

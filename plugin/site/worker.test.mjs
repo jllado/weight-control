@@ -156,6 +156,10 @@ test('the installed server advertises the coaching instructions and all 30 opera
     assert.ok(canonical.includes('edit:full GET+v4'));
     assert.ok(canonical.includes('meal EDIT marker400→top-level nutrientSchemaVersion:4+same body'));
     assert.ok(canonical.includes('confirm full updateActivePlan(saunaSchemaVersion=1)'));
+    assert.match(canonical, /Pain\+training\/reflections:dated HEALTH_EVENTS\.workoutTiming→say logged order incl between/);
+    assert.match(canonical, /backdated\/untimed=unknown\/session;no onset\/cause\/timing ask/);
+    assert.match(result.instructions, /For a backdated check-in, the original logging time is known, but its order on the reported day is unknown/);
+    assert.match(canonical, /^Sleep:asleep≥21600s\(6h\),bed≥25200s\(7h\);raw<min=miss;asleep≠7h;draft\/post-save:raw,no lookup;else RECOVERY\(date\);/m);
     const dailyMood = canonical.split('\n').find(line => line.startsWith('DAILY mood:'));
     assert.ok(dailyMood.includes('no forced/unrelated notes'));
     assert.ok(canonical.includes('null/missing=unknown≠0'));
@@ -534,6 +538,37 @@ test('backend validation and conflict messages are actionable and omit server in
         assert.doesNotMatch(result.content[0].text, /Private implementation details/);
         upstream.mock.restore();
     }
+});
+
+test('HEALTH_EVENTS preserves per-session logging order and unknown comparisons on its read route', async t => {
+    const instant = time => date + 'T' + time + ':00Z';
+    const session = (sessionReference, startTime, endTime, relation) => ({ sessionReference, startTime, endTime, relation });
+    const episodes = [
+        { date, loggedAt: instant('13:15'), backdated: false, workoutTiming: [
+            session('morning', instant('08:00'), instant('09:00'), 'AFTER'),
+            session('afternoon', instant('16:00'), instant('17:00'), 'BEFORE'),
+            session('untimed', null, instant('18:00'), 'UNKNOWN')
+        ] },
+        { date, loggedAt: '2026-05-11T22:10:00Z', backdated: false, workoutTiming: [
+            session('overnight', '2026-05-11T21:55:00Z', '2026-05-11T22:20:00Z', 'DURING')
+        ] },
+        { date, loggedAt: '2026-05-13T11:00:00Z', backdated: true, workoutTiming: [
+            session('morning', instant('08:00'), instant('09:00'), 'UNKNOWN')
+        ] },
+        { date: from, loggedAt: from + 'T11:00:00Z', backdated: false, workoutTiming: [] }
+    ];
+    const context = { data: { HEALTH_EVENTS: { sicknesses: [], backPainEpisodes: episodes } } };
+    const upstream = t.mock.method(globalThis, 'fetch', () => Response.json(context));
+    const result = await tool('getHealthContext', { ...range, domains: ['HEALTH_EVENTS'] });
+    assert.equal(result.isError, false, result.content[0].text);
+    assert.deepEqual(JSON.parse(result.content[0].text), context);
+    assert.equal(upstream.mock.callCount(), 1);
+    const [url, options] = upstream.mock.calls[0].arguments;
+    assert.equal(options.method, 'GET');
+    assert.equal(url.pathname, '/api/chatgpt-actions/coach/context');
+    assert.equal(url.searchParams.get('from'), from);
+    assert.equal(url.searchParams.get('to'), date);
+    assert.equal(url.searchParams.get('domains'), 'HEALTH_EVENTS');
 });
 
 test('daily assessment preserves the owner’s planning dates, credited targets and missing evidence', async t => {
