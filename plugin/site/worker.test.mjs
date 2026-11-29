@@ -36,6 +36,8 @@ const draft = { date, mealType: 'DINNER', mealTime: '23:30', source: 'MANUAL',
     recipes: [{ name: 'Yogurt bowl', servings: 2, ingredientTotals: [{ ingredientName: 'Cereal', quantity: 60 }] }] };
 const preview = { previewId, date, mealType: 'DINNER', mealTime: '23:30:00', durationMinutes: 30,
     foods: [{ name: 'Cereal', quantity: 60, unit: 'GRAM' }], estimatedCalories: 225, assumptions: [], catalogAdditions: [] };
+const pendingPreview = { date, mealType: 'DINNER', mealTime: '23:30', estimatedCalories: 225 };
+const recoveredPreview = { previewId, ...pendingPreview, mealTime: '23:30:00', durationMinutes: 30, foods: preview.foods, catalogAdditions: [] };
 const fasting = { startTime: '2026-05-11T20:30:00+02:00', endTime: '2026-05-12T08:30:00+02:00', confirmed: true };
 const constraint = { type: 'OTHER', title: 'Fixture', details: 'Acceptance test', source: 'SELF_REPORTED', startDate: date, active: false, endDate: null, confirmed: true };
 const plan = { goal: 'Fixture goal', principles: ['Principle'], priorities: ['Priority'], actions: ['Action'], startDate: date, reviewDate: null, notes: null, confirmed: true };
@@ -135,6 +137,10 @@ test('the installed server advertises the coaching instructions and all 30 opera
     const guide = readFileSync(new URL('../../docs/coach/coach-gpt.md', import.meta.url), 'utf8');
     const canonical = guide.match(/^## Instructions\r?\n\s*```text\r?\n([\s\S]+?)\r?\n```/m)[1];
     assert.ok(result.instructions.includes(canonical), 'The hosted skill must include the current Coach instructions.');
+    assert.match(canonical, /Consent\/cancel\+lost ID→getMeals\(pendingPreview\)/);
+    assert.match(canonical, /Uncertain save\+lost ID→read saved date,report only/);
+    assert.match(canonical, /Known ID→keyed read before same-ID retry/);
+    assert.match(result.instructions, /Even if the date has no match, do not use a pending preview or submit another save under the earlier consent/);
     assert.deepEqual(result.capabilities.tools, {});
     const { result: { tools } } = await rpc('tools/list');
     assert.equal(tools.length, 30);
@@ -234,6 +240,63 @@ test('meal preparation forwards the corrected aggregate once and saves only the 
     assert.deepEqual(JSON.parse(discarded.content[0].text), { discarded: true });
 });
 
+test('recovery uses the four displayed values and its returned ID for confirmation, readback or discard', async t => {
+    const reviewed = { id: 52, date, mealTime: '23:30:00', dishes: preview.foods };
+    const upstream = t.mock.method(globalThis, 'fetch', (url, init) => {
+        assert.equal(init.method, 'POST');
+        const body = JSON.parse(init.body);
+        if (String(url).endsWith('/coach/meals/review')) {
+            if (body.pendingPreview) {
+                assert.deepEqual(body, { pendingPreview });
+                return Response.json(recoveredPreview);
+            }
+            if (body.discardPreviewId) {
+                assert.deepEqual(body, { discardPreviewId: previewId });
+                return Response.json({ discarded: true });
+            }
+            assert.deepEqual(body, { ...range, requestKey: previewId });
+            return Response.json([reviewed]);
+        }
+        assert.equal(String(url), api + '/coach/meals?previewId=' + previewId);
+        assert.deepEqual(body, { confirmed: true });
+        return Response.json({ id: reviewed.id });
+    });
+    for (const action of ['confirm', 'discard']) {
+        const result = await tool('getMeals', { pendingPreview });
+        assert.equal(result.isError, false);
+        const found = JSON.parse(result.content[0].text);
+        assert.deepEqual(found, recoveredPreview);
+        if (action === 'discard') {
+            const discarded = await tool('getMeals', { discardPreviewId: found.previewId });
+            assert.deepEqual(JSON.parse(discarded.content[0].text), { discarded: true });
+        } else {
+            const saved = await tool('createMeal', { previewId: found.previewId, confirmed: true });
+            assert.deepEqual(JSON.parse(saved.content[0].text), { id: reviewed.id });
+            const receipt = await tool('getMeals', { ...range, requestKey: found.previewId });
+            assert.deepEqual(JSON.parse(receipt.content[0].text), [reviewed]);
+        }
+    }
+    assert.equal(upstream.mock.callCount(), 5);
+});
+
+test('an absent or ambiguous pending preview stops at lookup', async t => {
+    const upstream = t.mock.method(globalThis, 'fetch');
+    const failures = [
+        [404, 'No pending preview matches.'],
+        [409, 'Multiple pending meal previews match these details.'],
+        [409, 'An indistinguishable meal has already been saved.']
+    ];
+    for (const [status, message] of failures) {
+        upstream.mock.mockImplementation(() => Response.json({ message }, { status }));
+        const result = await tool('getMeals', { pendingPreview });
+        assert.equal(result.isError, true);
+        assert.ok(result.content[0].text.includes(String(status)));
+        assert.ok(result.content[0].text.includes(message));
+        assert.ok(!result.content[0].text.includes(previewId));
+    }
+    assert.equal(upstream.mock.callCount(), failures.length);
+});
+
 test('recipe nutrition forwards ingredient details for matching against the saved recipe', async t => {
     const nutrition = { name: 'Cereal', catalogName: 'Cereal', unit: 'GRAM', quantity: 60, fruit: false,
         addToCatalog: false, reference: { alaMilligrams: 12 }, alaSource: 'Fixture label', alaEstimated: false };
@@ -262,6 +325,11 @@ test('meal review distinguishes a validated preview, discard acknowledgment, and
     const upstream = t.mock.method(globalThis, 'fetch');
     for (const [request, invalid] of [
         [{ draft }, []], [{ draft }, { ...preview, previewId: 'invented' }],
+        [{ pendingPreview }, []], [{ pendingPreview }, preview], [{ pendingPreview }, { ...recoveredPreview, previewId: 'invented' }],
+        [{ pendingPreview }, { ...recoveredPreview, foods: [{ name: 'Cereal', quantity: 60 }] }],
+        [{ pendingPreview }, { ...recoveredPreview, estimatedCalories: 224 }], [{ pendingPreview }, { ...recoveredPreview, mealTime: '23:30:01' }],
+        [{ pendingPreview }, { ...recoveredPreview, date: from }], [{ pendingPreview }, { ...recoveredPreview, mealType: 'LUNCH' }],
+        [{ pendingPreview }, { ...recoveredPreview, catalogAdditions: null }], [{ draft }, recoveredPreview],
         [{ draft }, { ...preview, foods: [] }], [{ draft }, { ...preview, foods: [{ name: 'Cereal', quantity: 0, unit: 'GRAM' }] }],
         [{ draft }, { ...preview, estimatedCalories: null }], [{ discardPreviewId: previewId }, { discarded: 'false' }],
         [{ discardPreviewId: previewId }, []], [range, preview], [{ ...range, requestKey: previewId }, { discarded: true }]
@@ -317,6 +385,10 @@ test('invalid identifiers, obsolete meal payloads and missing consent are reject
         ['getHealthEntries', { entryType: 'OTHER_ACCOUNT' }],
         ['createMeal', { confirmed: true }], ['createMeal', { previewId, confirmed: false }], ['createMeal', { previewId, ...meal }],
         ['getMeals', {}], ['getMeals', { from }], ['getMeals', { to: date }], ['getMeals', { requestKey: previewId }],
+        ['getMeals', { pendingPreview: { date, mealType: 'DINNER', mealTime: '23:30' } }],
+        ['getMeals', { pendingPreview: { ...pendingPreview, newest: true } }], ['getMeals', { pendingPreview: { ...pendingPreview, mealTime: '25:05' } }],
+        ['getMeals', { ...range, pendingPreview }], ['getMeals', { requestKey: previewId, pendingPreview }],
+        ['getMeals', { draft, pendingPreview }], ['getMeals', { pendingPreview, discardPreviewId: previewId }],
         ['getMeals', { ...range, draft }], ['getMeals', { ...range, discardPreviewId: previewId }],
         ['getMeals', { from, draft }], ['getMeals', { draft, requestKey: previewId }],
         ['getMeals', { draft, discardPreviewId: previewId }], ['getMeals', { requestKey: previewId, discardPreviewId: previewId }],

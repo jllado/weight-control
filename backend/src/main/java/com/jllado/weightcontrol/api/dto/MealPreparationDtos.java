@@ -57,5 +57,11 @@ public final class MealPreparationDtos {
 
     public record Preview(UUID previewId, LocalDate date, LocalTime mealTime, MealType mealType, int durationMinutes,
         List<PreviewFood> foods, int estimatedCalories, List<String> assumptions, List<String> catalogAdditions) { }
+    public record PendingPreviewMatch(@NotNull LocalDate date, @NotNull MealType mealType, @NotNull LocalTime mealTime,
+        @NotNull @PositiveOrZero @JsonDeserialize(using = MealDtos.WholeNumberDeserializer.class) Integer estimatedCalories) { }
+
+    public record RecoveredPreview(UUID previewId, LocalDate date, MealType mealType, LocalTime mealTime, int durationMinutes,
+        List<PreviewFood> foods, int estimatedCalories, List<String> catalogAdditions) { }
+
     public record PreviewFood(String name, BigDecimal quantity, DishUnit unit) { }
 }

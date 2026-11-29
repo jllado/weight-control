@@ -367,10 +367,26 @@ class MealDayCopyPersistenceTest {
         assertEquals(5, preview.get("foods").size());
         assertEquals(60, preview.get("foods").get(4).get("quantity").intValue());
         assertNotNull(java.util.UUID.fromString(key));
+        var pending = mapper.createObjectNode();
+        pending.putObject("pendingPreview").put("date", "2026-11-27").put("mealType", "DINNER").put("mealTime", "23:30")
+            .put("estimatedCalories", preview.get("estimatedCalories").asInt());
+        var recovered = mvc.perform(post(endpoint + "/review").header("Authorization", authorization)
+                .contentType("application/json").content(mapper.writeValueAsBytes(pending)))
+            .andExpect(status().isOk()).andReturn().getResponse();
+        var recoveredPreview = mapper.readTree(recovered.getContentAsByteArray());
+        assertEquals(key, recoveredPreview.get("previewId").asText());
+        assertEquals(preview.get("foods"), recoveredPreview.get("foods"));
+        assertEquals(0, repository.countByUser(owner));
+        mvc.perform(post(endpoint + "/review").header("Authorization", authorization).contentType("application/json")
+                .content(mapper.writeValueAsBytes(pending.deepCopy().put("discardPreviewId", key))))
+            .andExpect(status().isBadRequest());
         mvc.perform(post(endpoint).header("Authorization", authorization).param("previewId", key)
                 .contentType("application/json").content("{\"confirmed\":false}")).andExpect(status().isBadRequest());
-        mvc.perform(post(endpoint).header("Authorization", authorization).param("previewId", key)
+        mvc.perform(post(endpoint).header("Authorization", authorization).param("previewId", recoveredPreview.get("previewId").asText())
                 .contentType("application/json").content("{\"confirmed\":true}")).andExpect(status().isOk());
+        mvc.perform(post(endpoint + "/review").header("Authorization", authorization)
+                .contentType("application/json").content(mapper.writeValueAsBytes(pending)))
+            .andExpect(status().isNotFound());
         var replay = mvc.perform(post(endpoint).header("Authorization", authorization).param("previewId", key)
                 .contentType("application/json").content("{\"confirmed\":true}")).andExpect(status().isOk()).andReturn().getResponse();
         var lookup = mapper.createObjectNode().put("from", "2026-11-27").put("to", "2026-11-27").put("requestKey", key);

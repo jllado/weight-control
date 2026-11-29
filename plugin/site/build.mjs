@@ -106,7 +106,7 @@ function reflectionSchemas() {
 const instructions = readFileSync(values.skill, 'utf8').replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, '').trim();
 const config = { baseUrl: contract.servers[0].url, operations, instructions, reflectionSchemas: reflectionSchemas() };
 const schemas = operations.map(({ tool }) => [tool.name, tool.inputSchema]);
-for (const name of ['MealPreview', 'MealPreviewDiscarded']) {
+for (const name of ['MealPreview', 'RecoveredPreview', 'MealPreviewDiscarded']) {
     schemas.push([name, toolSchema(contract.components.schemas[name])]);
 }
 const validators = schemas.map(([name, schema]) => {
