@@ -60,7 +60,12 @@ export default {
     progressLabel() { return guidedWorkoutProgressLabel(this.guidedWorkoutState.draft); },
     exerciseProgress() { return guidedWorkoutExerciseProgress(this.guidedWorkoutState.draft); },
     guidedTimer() { return this.guidedWorkoutState.draft?.timer; },
-    timerStatus() { return !this.currentStep ? (this.guidedWorkoutState.draft.workout.endTime || this.steps.length && !this.guidedWorkoutState.draft.workout.saunaSession ? 'Complete' : 'Ready to complete') : !this.guidedTimer ? 'Untimed' : this.guidedTimer.runningPhase ? 'Running' : 'Paused'; },
+    timerStatus() {
+      if (this.currentStep) return !this.guidedTimer ? 'Untimed' : this.guidedTimer.runningPhase ? 'Running' : 'Paused';
+      if (this.restActive) return this.restTimer.paused ? 'Rest paused' : 'Resting';
+      if (this.restPrepared) return 'Rest pending';
+      return this.guidedWorkoutState.draft.workout.endTime || this.steps.length && !this.guidedWorkoutState.draft.workout.saunaSession ? 'Complete' : 'Ready to complete';
+    },
     phaseLabel() { return this.phases.find(phase => phase.key === guidedPhaseKey(this.currentLine)).label; },
     phaseElapsed() { return formatElapsedValue(phaseMilliseconds(this.guidedTimer, guidedPhaseKey(this.currentLine), this.now)); },
     totalElapsed() { return formatElapsedValue(this.phases.reduce((sum, {key}) => sum + phaseMilliseconds(this.guidedTimer, key, this.now), 0)); },
@@ -361,6 +366,7 @@ export default {
     startRest() {
       const now = Date.now();
       const durationSeconds = this.restDuration;
+      const {lineKey, phase} = this.restNowSetup ? {lineKey: this.currentLine.guidedLineKey, phase: guidedPhaseKey(this.currentLine)} : this.guidedWorkoutState.draft.preparedRest;
       if (this.restNowSetup) {
         this.currentLine.restSeconds = durationSeconds;
         this.restNowSetup = null;
@@ -370,7 +376,7 @@ export default {
       }
       const paused = !!this.guidedTimer && !this.guidedTimer.runningPhase;
       this.pauseExerciseTimer(now);
-      this.guidedWorkoutState.draft.restTimer = {durationSeconds, endsAt: now + durationSeconds * 1000, paused, pausedRemainingMilliseconds: paused ? durationSeconds * 1000 : null};
+      this.guidedWorkoutState.draft.restTimer = {lineKey, phase, durationSeconds, endsAt: now + durationSeconds * 1000, paused, pausedRemainingMilliseconds: paused ? durationSeconds * 1000 : null};
       this.now = now;
       saveGuidedWorkoutDraft();
     },
@@ -386,8 +392,9 @@ export default {
     toggleRestPause() {
       const now = Date.now();
       if (this.restTimer.paused) {
-        if (!this.currentStep && this.guidedTimer && this.guidedWorkoutState.draft.preparedRest.phaseWasRunning) {
-          switchPhaseTimer(this.guidedTimer, this.guidedWorkoutState.draft.preparedRest.phase, now);
+        if (!this.currentStep && this.guidedTimer) {
+          const phase = this.restTimer.phase || this.guidedWorkoutState.draft.preparedRest?.phase;
+          if (phase) switchPhaseTimer(this.guidedTimer, phase, now);
         }
         this.resumeRestTimer(now);
       } else {
@@ -400,13 +407,13 @@ export default {
     continueRest() {
       const now = Date.now();
       const draft = this.guidedWorkoutState.draft;
-      const finalRestStarted = !this.currentStep && !!draft.restTimer;
+      const rested = !!draft.restTimer;
       draft.restTimer = null;
       draft.preparedRest = null;
       this.restDialog = false;
-      if (finalRestStarted) {
+      if (!this.currentStep) {
         if (this.guidedTimer?.runningPhase) pausePhaseTimer(this.guidedTimer, now);
-        draft.workout.endTime = new Date(now).toISOString();
+        if (!draft.workout.saunaSession && (rested || !draft.workout.endTime)) draft.workout.endTime = new Date(now).toISOString();
       }
       else if (this.guidedTimer?.runningPhase) draft.exerciseTimer.startedAt = now;
       this.now = now;

@@ -10856,6 +10856,9 @@ for (const planning of [false, true]) {
         await editor.getByRole('button', {name: 'Add warm-up', exact: true}).click();
         await editor.getByRole('button', {name: 'Add stretching', exact: true}).click();
 
+        for (const phase of ['Warm-up', 'Training', 'Stretching']) {
+            await expect(editor.getByRole('button', {name: `Remove all exercises from ${phase}`, exact: true})).toHaveCount(planning ? 0 : 1);
+        }
         for (const [label, type, icon, count] of [['Warm-up', 'WARM_UP', 'sun', '1'], ['Stretching', 'STRETCHING', 'arrows-v', '1']]) {
             const group = editor.locator(`#workout-exercise-group-${type}`).locator('..');
             await expect(group.locator('h3.workout-exercise-group-heading')).toHaveAttribute('aria-label', label);
@@ -16855,7 +16858,7 @@ test('guided review excludes unlogged exercises and preserves skipped sets throu
     expect(payload.lines[0].segments[0].skipped).toBe(true);
 });
 
-test('guided review rejects deleting every exercise unless a valid sauna session remains', async ({page}) => {
+test('guided review validates the duration of a sauna-only replacement after deleting every exercise', async ({page}) => {
     const errors = [];
     page.on('pageerror', error => errors.push(error.stack));
     await estimatedWorkoutPlan(page, exercises => [estimatedLine(exercises[0], [{repetitions: 10, weight: 20}])]);
@@ -16866,8 +16869,6 @@ test('guided review rejects deleting every exercise unless a valid sauna session
     const editor = page.getByRole('dialog', {name: 'Workout', exact: true});
     await editor.getByRole('button', {name: 'Expand Strength, 1 exercise', exact: true}).click();
     await editor.getByRole('button', {name: 'Delete exercise 1', exact: true}).click();
-    await editor.getByRole('button', {name: 'Apply', exact: true}).click();
-    await expect(editor).toContainText('Add at least one exercise');
     await editor.locator('label[for="workout-sauna-session"]').click();
     await editor.getByLabel(/Round 1 \(min\)/).fill('10');
     await editor.getByRole('button', {name: 'Apply', exact: true}).click();
@@ -16903,6 +16904,352 @@ test('guided early review stays in review after deleting its current exercise an
     await expect(guided.locator('.guided-card')).toContainText(state.exercises[4].name);
     await expect(guided.locator('.guided-card')).toContainText('Set 1 of 1');
 });
+
+test('guided phase removal clears completed and current Training exercises only after Apply', async ({page}, testInfo) => {
+    const group = '879eaf57-c6ee-4d04-b0da-383e6d738a62';
+    const state = await estimatedWorkoutPlan(page, exercises => {
+        const pairedStretch = {...exercises[2], id: 10, name: 'Superset stretch'};
+        exercises.push(pairedStretch);
+        return [
+            estimatedLine(exercises[1], [{durationSeconds: 20}], {restSeconds: 0}),
+            estimatedLine(exercises[0], [{repetitions: 10}, {repetitions: 8}], {supersetGroupId: group, restSeconds: 0}),
+            estimatedLine(pairedStretch, [{durationSeconds: 15}, {durationSeconds: 12}], {supersetGroupId: group}),
+            estimatedLine(exercises[3], [{durationSeconds: 30}]),
+            estimatedLine(exercises[4], [{durationSeconds: 60, speedKph: 8}]),
+            estimatedLine(exercises[2], [{durationSeconds: 25}])
+        ];
+    });
+    const plan = structuredClone(state.current);
+    await page.route(url => url.pathname.startsWith('/workouts'), route => route.request().resourceType() === 'document'
+        ? route.fulfill({path: path.resolve(__dirname, '../../dist/index.html')}) : route.fallback());
+    const guided = await startEstimatedPlan(page);
+    await page.clock.fastForward(4000);
+    await completeGuidedSetWithoutRest(page, guided);
+    await page.clock.fastForward(5000);
+    await completeGuidedSetWithoutRest(page, guided);
+    const card = guided.locator('.guided-card');
+    await expect(card).toHaveAccessibleName('Superset stretch, set 1');
+    const draft = () => page.evaluate(() => JSON.parse(localStorage.getItem('guided-workout-v1:jllado@gmail.com')));
+    const original = await draft();
+    expect(original.completedSegmentKeys).toHaveLength(2);
+    const edit = guided.getByRole('button', {name: 'Edit workout', exact: true});
+    const editor = page.getByRole('dialog', {name: 'Workout', exact: true});
+    const clear = editor.getByRole('button', {name: 'Remove all exercises from Training', exact: true});
+    const prompt = page.getByRole('dialog', {name: 'Remove all exercises from Training?', exact: true});
+    const confirm = prompt.getByRole('button', {name: 'Remove all exercises', exact: true});
+    await edit.click();
+    await expect(editor.locator('.workout-line-card')).toHaveCount(6);
+    await clear.press('Enter');
+    await expect(prompt).toContainText(/4 exercises/);
+    await expect(prompt).toContainText(/completed sets/i);
+    await page.keyboard.press('Escape');
+    await expect(prompt).toBeHidden();
+    await expect(clear).toBeFocused();
+    await expect(editor.locator('.workout-line-card')).toHaveCount(6);
+    await clear.click();
+    await confirm.click();
+    await expect(editor.locator('.workout-line-card')).toHaveCount(2);
+    await editor.getByRole('button', {name: 'Cancel', exact: true}).click();
+    await expect(card).toHaveAccessibleName('Superset stretch, set 1');
+    expect((await draft()).workout).toEqual(original.workout);
+    expect((await draft()).completedSegmentKeys).toEqual(original.completedSegmentKeys);
+
+    await edit.click();
+    await clear.click();
+    for (const width of [390, 1280]) {
+        await page.setViewportSize({width, height: 900});
+        await prompt.screenshot({animations: 'disabled', path: testInfo.outputPath(`remove-training-confirmation-${width}.png`)});
+        expect(await prompt.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+    }
+    await confirm.click();
+    await editor.getByRole('button', {name: 'Apply', exact: true}).click();
+    const remaining = [original.workout.lines[0], original.workout.lines.at(-1)];
+    await expect(card).toHaveAccessibleName(`${state.exercises[2].name}, set 1`);
+    await page.reload();
+    await page.getByRole('button', {name: 'Resume guided workout', exact: true}).click();
+    await expect(card).toHaveAccessibleName(`${state.exercises[2].name}, set 1`);
+    const restored = await draft();
+    expect(restored.recordingKey).toBe(original.recordingKey);
+    expect(restored.workout.lines.map(line => line.guidedLineKey)).toEqual(remaining.map(line => line.guidedLineKey));
+    expect(restored.workout.lines.map(line => line.segments[0].guidedSegmentKey)).toEqual(remaining.map(line => line.segments[0].guidedSegmentKey));
+    expect(restored.completedSegmentKeys).toEqual([remaining[0].segments[0].guidedSegmentKey]);
+    expect(restored.workout.lines[0].exerciseElapsedBySegment).toEqual(remaining[0].exerciseElapsedBySegment);
+    expect(restored.workout.plannedTargets).toEqual(original.workout.plannedTargets);
+    await completeGuidedSetWithoutRest(page, guided);
+    await guided.getByRole('button', {name: 'Review', exact: true}).click();
+    const saving = page.waitForRequest(request => request.url().endsWith('/api/workouts') && request.method() === 'POST');
+    await guided.getByRole('button', {name: 'Save workout', exact: true}).click();
+    const payload = (await saving).postDataJSON();
+    expect(payload.lines.map(line => line.exerciseId)).toEqual(remaining.map(line => line.exerciseId));
+    expect(payload.plannedTargets).toEqual(original.workout.plannedTargets);
+    expect(state.current).toEqual(plan);
+});
+
+test('guided phase removal can apply and save an empty actual workout while preserving the sole planned Stretching phase', async ({page}) => {
+    const state = await estimatedWorkoutPlan(page, exercises => [estimatedLine(exercises[2], [{durationSeconds: 20}, {durationSeconds: 30}])]);
+    await page.route(url => url.pathname.startsWith('/workouts'), route => route.request().resourceType() === 'document'
+        ? route.fulfill({path: path.resolve(__dirname, '../../dist/index.html')}) : route.fallback());
+    const guided = await startEstimatedPlan(page);
+    const draft = () => page.evaluate(() => JSON.parse(localStorage.getItem('guided-workout-v1:jllado@gmail.com')));
+    const before = await draft();
+    await guided.getByRole('button', {name: 'Edit workout', exact: true}).click();
+    const editor = page.getByRole('dialog', {name: 'Workout', exact: true});
+    await editor.getByRole('button', {name: 'Remove all exercises from Stretching', exact: true}).click();
+    const prompt = page.getByRole('dialog', {name: 'Remove all exercises from Stretching?', exact: true});
+    await expect(prompt).toContainText(/1 exercise\b/);
+    await expect(prompt).toContainText(/completed sets/i);
+    await prompt.getByRole('button', {name: 'Remove all exercises', exact: true}).click();
+    await expect(editor.locator('.workout-line-card')).toHaveCount(0);
+    await editor.getByRole('button', {name: 'Apply', exact: true}).click();
+    await expect(editor).toBeHidden();
+    await expect(guided.getByRole('region', {name: 'Review workout', exact: true})).toBeVisible();
+    await page.reload();
+    await page.getByRole('button', {name: 'Resume guided workout', exact: true}).click();
+    await expect(guided.locator('.guided-card')).toHaveCount(0);
+    const restored = await draft();
+    expect(restored.workout.lines).toEqual([]);
+    expect(restored.workout.plannedTargets).toEqual(before.workout.plannedTargets);
+    expect(restored.recordingKey).toBe(before.recordingKey);
+    await guided.getByRole('button', {name: 'Edit workout', exact: true}).click();
+    await expect(editor.locator('.workout-line-card')).toHaveCount(0);
+    await editor.getByRole('button', {name: 'Cancel', exact: true}).click();
+    const saving = page.waitForRequest(request => request.url().endsWith('/api/workouts') && request.method() === 'POST');
+    await guided.getByRole('button', {name: 'Save workout', exact: true}).click();
+    const saved = (await saving).postDataJSON();
+    expect(saved.lines).toEqual([]);
+    expect(saved.plannedTargets).toEqual(before.workout.plannedTargets);
+    expect(saved.plannedTargets[0]).toMatchObject({exerciseName: state.exercises[2].name, segments: [{durationSeconds: 20}, {durationSeconds: 30}]});
+    expect(saved.recordingKey).toBe(before.recordingKey);
+});
+
+async function confirmWorkoutPhaseRemoval(page, editor, phase) {
+    await editor.getByRole('button', {name: `Remove all exercises from ${phase}`, exact: true}).click();
+    const prompt = page.getByRole('dialog', {name: `Remove all exercises from ${phase}?`, exact: true});
+    await prompt.getByRole('button', {name: 'Remove all exercises', exact: true}).click();
+    await page.clock.runFor(300);
+}
+
+async function applyGuidedPhaseRemoval(page, guided, phase) {
+    await guided.getByRole('button', {name: 'Edit workout', exact: true}).click();
+    const editor = page.getByRole('dialog', {name: 'Workout', exact: true});
+    await confirmWorkoutPhaseRemoval(page, editor, phase);
+    await editor.getByRole('button', {name: 'Apply', exact: true}).click();
+    await page.clock.runFor(300);
+}
+
+for (const scenario of [
+    {name: 'clears the completed owner of a deferred rest choice', afterSet: true, deferred: true, remove: 'Warm-up'},
+    {name: 'stops a running after-set rest when its completed owner is removed', afterSet: true, remove: 'Warm-up'},
+    {name: 'stops a running mid-set rest when its current owner is removed', afterSet: false, remove: 'Warm-up'},
+    {name: 'preserves the running countdown when a different phase is removed', afterSet: true, remove: 'Stretching'}
+]) {
+    test(`guided phase removal ${scenario.name}`, async ({page}) => {
+        const state = await estimatedWorkoutPlan(page, exercises => [
+            estimatedLine(exercises[1], [{durationSeconds: 20}], {restSeconds: 70}),
+            estimatedLine(exercises[0], [{repetitions: 8}], {restSeconds: 30}),
+            estimatedLine(exercises[2], [{durationSeconds: 25}])
+        ]);
+        const guided = await startEstimatedPlan(page);
+        await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+        const draft = () => page.evaluate(() => JSON.parse(localStorage.getItem('guided-workout-v1:jllado@gmail.com')));
+        const elapsed = guided.getByRole('timer', {name: 'Set elapsed time', exact: true});
+        const setSeconds = async () => (await elapsed.textContent()).split(':').reduce((sum, part) => sum * 60 + Number(part), 0);
+        if (scenario.afterSet) {
+            const choice = await openGuidedRest(page, guided);
+            await choice.getByRole('button', {name: scenario.deferred ? 'Decide later' : 'Start rest', exact: true}).click();
+        } else {
+            await startGuidedRestNow(page, guided);
+        }
+        if (!scenario.deferred) {
+            const active = page.getByRole('dialog', {name: 'Rest', exact: true});
+            await active.getByRole('button', {name: 'Close', exact: true}).last().click();
+        }
+        await page.clock.runFor(300);
+        const before = await draft();
+        if (scenario.afterSet) expect(before.preparedRest.lineKey).toBe(before.workout.lines[0].guidedLineKey);
+        if (!scenario.deferred) expect(before.restTimer.durationSeconds).toBe(70);
+        await applyGuidedPhaseRemoval(page, guided, scenario.remove);
+        await expect(guided.locator('.guided-card')).toHaveAccessibleName(`${state.exercises[0].name}, set 1`);
+        const after = await draft();
+        const atApply = await setSeconds();
+        await page.clock.fastForward(5000);
+        if (scenario.remove === 'Warm-up') {
+            expect(after.preparedRest).toBeNull();
+            expect(after.restTimer).toBeNull();
+            await expect(guided.getByRole('button', {name: 'Complete set', exact: true})).toBeVisible();
+            expect(await setSeconds()).toBe(atApply + 5);
+        } else {
+            expect(after.preparedRest).toEqual(before.preparedRest);
+            expect(after.restTimer.endsAt).toBe(before.restTimer.endsAt);
+            expect(await setSeconds()).toBe(atApply);
+            await guided.getByRole('button', {name: 'View rest timer', exact: true}).click();
+            await expect(page.getByRole('dialog', {name: 'Rest', exact: true}).getByRole('timer')).toContainText('remaining');
+        }
+    });
+}
+
+for (const [restState, editorMode] of [['deferred', 'guided'], ['active', 'guided'], ['active', 'manual']]) {
+    test(`guided phase removal keeps a completed Warm-up's ${restState} final rest actionable after removing Training in ${editorMode} mode`, async ({page}) => {
+        const state = await estimatedWorkoutPlan(page, exercises => [
+            estimatedLine(exercises[1], [{durationSeconds: 20}], {restSeconds: 70}),
+            estimatedLine(exercises[0], [{repetitions: 8}])
+        ]);
+        const guided = await startEstimatedPlan(page);
+        await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+        await page.clock.fastForward(5000);
+        const draft = () => page.evaluate(() => JSON.parse(localStorage.getItem('guided-workout-v1:jllado@gmail.com')));
+        const choice = await openGuidedRest(page, guided);
+        const active = page.getByRole('dialog', {name: 'Rest', exact: true});
+        if (restState === 'deferred') await choice.getByRole('button', {name: 'Decide later', exact: true}).click();
+        else {
+            await choice.getByRole('button', {name: 'Start rest', exact: true}).click();
+            await page.clock.fastForward(2000);
+            await active.getByRole('button', {name: 'Close', exact: true}).last().click();
+        }
+        await page.clock.runFor(300);
+        const before = await draft();
+        const warmUp = before.workout.lines[0];
+        let expectedDeadline = before.restTimer?.endsAt;
+        if (editorMode === 'manual') {
+            await guided.getByRole('button', {name: 'Continue manually', exact: true}).click();
+            const editor = page.getByRole('dialog', {name: 'Workout', exact: true});
+            await expect(editor).toBeVisible();
+            await page.clock.runFor(300);
+            const frozenRest = await page.evaluate(() => JSON.parse(localStorage.getItem('workout-timer-v1:jllado@gmail.com')).guidedResume.draft.restTimer);
+            expect(frozenRest.pausedRemainingMilliseconds).toBeGreaterThan(0);
+            await confirmWorkoutPhaseRemoval(page, editor, 'Training');
+            await page.clock.fastForward(120000);
+            expectedDeadline = await page.evaluate(() => Date.now()) + frozenRest.pausedRemainingMilliseconds;
+            await editor.getByRole('button', {name: 'Return to guided mode', exact: true}).click();
+            await expect(guided).toBeVisible();
+        } else {
+            await applyGuidedPhaseRemoval(page, guided, 'Training');
+        }
+        await expect(guided.locator('.guided-card')).toHaveCount(0);
+        await expect(guided.getByRole('button', {name: 'Save workout', exact: true})).toHaveCount(0);
+        await expect(guided.getByRole('button', {name: 'Review', exact: true, disabled: false})).toHaveCount(0);
+        const final = await draft();
+        expect(final.recordingKey).toBe(before.recordingKey);
+        expect(final.completedSegmentKeys).toEqual([warmUp.segments[0].guidedSegmentKey]);
+        expect(final.workout.lines.map(line => line.guidedLineKey)).toEqual([warmUp.guidedLineKey]);
+        expect(final.preparedRest.lineKey).toBe(warmUp.guidedLineKey);
+        await guided.getByRole('button', {name: 'Close', exact: true}).click();
+        const resume = page.locator('.guided-workout-resume');
+        await expect(resume).toContainText(restState === 'deferred' ? 'Rest pending' : 'Resting');
+        await resume.getByRole('button', {name: 'Resume guided workout', exact: true}).click();
+        if (restState === 'deferred') {
+            expect(final.timer.runningPhase).toBeNull();
+            await guided.getByRole('button', {name: 'Choose rest', exact: true}).click();
+            const lastChoice = page.getByRole('dialog', {name: 'Rest after this workout?', exact: true});
+            await expect(lastChoice.getByLabel('Rest duration (seconds)', {exact: true})).toHaveValue('70');
+            await lastChoice.getByRole('button', {name: 'Start rest', exact: true}).click();
+        } else {
+            expect(final.restTimer.endsAt).toBe(expectedDeadline);
+            await guided.getByRole('button', {name: 'View rest timer', exact: true}).click();
+        }
+        expect((await draft()).timer.runningPhase).toBe('warmUpMinutes');
+        await page.clock.fastForward(3000);
+        await active.getByRole('button', {name: 'Pause rest', exact: true}).click();
+        const paused = await draft();
+        expect(paused.timer.runningPhase).toBeNull();
+        await page.clock.fastForward(2000);
+        expect((await draft()).timer).toEqual(paused.timer);
+        expect((await draft()).restTimer).toEqual(paused.restTimer);
+        await active.getByRole('button', {name: 'Resume rest', exact: true}).click();
+        await page.clock.fastForward(4000);
+        await active.getByRole('button', {name: 'Continue', exact: true}).click();
+        await page.clock.runFor(300);
+        const finished = await draft();
+        expect(finished.timer.runningPhase).toBeNull();
+        expect(finished.timer.elapsed.warmUpMinutes).toBe(paused.timer.elapsed.warmUpMinutes + 4000);
+        expect(finished.timer.elapsed.trainingMinutes).toBe(paused.timer.elapsed.trainingMinutes);
+        expect(finished.workout.lines[0].exerciseElapsedBySegment).toEqual(warmUp.exerciseElapsedBySegment);
+        expect(finished.restTimer).toBeNull();
+        expect(finished.preparedRest).toBeNull();
+        await guided.getByRole('button', {name: 'Review', exact: true}).click();
+        const saving = page.waitForRequest(request => request.url().endsWith('/api/workouts') && request.method() === 'POST');
+        await guided.getByRole('button', {name: 'Save workout', exact: true}).click();
+        const saved = (await saving).postDataJSON();
+        expect(saved.lines.map(line => line.exerciseId)).toEqual([state.exercises[1].id]);
+        expect(saved.plannedTargets).toEqual(before.workout.plannedTargets);
+    });
+}
+
+test('guided phase removal stops the final rest clock when a second edit removes the remaining Warm-up', async ({page}) => {
+    await estimatedWorkoutPlan(page, exercises => [
+        estimatedLine(exercises[1], [{durationSeconds: 20}], {restSeconds: 70}),
+        estimatedLine(exercises[0], [{repetitions: 8}])
+    ]);
+    const guided = await startEstimatedPlan(page);
+    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+    const draft = () => page.evaluate(() => JSON.parse(localStorage.getItem('guided-workout-v1:jllado@gmail.com')));
+    const choice = await openGuidedRest(page, guided);
+    await choice.getByRole('button', {name: 'Start rest', exact: true}).click();
+    const active = page.getByRole('dialog', {name: 'Rest', exact: true});
+    await active.getByRole('button', {name: 'Close', exact: true}).last().click();
+    await page.clock.runFor(300);
+    await applyGuidedPhaseRemoval(page, guided, 'Training');
+    await expect(guided.getByRole('button', {name: 'View rest timer', exact: true})).toBeVisible();
+    expect((await draft()).timer.runningPhase).toBe('warmUpMinutes');
+    await page.clock.fastForward(5000);
+    await applyGuidedPhaseRemoval(page, guided, 'Warm-up');
+    const cleared = await draft();
+    expect(cleared.workout.lines).toEqual([]);
+    expect(cleared.restTimer).toBeNull();
+    expect(cleared.preparedRest).toBeNull();
+    expect(cleared.timer.runningPhase).toBeNull();
+    expect(cleared.timer.elapsed.warmUpMinutes).toBeGreaterThanOrEqual(5000);
+    await page.clock.fastForward(10000);
+    expect((await draft()).timer).toEqual(cleared.timer);
+    await expect(guided.getByRole('button', {name: 'View rest timer', exact: true})).toHaveCount(0);
+    await expect(guided.getByRole('button', {name: 'Save workout', exact: true})).toBeEnabled();
+});
+
+for (const [version, removed] of [['current', 'Warm-up'], ['legacy', 'Warm-up'], ['legacy', 'Training']]) {
+    test(`guided phase removal reconciles overlapping rest owners when clearing ${removed} in a ${version} draft`, async ({page}) => {
+        const state = await estimatedWorkoutPlan(page, exercises => [
+            estimatedLine(exercises[1], [{durationSeconds: 20}], {restSeconds: 70}),
+            estimatedLine(exercises[0], [{repetitions: 8}], {restSeconds: 90}),
+            estimatedLine(exercises[2], [{durationSeconds: 25}])
+        ]);
+        const guided = await startEstimatedPlan(page);
+        await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+        const draft = () => page.evaluate(() => JSON.parse(localStorage.getItem('guided-workout-v1:jllado@gmail.com')));
+        const choice = await openGuidedRest(page, guided);
+        await choice.getByRole('button', {name: 'Decide later', exact: true}).click();
+        await page.clock.runFor(300);
+        const rest = await startGuidedRestNow(page, guided);
+        await rest.getByRole('button', {name: 'Close', exact: true}).last().click();
+        await page.clock.runFor(300);
+        const before = await draft();
+        expect(before.preparedRest.lineKey).toBe(before.workout.lines[0].guidedLineKey);
+        expect(before.restTimer.lineKey).toBe(before.workout.lines[1].guidedLineKey);
+        if (version === 'legacy') {
+            await guided.getByRole('button', {name: 'Close', exact: true}).click();
+            await page.evaluate(() => {
+                const key = 'guided-workout-v1:jllado@gmail.com';
+                const saved = JSON.parse(localStorage.getItem(key));
+                delete saved.restTimer.lineKey;
+                delete saved.restTimer.phase;
+                localStorage.setItem(key, JSON.stringify(saved));
+            });
+            await page.getByRole('button', {name: 'Resume guided workout', exact: true}).click();
+        }
+        await applyGuidedPhaseRemoval(page, guided, removed);
+        const after = await draft();
+        expect(after.restTimer?.endsAt).toBe(before.restTimer.endsAt);
+        expect(after.preparedRest).toEqual(removed === 'Warm-up' ? null : before.preparedRest);
+        const next = removed === 'Warm-up' ? state.exercises[0] : state.exercises[2];
+        await expect(guided.locator('.guided-card')).toHaveAccessibleName(`${next.name}, set 1`);
+        await guided.getByRole('button', {name: 'View rest timer', exact: true}).click();
+        await expect(rest.getByRole('timer')).toContainText('remaining');
+        await rest.getByRole('button', {name: 'Continue', exact: true}).click();
+        await page.clock.runFor(300);
+        await expect(guided.getByRole('button', {name: 'Complete set', exact: true})).toBeVisible();
+        await page.clock.fastForward(5000);
+        await expect(guided.getByRole('timer', {name: 'Set elapsed time', exact: true})).toHaveText('00:00:05');
+    });
+}
 
 test('guided workout edit preserves pending work identity and planned targets when deleting its current exercise', async ({page}) => {
     const state = await estimatedWorkoutPlan(page, exercises => [

@@ -70,8 +70,7 @@
       <p v-if="session.saveError" role="alert" class="error">{{ session.saveError }}</p>
       <footer class="action-group guided-actions" :aria-busy="session.saving">      <template v-if="!session.lockError">
         <Button v-if="session.reviewing && session.steps.length" label="Back to last set" class="p-button-outlined" :disabled="session.saving" @click="session.backToLastSet" />
-        <Button v-else-if="!session.reviewing && session.currentStep" ref="reviewButton" label="Review" icon="pi pi-check" @click="session.startReview" />
-        <Button v-else-if="!session.reviewing" ref="reviewButton" label="Review" icon="pi pi-check" @click="session.startReview" />
+        <Button v-else-if="!session.reviewing" ref="reviewButton" label="Review" icon="pi pi-check" :disabled="!session.currentStep && (session.restPrepared || session.restActive)" @click="session.startReview" />
         <Button v-if="session.reviewing && session.guidedWorkoutState.draft.workout.saunaSession && !session.guidedWorkoutState.draft.workout.endTime" label="Complete workout" icon="pi pi-check" @click="session.completeWorkout" />
         <Button v-else-if="session.reviewing" label="Save" aria-label="Save workout" icon="pi pi-save" :loading="session.saving" :disabled="session.saving" @click="session.save" />
       </template>
