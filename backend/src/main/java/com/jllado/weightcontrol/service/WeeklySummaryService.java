@@ -26,6 +26,7 @@ import com.jllado.weightcontrol.domain.SavedWeeklySummary;
 import com.jllado.weightcontrol.domain.InAppNotification;
 import com.jllado.weightcontrol.domain.Sickness;
 import com.jllado.weightcontrol.domain.User;
+import com.jllado.weightcontrol.domain.Workout;
 import com.jllado.weightcontrol.domain.WeeklyReflection;
 import com.jllado.weightcontrol.domain.Weight;
 import com.jllado.weightcontrol.repository.BloodPressureRepository;
@@ -79,7 +80,7 @@ import org.springframework.data.domain.Sort;
 @Service
 public class WeeklySummaryService {
 
-    static final int SNAPSHOT_SCHEMA_VERSION = 12;
+    static final int SNAPSHOT_SCHEMA_VERSION = 13;
     private static final Logger LOG = LoggerFactory.getLogger(WeeklySummaryService.class);
 
     private final WeightRepository weightRepository;
@@ -410,7 +411,7 @@ public class WeeklySummaryService {
         );
     }
 
-    private WeeklyMetrics.Progress buildProgress(User user, WeeklyMetricsCalculator.ComparisonPeriods periods, Map<LocalDate, Integer> calorieTargets) {
+    private WeeklyMetrics.Progress buildProgress(User user, WeeklyMetricsCalculator.ComparisonPeriods periods, Map<LocalDate, Integer> calorieTargets, List<Workout> workouts) {
         LocalDate periodEnd = periods.current().end();
         LocalDate dataStart = periods.yearAgo().start();
         OffsetDateTime dataStartTime = DateTimes.startOfDay(dataStart);
@@ -433,7 +434,7 @@ public class WeeklySummaryService {
             moodRepository.findByUserAndMoodDateBetweenOrderByMoodDateAsc(user, dataStart, periodEnd),
             sleepRepository.findByUserAndSleepDateBetweenOrderBySleepDateAsc(user, dataStart, periodEnd),
             calorieService.findBetween(user, dataStart, periodEnd),
-            workoutRepository.findByUserAndWorkoutDateBetweenOrderByWorkoutDateAsc(user, dataStart, periodEnd),
+            workouts,
             sicknessRepository.findByUserAndSicknessDateBetweenOrderBySicknessDateAsc(user, dataStart, periodEnd),
             decisionOutcomeRepository.findByUserAndOutcomeDateBetweenOrderByOutcomeDateAscIdAsc(user, dataStart, periodEnd),
             routineCheckins,
@@ -445,7 +446,8 @@ public class WeeklySummaryService {
     private WeeklySummarySnapshot buildSnapshot(User user, LocalDate fridayDate) {
         var periods = WeeklyMetricsCalculator.comparisonPeriods(user, fridayDate);
         var calorieTargets = WeeklyCaloriePlanService.caloriesByDate(caloriePlans.effectiveTargets(user, periods.yearAgo().start(), fridayDate));
-        WeeklyMetrics.Progress progress = buildProgress(user, periods, calorieTargets);
+        var workouts = workoutRepository.findByUserAndWorkoutDateBetweenOrderByWorkoutDateAsc(user, periods.yearAgo().start(), fridayDate);
+        WeeklyMetrics.Progress progress = buildProgress(user, periods, calorieTargets, workouts);
         LocalDate periodStart = progress.currentPeriod().startDate();
         OutcomeMeasurements outcomes = outcomeMeasurements(user, fridayDate);
         return new WeeklySummarySnapshot(
@@ -464,7 +466,7 @@ public class WeeklySummaryService {
             nutritionSnapshots.capture(user, periods, calorieTargets),
             weeklyRoutineProgress(user, periodStart, fridayDate),
             captureEmailGoals(user),
-            workoutTargets.capture(user, fridayDate)
+            workoutTargets.capture(user, fridayDate, workouts)
         );
     }
 

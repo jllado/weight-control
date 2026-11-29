@@ -13,7 +13,7 @@ class WeeklyWorkoutTargetServiceTest {
         var monday = LocalDate.parse("2026-11-23");
         user.getPlanningWeekChanges().add(new PlanningWeekChange(user, monday));
         var repository = org.mockito.Mockito.mock(com.jllado.weightcontrol.repository.WorkoutPlanRepository.class);
-        var snapshot = new WeeklyWorkoutTargetService(repository).capture(user, monday.plusDays(6));
+        var snapshot = new WeeklyWorkoutTargetService(repository).capture(user, monday.plusDays(6), List.of());
         assertEquals(monday.datesUntil(monday.plusWeeks(1)).toList(), snapshot.current().days().stream().map(WeeklyWorkoutTargets.Day::date).toList());
         assertEquals(List.of(monday.minusDays(2), monday.minusDays(1)), snapshot.previous().days().stream().map(WeeklyWorkoutTargets.Day::date).toList());
     }

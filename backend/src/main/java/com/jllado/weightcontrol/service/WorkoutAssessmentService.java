@@ -24,6 +24,8 @@ import java.time.LocalDate;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
+import java.util.Map;
+import com.jllado.weightcontrol.api.dto.WorkoutAssessmentDtos.AssessmentWeeklyPlanData;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import com.jllado.weightcontrol.api.dto.WorkoutAssessmentDtos.AssessmentDayData;
@@ -33,6 +35,8 @@ import com.jllado.weightcontrol.repository.UserRepository;
 @Transactional
 public class WorkoutAssessmentService {
 
+    private static final Set<String> LEGACY_GENERATED_GOALS = Set.of("Dated weekly rest day", "No dated workout targets",
+        "Recorded session targets", "Dated weekly workout targets");
     private static final int COMPARISON_DAYS = 90;
     private static final int COMPARISON_LIMIT = 3;
 
@@ -77,7 +81,8 @@ public class WorkoutAssessmentService {
                 .filter(candidate -> candidate.getLines().stream().anyMatch(line -> exerciseIds.contains(line.getExercise().getId())))
                 .peek(this::initializeSegments).map(candidate -> AssessmentWorkoutData.comparable(candidate, exerciseIds)).toList()))
             .toList();
-        var weeklyPlans = weeklyPlans(user, workoutDate);
+        var period = PlanningWeekService.period(user, workoutDate);
+        var weeklyPlans = weeklyPlans(user, period);
         return new WorkoutAssessmentContextResponse(
             new AssessmentDayData(workoutDate, sessions.stream().map(AssessmentWorkoutData::from).toList()),
             WorkoutPlanEvidenceResolver.resolve(workoutDate, weeklyPlans),
@@ -88,7 +93,7 @@ public class WorkoutAssessmentService {
             comparableTraining,
             assessmentRepository.findByUserAndWorkoutDate(user, workoutDate).map(WorkoutAssessmentResponse::from).orElse(null),
             plan.map(CoachingPlan::getUpdatedAt).orElse(null),
-            contextToken(sessions, weeklyPlans)
+            contextToken(user, period, workoutDate, sessions, weeklyPlans)
         );
     }
 
@@ -104,7 +109,8 @@ public class WorkoutAssessmentService {
         validateWordCount(request.nextWorkoutAction(), 15, "Next-workout action");
         List<Workout> sessions = requireDay(user, workoutDate, sessionReference);
         var planUpdatedAt = datedGoal(user, workoutDate).map(CoachingPlan::getUpdatedAt).orElse(null);
-        if (!request.workoutContextToken().equals(contextToken(sessions, weeklyPlans(user, workoutDate)))
+        var period = PlanningWeekService.period(user, workoutDate);
+        if (!request.workoutContextToken().equals(contextToken(user, period, workoutDate, sessions, weeklyPlans(user, period)))
             || !java.util.Objects.equals(request.planUpdatedAt(), planUpdatedAt)) {
             throw new BadRequestException("Workout assessment context is stale; reload it before reading the assessment");
         }
@@ -113,16 +119,77 @@ public class WorkoutAssessmentService {
     }
 
     /** Workout mutations already hold the owner's write lock. */
-    void refresh(User user, LocalDate date) {
-        var sessions = workoutRepository.findSessionsOnDate(user, date);
-        if (sessions.isEmpty()) {
-            assessmentRepository.deleteByUserAndWorkoutDate(user, date);
-            return;
+    void refresh(User user, LocalDate... changedDates) {
+        var byWeek = java.util.Arrays.stream(changedDates).distinct()
+            .collect(Collectors.groupingBy(date -> PlanningWeekService.period(user, date), Collectors.toSet()));
+        byWeek.forEach((period, changed) -> {
+            var week = loadWeek(user, period);
+            var rows = assessmentRepository.findByUserAndWorkoutDateBetween(user, period.start(), period.end()).stream()
+                .collect(Collectors.toMap(WorkoutAssessment::getWorkoutDate, row -> row));
+            for (var date : changed) {
+                if (!week.sessions().containsKey(date)) assessmentRepository.deleteByUserAndWorkoutDate(user, date);
+            }
+            week.sessions().forEach((date, sessions) -> {
+                var row = rows.get(date);
+                if (changed.contains(date)) {
+                    refreshDay(user, date, sessions, week, row == null ? new WorkoutAssessment() : row);
+                } else if (row != null && row.isAutomatic()) {
+                    realign(row, week);
+                }
+            });
+        });
+    }
+
+    private record Week(Map<LocalDate, List<Workout>> sessions, Map<LocalDate, AssessmentWeeklyPlanData> plans,
+                        WorkoutWeekAllocation allocation) {}
+
+    private Week loadWeek(User user, PlanningWeekService.Period period) {
+        var workouts = workoutRepository.findByUserAndWorkoutDateBetweenOrderByWorkoutDateAsc(user, period.start(), period.end());
+        var days = WeeklyWorkoutTargetService.days(period, weeklyPlans(user, period));
+        return new Week(workouts.stream().collect(Collectors.groupingBy(Workout::getWorkoutDate)),
+            days.stream().collect(Collectors.toMap(WeeklyWorkoutTargets.Day::date, WeeklyWorkoutTargets.Day::evidence)),
+            WorkoutWeekAllocation.allocate(days, workouts));
+    }
+
+    /** Upgrade retained automatic scores once, under the same lock as diary and Coach mutations. */
+    public void upgradeWeeklyAlignment(long ownerId) {
+        var owner = userRepository.findByIdForUpdate(ownerId).orElseThrow();
+        var pending = assessmentRepository.findByUserAndAutomaticTrueAndWeeklyAlignmentFalse(owner);
+        pending.stream().collect(Collectors.groupingBy(row -> PlanningWeekService.period(owner, row.getWorkoutDate())))
+            .forEach((period, rows) -> {
+                var week = loadWeek(owner, period);
+                rows.forEach(row -> realign(row, week));
+            });
+    }
+
+    private void realign(WorkoutAssessment row, Week week) {
+        var date = row.getWorkoutDate();
+        var alignment = WorkoutRatingRules.alignment(week.sessions().get(date), week.plans().get(date), week.allocation());
+        if (!row.isWeeklyAlignment() && LEGACY_GENERATED_GOALS.contains(row.getGoalSnapshot())) {
+            row.setGeneratedGoal(legacyGoalWasGenerated(row));
         }
-        var weekly = WorkoutPlanEvidenceResolver.resolve(date, weeklyPlans(user, date));
+        if (row.isGeneratedGoal()) row.setGoalSnapshot(alignment.goal());
+        row.setWeeklyAlignment(true);
+        row.setGoalAlignmentScore(alignment.score());
+        row.setRationale(alignment.evidence());
+        row.setNextWorkoutAction(alignment.action());
+    }
+
+    private boolean legacyGoalWasGenerated(WorkoutAssessment row) {
+        var goal = coachingPlanRepository.findByUser(row.getUser());
+        var dayEnd = row.getWorkoutDate().plusDays(1).atStartOfDay(DateTimes.USER_ZONE).toInstant();
+        if (goal.isEmpty() || !goal.get().getCreatedAt().isBefore(dayEnd)) return true;
+        var plan = goal.get();
+        // A plan edited after this assessment cannot establish which text the owner supplied then.
+        return !plan.getUpdatedAt().isAfter(row.getUpdatedAt())
+            && (plan.getStartDate().isAfter(row.getWorkoutDate()) || !plan.getUpdatedAt().isBefore(dayEnd));
+    }
+
+    private void refreshDay(User user, LocalDate date, List<Workout> sessions, Week week, WorkoutAssessment assessment) {
+        var weekly = week.plans().get(date);
         var load = WorkoutRatingRules.load(sessions);
-        var rating = WorkoutRatingRules.calculate(sessions, weekly, load, priorDays(user, date, load));
-        var assessment = assessmentRepository.findByUserAndWorkoutDate(user, date).orElseGet(WorkoutAssessment::new);
+        var rating = WorkoutRatingRules.calculate(sessions, weekly, load, priorDays(user, date, load), week.allocation());
+        assessment.setWeeklyAlignment(true);
         assessment.setAutomatic(true);
         assessment.setUser(user);
         assessment.setWorkoutDate(date);
@@ -132,7 +199,9 @@ public class WorkoutAssessmentService {
         assessment.setStrength(rating.strength());
         assessment.setImprovement(rating.improvement());
         assessment.setNextWorkoutAction(rating.action());
-        assessment.setGoalSnapshot(datedGoal(user, date).map(CoachingPlan::getGoal).orElse(rating.goal()));
+        var goal = datedGoal(user, date);
+        assessment.setGeneratedGoal(goal.isEmpty());
+        assessment.setGoalSnapshot(goal.map(CoachingPlan::getGoal).orElse(rating.goal()));
         assessment.setPlanUpdatedAt(weekly.day() == null ? null : weekly.updatedAt());
         assessmentRepository.save(assessment);
     }
@@ -165,14 +234,17 @@ public class WorkoutAssessmentService {
         return org.springframework.util.DigestUtils.md5DigestAsHex(snapshot.getBytes(java.nio.charset.StandardCharsets.UTF_8));
     }
 
-    private List<WorkoutPlan> weeklyPlans(User user, LocalDate date) {
-        return workoutPlanRepository.findAssessmentCandidates(user, date, date.atStartOfDay(DateTimes.USER_ZONE).toInstant(),
-            date.plusDays(1).atStartOfDay(DateTimes.USER_ZONE).toInstant());
+    private List<WorkoutPlan> weeklyPlans(User user, PlanningWeekService.Period period) {
+        return workoutPlanRepository.findAssessmentCandidates(user, period.end(), period.start().atStartOfDay(DateTimes.USER_ZONE).toInstant(),
+            period.end().plusDays(1).atStartOfDay(DateTimes.USER_ZONE).toInstant());
     }
 
-    private String contextToken(List<Workout> sessions, List<WorkoutPlan> plans) {
+    private String contextToken(User user, PlanningWeekService.Period period, LocalDate date, List<Workout> sessions, List<WorkoutPlan> plans) {
         if (plans.isEmpty()) return contextToken(sessions);
-        String snapshot = contextToken(sessions) + plans.stream().map(plan -> "|" + plan.getId() + ":" + plan.getUpdateToken()
+        var relevant = new java.util.ArrayList<>(sessions);
+        if (date.isAfter(period.start())) relevant.addAll(workoutRepository.findByUserAndWorkoutDateBetweenOrderByWorkoutDateAsc(
+            user, period.start(), date.minusDays(1)));
+        String snapshot = contextToken(relevant) + "|" + period.start() + "|" + period.end() + plans.stream().map(plan -> "|" + plan.getId() + ":" + plan.getUpdateToken()
             + ":" + plan.getUpdatedAt() + ":" + plan.getArchivedAt()).collect(Collectors.joining());
         return org.springframework.util.DigestUtils.md5DigestAsHex(snapshot.getBytes(java.nio.charset.StandardCharsets.UTF_8));
     }

@@ -624,7 +624,7 @@ paths:
     get:
       operationId: getWorkoutAssessmentContext
       summary: Get the evidence required to assess one workout
-      description: Returns all dated sessions, weekly-plan applicability/day/targets and matching keys, active goal/constraints, assessment, and prior training. Missing evidence is unknown; consume each matching planned occurrence once. Token binds workouts and applicable plan versions. No account/database IDs.
+      description: Read the saved day assessment, actual sessions, dated plan, constraints and prior training. weeklyPlan.day is the original schedule. A session can fulfill one outstanding target in its planning week without a timing penalty. Use currentAssessment for alignment and demand. No account/database IDs.
       parameters:
         - name: workoutDate
           in: path
@@ -5058,6 +5058,44 @@ components:
         current: {$ref: "#/components/schemas/WeeklyWorkoutTargetPeriod"}
         previous: {$ref: "#/components/schemas/WeeklyWorkoutTargetPeriod"}
         yearAgo: {$ref: "#/components/schemas/WeeklyWorkoutTargetPeriod"}
+        schedule:
+          description: Current planning period only, frozen at its close in schema 13+. Absent or null in older reports. Use this evidence for the weekly reflection.
+          oneOf:
+            - $ref: "#/components/schemas/WeeklyWorkoutSchedule"
+            - type: "null"
+    WeeklyWorkoutSchedule:
+      type: object
+      additionalProperties: false
+      required: [credited, outstanding, unavailableDates]
+      properties:
+        credited:
+          type: array
+          description: Each recorded session and planned occurrence can appear once. Equal dates mean as scheduled, different dates mean moved. Compare completion separately.
+          items:
+            type: object
+            additionalProperties: false
+            required: [scheduledDate, recordedDate, position, name, completionPercent]
+            properties:
+              scheduledDate: {type: string, format: date}
+              recordedDate: {type: string, format: date}
+              position: {type: integer, minimum: 1, description: Original session position within the scheduled date.}
+              name: {type: [string, "null"]}
+              completionPercent: {type: [integer, "null"], minimum: 0, maximum: 100, description: Rounded completion of quantitative targets. Null when there are none.}
+        outstanding:
+          type: array
+          description: Known planned occurrences with no credited recording at week end. An unrecorded occurrence does not prove inactivity.
+          items:
+            type: object
+            additionalProperties: false
+            required: [scheduledDate, position, name]
+            properties:
+              scheduledDate: {type: string, format: date}
+              position: {type: integer, minimum: 1}
+              name: {type: [string, "null"]}
+        unavailableDates:
+          type: array
+          description: Dates with unavailable or ambiguous plan evidence. Do not infer a missed session for these dates.
+          items: {type: string, format: date}
     WeeklyWorkoutTargetPeriod:
       type: object
       additionalProperties: false

@@ -417,6 +417,62 @@ class WorkoutTimingPersistenceTest {
         assertTrue(ratings.findByUserAndWorkoutDate(user, tomorrow.workoutDate()).orElseThrow().getStrength().startsWith("1 completed"));
     }
 
+    @Autowired com.jllado.weightcontrol.repository.WorkoutPlanRepository workoutPlans;
+
+    @Test void sameWeekCatchUpReallocatesAcrossDiaryEditsAndRepairsOlderAutomaticRatingsOnce() {
+        var owner = assessmentOwner();
+        var monday = LocalDate.of(2026, 8, 17);
+        var request = assessmentWorkout(monday);
+        var exercise = exercises.require(request.lines().getFirst().exerciseId());
+        var hold = new WorkoutPlanDay.Target(exercise.getId(), exercise.getName(), exercise.getDescription(),
+            exercise.getTrackingMode(), exercise.getExerciseType(), null,
+            List.of(new WorkoutPlanDay.Segment(null, 30, null, null, null, null, null, null, null)), null);
+        var planned = new WorkoutPlanDay.Session("Monday core", null, List.of(hold));
+        var schedule = new WorkoutPlan();
+        schedule.setUser(owner);
+        schedule.setStartDate(monday.minusWeeks(1));
+        schedule.setReviewDate(monday.plusWeeks(1));
+        schedule.setUpdateToken(UUID.randomUUID().toString());
+        schedule.setCreatedAt(schedule.getStartDate().atStartOfDay(ZoneOffset.UTC).toInstant());
+        schedule.setUpdatedAt(schedule.getCreatedAt());
+        schedule.setDays(Arrays.stream(DayOfWeek.values()).map(day -> new WorkoutPlanDay(day, day != DayOfWeek.MONDAY,
+            day == DayOfWeek.MONDAY ? List.of(planned) : List.of())).toList());
+        workoutPlans.saveAndFlush(schedule);
+        java.util.function.Function<LocalDate, WorkoutRequest> record = date -> new WorkoutRequest(date, null,
+            request.lines(), null, 10, null, null, null, null);
+        var friday = monday.plusDays(4);
+        service.create(owner, record.apply(friday));
+        var original = ratings.findByUserAndWorkoutDate(owner, friday).orElseThrow();
+        assertEquals(10, original.getGoalAlignmentScore());
+        var stale = dailyRatingRequest(owner, friday);
+        var thursday = service.create(owner, record.apply(friday.minusDays(1)));
+        assertEquals(10, ratings.findByUserAndWorkoutDate(owner, friday.minusDays(1)).orElseThrow().getGoalAlignmentScore());
+        assertNotEquals(10, ratings.findByUserAndWorkoutDate(owner, friday).orElseThrow().getGoalAlignmentScore());
+        assertThrows(BadRequestException.class, () -> assessments.save(owner, friday, null, stale));
+        service.update(owner, thursday.getId(), record.apply(friday.plusDays(1)));
+        assertEquals(10, assessments.getContext(owner, friday, null).currentAssessment().goalAlignmentScore());
+        service.delete(owner, thursday.getId());
+
+        jdbc.update("update workout_assessments set weekly_alignment=false, generated_goal=false, goal_snapshot='Dated weekly rest day', goal_alignment_score=5, rationale='Old date-only rule' where id=?", original.getId());
+        assessments.upgradeWeeklyAlignment(owner.getId());
+        var repaired = ratings.findByUserAndWorkoutDate(owner, friday).orElseThrow();
+        assertEquals(10, repaired.getGoalAlignmentScore());
+        assertEquals(original.getEstimatedTrainingDemandScore(), repaired.getEstimatedTrainingDemandScore());
+        assertEquals(original.getGoalSnapshot(), repaired.getGoalSnapshot());
+        assertEquals(original.getStrength(), repaired.getStrength());
+        assertEquals(original.getImprovement(), repaired.getImprovement());
+        assessments.upgradeWeeklyAlignment(owner.getId());
+        assertEquals(repaired.getUpdatedAt(), ratings.findByUserAndWorkoutDate(owner, friday).orElseThrow().getUpdatedAt());
+        // The user can also type a goal identical to a built-in label.
+        jdbc.update("update coaching_plans set goal='Dated weekly rest day', created_at='2026-08-01 00:00:00', updated_at='2026-08-01 00:00:00' where user_id=?", owner.getId());
+        jdbc.update("update workout_assessments set weekly_alignment=false, generated_goal=false, goal_snapshot='Dated weekly rest day' where id=?", original.getId());
+        assessments.upgradeWeeklyAlignment(owner.getId());
+        assertEquals("Dated weekly rest day", ratings.findByUserAndWorkoutDate(owner, friday).orElseThrow().getGoalSnapshot());
+        jdbc.update("update workout_assessments set automatic=false, weekly_alignment=false, goal_alignment_score=4, rationale='My rating' where id=?", original.getId());
+        assessments.upgradeWeeklyAlignment(owner.getId());
+        assertEquals("My rating", ratings.findByUserAndWorkoutDate(owner, friday).orElseThrow().getRationale());
+    }
+
     @Test void historyFiltersLoadingBasisAndOwnerBeforeTakingThreePriorDays() {
         var owner = assessmentOwner();
         var other = assessmentOwner();

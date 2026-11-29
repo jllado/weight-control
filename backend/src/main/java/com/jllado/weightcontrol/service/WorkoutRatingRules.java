@@ -1,6 +1,5 @@
 package com.jllado.weightcontrol.service;
 
-import com.jllado.weightcontrol.api.dto.WorkoutAssessmentDtos.AssessmentPlannedSessionData;
 import com.jllado.weightcontrol.api.dto.WorkoutAssessmentDtos.AssessmentWeeklyPlanData;
 import com.jllado.weightcontrol.domain.WorkoutPlanSessionEvidence;
 import com.jllado.weightcontrol.domain.ExerciseTrackingMode;
@@ -13,6 +12,7 @@ import com.jllado.weightcontrol.domain.WorkoutSegment;
 import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -22,13 +22,13 @@ import java.util.stream.DoubleStream;
 /** Rules for a single training day, shared by app and Coach saves. */
 public final class WorkoutRatingRules {
     public static final String DESCRIPTION = """
-        Alignment: use the dated weekly plan, falling back to targets stored on recordings. Match planned sessions once by snapshot key, then uniquely by the same exercises and sauna flag for manual recordings. Match exercises by catalog identity when available, otherwise by saved name. For each planned set or round in order, take the lowest recorded/planned ratio among positive target fields, capped at 100%. A missing or skipped set earns zero. Extra work earns no extra credit. A session scores 1 + 9 × mean completion. An unmatched session or missing targets scores a neutral 5. Average session scores and round half up. A planned rest day scores 10 without completed training, 3 with training.
+        Alignment: score recorded execution against an outstanding planned session in the recording's configured planning week. The day of the week costs no points. Each planned occurrence earns credit once; match its saved snapshot or a uniquely identifiable manual exercise/sauna roster. Compare positive targets by set or sauna round in order, using the lowest recorded/planned ratio per set, capped at 100%; skipped/missing work gives zero. Score 1 + 9 × mean completion, then average matched recordings and round half up. Extra and outstanding sessions do not dilute a proven match. Uncertain or missing targets score 5. Without a match on a planned rest day, recovery scores 10 and unplanned training scores 3. Recording snapshots can document execution when dated plan evidence is unavailable. Weekly reflections address schedule timing.
         Demand: count completed TRAINING strength sets plus cardio seconds divided by 300. Zero units scores 1. Otherwise start at 2 + floor(units / 3), capped at 9. Ignore warm-ups, stretching, sauna, skips, rest and overall session time. For the latest three matching days in the previous 90 days, compare daily totals per shared exercise and loading basis: reps or seconds, multiplied by recorded positive kg on loaded sets. Average current/prior ratios equally across shared exercises and then days. At or below 75% subtract 1; at or above 125% add 1. No comparable evidence means no adjustment. Clamp to 1–10.""";
 
     private WorkoutRatingRules() {}
 
     record Rating(int alignment, int demand, String rationale, String strength, String improvement, String action, String goal) {}
-    private record Alignment(int score, String goal, String evidence, String action) {}
+    record Alignment(int score, String goal, String evidence, String action) {}
     private record LoadKey(Long exerciseId, boolean weighted) {}
     record Load(long strengthSets, long cardioSeconds, Map<LoadKey, BigInteger> totals) {
         Set<Long> exerciseIds(boolean weighted) {
@@ -37,8 +37,14 @@ public final class WorkoutRatingRules {
     }
 
     static Rating calculate(List<Workout> sessions, AssessmentWeeklyPlanData weekly, Load current, List<List<Workout>> history) {
+        var day = new WeeklyWorkoutTargets.Day(sessions.getFirst().getWorkoutDate(), weekly);
+        return calculate(sessions, weekly, current, history, WorkoutWeekAllocation.allocate(List.of(day), sessions));
+    }
+
+    static Rating calculate(List<Workout> sessions, AssessmentWeeklyPlanData weekly, Load current, List<List<Workout>> history,
+                            WorkoutWeekAllocation allocation) {
         double units = current.strengthSets() + current.cardioSeconds() / 300.0;
-        var alignment = alignment(sessions, weekly, units > 0);
+        var alignment = alignment(sessions, weekly, allocation);
         var comparisons = history.stream().map(WorkoutRatingRules::load)
             .map(prior -> current.totals().entrySet().stream().filter(entry -> prior.totals().containsKey(entry.getKey()))
                 .map(entry -> new WorkoutLoadRatio(entry.getValue(), prior.totals().get(entry.getKey()))).toList())
@@ -53,56 +59,58 @@ public final class WorkoutRatingRules {
             comparison, alignment.action(), alignment.goal());
     }
 
-    private static Alignment alignment(List<Workout> sessions, AssessmentWeeklyPlanData weekly, boolean trained) {
-        if (weekly.day() != null && weekly.day().rest()) {
-            return new Alignment(trained ? 3 : 10, "Dated weekly rest day", trained
-                ? "Training was recorded on a planned rest day." : "The planned rest day had no recorded training load.",
-                "Check the next dated plan before training.");
+    static Alignment alignment(List<Workout> sessions, AssessmentWeeklyPlanData weekly, WorkoutWeekAllocation allocation) {
+        // A skipped attempt followed by a successful retry on this date still represents one occurrence.
+        var byOccurrence = new LinkedHashMap<WorkoutWeekAllocation.OutstandingSession, WorkoutWeekAllocation.Match>();
+        for (var workout : sessions) {
+            var match = allocation.match(workout);
+            if (match != null) byOccurrence.merge(match.occurrence(), match,
+                (first, next) -> score(first.completion()) >= score(next.completion()) ? first : next);
         }
-        var expected = weekly.day() == null ? List.<AssessmentPlannedSessionData>of() : weekly.day().sessions();
-        var scores = new ArrayList<Double>();
-        int matched = 0;
-        if (weekly.day() != null) {
-            var remaining = new ArrayList<>(sessions);
-            var unmatched = new ArrayList<AssessmentPlannedSessionData>();
-            for (var plan : expected) {
-                var recording = remaining.stream().filter(workout -> plan.sessionKey().equals(snapshotKey(workout))).findFirst();
-                if (recording.isEmpty()) unmatched.add(plan);
-                else {
-                    remaining.remove(recording.get());
-                    scores.add(sessionScore(recording.get(), plan.plannedTargets(), plan.saunaRoundsMinutes()));
-                    matched++;
-                }
-            }
-            for (var plan : unmatched) {
-                var candidates = remaining.stream().filter(workout -> snapshotKey(workout) == null && manualMatch(workout, plan)).toList();
-                if (candidates.size() == 1 && unmatched.stream().filter(other -> manualMatch(candidates.getFirst(), other)).count() == 1) {
-                    scores.add(sessionScore(candidates.getFirst(), plan.plannedTargets(), plan.saunaRoundsMinutes()));
-                    matched++;
-                } else scores.add(5.0);
-            }
-        } else {
-            for (var workout : sessions) {
-                if (snapshotKey(workout) == null) continue;
-                scores.add(sessionScore(workout, targets(workout), plannedRounds(workout)));
-                matched++;
-            }
+        var matched = List.copyOf(byOccurrence.values());
+        boolean rest = weekly.day() != null && weekly.day().rest();
+        if (rest && matched.stream().noneMatch(match -> match.completion() == null || match.completion() > 0)) {
+            boolean trained = sessions.stream().flatMap(workout -> workout.getLines().stream())
+                .filter(line -> line.getExercise().getExerciseType() == ExerciseType.TRAINING)
+                .flatMap(line -> line.getSegments().stream()).anyMatch(segment -> !segment.isSkipped());
+            if (!trained) return new Alignment(10, "Dated weekly rest day", "The planned rest day had no recorded training load.",
+                "Continue the planned recovery.");
+            if (matched.isEmpty() && sessions.stream().noneMatch(allocation::ambiguous))
+                return new Alignment(3, "Dated weekly rest day", "The recorded training did not match an outstanding weekly session.",
+                    "Review the training targets for the week.");
         }
-        if (scores.isEmpty()) return new Alignment(5, "No dated workout targets", "No dated targets were available. Alignment is neutral.",
-            "Save plan targets to compare future sessions.");
-        double total = scores.stream().mapToDouble(Double::doubleValue).sum();
-        String source = weekly.day() == null ? "Recorded session targets" : "Dated weekly workout targets";
-        int unmatched = scores.size() - matched;
-        String evidence = matched == 0 ? "No planned session could be matched confidently. Alignment is neutral."
-            : "Matched %d of %d planned sessions with %d%% average target completion.".formatted(matched, scores.size(),
-                Math.round(100 * ((total - 5 * unmatched) / matched - 1) / 9));
-        return new Alignment((int) Math.round(total / scores.size()), source, evidence,
-            matched < scores.size() ? "Check which planned sessions were recorded." : "Review the recorded sets against the next session’s targets.");
+        if (!matched.isEmpty()) {
+            String detail = null;
+            if (matched.size() <= 2 && matched.stream().allMatch(m -> m.completion() != null)) {
+                var named = "Target completion was " + matched.stream().map(m -> Math.round(100 * m.completion()) + "% for " + m.displayName())
+                    .collect(Collectors.joining(" and ")) + ".";
+                if (named.length() <= 160 && named.split("\\s+").length <= 25) detail = named;
+            }
+            return execution(matched.stream().map(WorkoutWeekAllocation.Match::completion).toList(), "Weekly workout targets", "weekly plan", detail);
+        }
+        if (weekly.day() == null) {
+            var recorded = sessions.stream().filter(workout -> snapshotKey(workout) != null)
+                .map(workout -> completion(workout, targets(workout), plannedRounds(workout))).toList();
+            if (!recorded.isEmpty()) return execution(recorded, "Recorded session targets", "saved recording", null);
+        }
+        return new Alignment(5, "No matched workout targets", "No outstanding weekly session could be matched confidently. Alignment is neutral.",
+            "Check the planned exercises and record completed sets.");
     }
 
-    private static String snapshotKey(Workout workout) {
+    private static double score(Double completion) { return completion == null ? 5 : 1 + 9 * completion; }
+
+    private static Alignment execution(List<Double> completions, String goal, String source, String detail) {
+        var known = completions.stream().filter(java.util.Objects::nonNull).mapToDouble(Double::doubleValue).average();
+        var score = completions.stream().mapToDouble(WorkoutRatingRules::score).average().orElseThrow();
+        var evidence = known.isEmpty() ? "The matched session had no quantitative targets. Alignment is neutral."
+            : "Compared %d recorded %s against %s targets. Average measured completion was %d%%.".formatted(completions.size(),
+                completions.size() == 1 ? "session" : "sessions", source, Math.round(known.getAsDouble() * 100));
+        return new Alignment((int) Math.round(score), goal, detail == null ? evidence : detail, "Review the recorded sets against the session targets.");
+    }
+
+    static String snapshotKey(Workout workout) {
         if (targets(workout).isEmpty() && plannedRounds(workout).isEmpty()) return null;
-        return WorkoutPlanSessionEvidence.key(workout.getPlannedSessionName(), targets(workout), plannedRounds(workout));
+        return WorkoutPlanSessionEvidence.orderedKey(workout.getPlannedSessionName(), targets(workout), plannedRounds(workout));
     }
 
     private static List<WorkoutPlanTargetSnapshot> targets(Workout workout) {
@@ -113,19 +121,13 @@ public final class WorkoutRatingRules {
         return workout.getPlannedSaunaRoundsMinutes() == null ? List.of() : workout.getPlannedSaunaRoundsMinutes();
     }
 
-    private static boolean manualMatch(Workout workout, AssessmentPlannedSessionData plan) {
-        if (workout.isSaunaSession() != plan.saunaSession()) return false;
-        return workout.getLines().size() == plan.plannedTargets().size() && plan.plannedTargets().stream()
-            .allMatch(target -> workout.getLines().stream().anyMatch(line -> matches(line.getExercise(), target)));
-    }
-
-    private static boolean matches(Exercise exercise, WorkoutPlanTargetSnapshot target) {
+    static boolean matches(Exercise exercise, WorkoutPlanTargetSnapshot target) {
         boolean sameExercise = target.exerciseId() != null ? target.exerciseId().equals(exercise.getId())
             : target.exerciseName().equals(exercise.getName());
         return sameExercise && exercise.getTrackingMode() == target.trackingMode() && exercise.getExerciseType() == target.exerciseType();
     }
 
-    private static double sessionScore(Workout workout, List<WorkoutPlanTargetSnapshot> targets, List<Integer> rounds) {
+    static Double completion(Workout workout, List<WorkoutPlanTargetSnapshot> targets, List<Integer> rounds) {
         var credits = new ArrayList<Double>();
         for (var target : targets) {
             var segments = workout.getLines().stream().filter(line -> matches(line.getExercise(), target))
@@ -138,7 +140,7 @@ public final class WorkoutRatingRules {
             var actual = workout.getSaunaRoundsMinutes();
             credits.add(actual == null || i >= actual.size() ? 0.0 : fraction(actual.get(i), rounds.get(i)));
         }
-        return credits.isEmpty() ? 5 : 1 + 9 * credits.stream().mapToDouble(Double::doubleValue).average().orElseThrow();
+        return credits.isEmpty() ? null : credits.stream().mapToDouble(Double::doubleValue).average().orElseThrow();
     }
 
     private static double completion(WorkoutSegment actual, WorkoutPlanDay.Segment target) {

@@ -512,6 +512,7 @@ test('weekly archive opens standalone summaries, copies selected evidence window
     Object.assign(transition, {periodStart: '2026-09-19', fridayDate: '2026-09-20', transition: true});
     Object.assign(transition.snapshot, {periodStart: transition.periodStart, fridayDate: transition.fridayDate, periodEnd: transition.fridayDate, followUpStart: transition.fridayDate, followUpEnd: '2026-09-22'});
     Object.assign(transition.snapshot.progress.currentPeriod, {startDate: transition.periodStart, endDate: transition.fridayDate});
+    transition.snapshot.workoutTargets = {schedule: {credited: [], outstanding: [], unavailableDates: [transition.periodStart]}};
     const byDate = new Map(summaries.map(summary => [summary.fridayDate, summary]));
     await page.route('**/weekly-summaries**', async route => {
         const response = await route.fetch({url: new URL('/', route.request().url()).href});
@@ -559,6 +560,7 @@ test('weekly archive opens standalone summaries, copies selected evidence window
         const prompt = await page.evaluate(() => navigator.clipboard.readText());
         expect(prompt).toContain(`${summary.transition ? 'Sunday–Tuesday' : 'Friday–Sunday'} window ${summary.fridayDate} to ${shiftDate(summary.fridayDate, 2)}`);
         expect(prompt).toContain(summary.transition ? 'Saturday–Sunday average' : 'Saturday–Friday average');
+        expect(prompt).toContain(summary.snapshot.workoutTargets?.schedule ? 'Identify moved sessions and those still unrecorded at week end' : 'Leave moved or missed sessions unknown');
         expect(prompt).toContain('full period dates and reading count');
         expect(prompt).toMatch(/outcomes as readings with their measured dates/);
         expect(prompt).toContain('review every current Coach warning using today');

@@ -13,16 +13,20 @@ import org.springframework.stereotype.Service;
 public class WeeklyWorkoutTargetService {
     private final WorkoutPlanRepository plans;
     public WeeklyWorkoutTargetService(WorkoutPlanRepository plans) { this.plans = plans; }
-    public WeeklyWorkoutTargets capture(User user, LocalDate periodEnd) {
+    public WeeklyWorkoutTargets capture(User user, LocalDate periodEnd, List<Workout> workouts) {
         var periods = WeeklyMetricsCalculator.comparisonPeriods(user, periodEnd);
-        return new WeeklyWorkoutTargets(period(user, periods.current()), period(user, periods.previous()), period(user, periods.yearAgo()));
+        var current = period(user, periods.current());
+        var schedule = WorkoutWeekAllocation.allocate(current.days(), workouts).schedule();
+        return new WeeklyWorkoutTargets(current, period(user, periods.previous()), period(user, periods.yearAgo()), schedule);
     }
     private WeeklyWorkoutTargets.Period period(User user, PlanningWeekService.Period window) {
         var candidates = plans.findAssessmentCandidates(user, window.end(), window.start().atStartOfDay(DateTimes.USER_ZONE).toInstant(),
             window.end().plusDays(1).atStartOfDay(DateTimes.USER_ZONE).toInstant());
-        var days = window.start().datesUntil(window.end().plusDays(1))
-            .map(date -> new WeeklyWorkoutTargets.Day(date, WorkoutPlanEvidenceResolver.resolve(date, candidates))).toList();
-        return summarize(days);
+        return summarize(days(window, candidates));
+    }
+    static List<WeeklyWorkoutTargets.Day> days(PlanningWeekService.Period window, List<WorkoutPlan> candidates) {
+        return window.start().datesUntil(window.end().plusDays(1))
+            .map(date -> WorkoutPlanEvidenceResolver.resolveDay(date, candidates)).toList();
     }
     static WeeklyWorkoutTargets.Period summarize(List<WeeklyWorkoutTargets.Day> days) {
         if (days.stream().anyMatch(day -> !day.evidence().evidenceStatus().equals("AVAILABLE")))

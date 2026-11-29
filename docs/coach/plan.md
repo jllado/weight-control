@@ -555,6 +555,8 @@ Existing Coach workout-plan read/edit and assessment data include `stretchingUni
 
 ## Daily workout counts and assessments
 
+Daily alignment uses outstanding dated sessions in the same planning week. A recorded workout can fulfill one occurrence early or late. The frozen weekly reflection context in schema 13 records credited scheduled and actual dates, measured completion, outstanding occurrences and dates with unavailable plan evidence. New reports use these dated facts in Training and recovery. Older reports retain their original evidence. The [workout rating rules](workout-rating-rules.md) describe matching, scoring and training demand.
+
 Training dates count once in dashboard attendance metrics and charts; workload sums all sessions with existing exercise exclusions. Sessions remain independently editable and retain their timing, notes, and identity. Dashboard and diary show one assessment and Rate day action per date; diary pagination counts complete dates.
 
 Assessment context resolves the workout-plan version covering the selected Madrid day. The review date prompts the user to revisit the plan. Active commitments continue until edited, replaced or archived. Return unavailable evidence when the earlier targets cannot be reconstructed. Whole-day adherence requires targets known for the whole day. Same-day creation, changed targets, archival and overlapping lifecycle candidates are AMBIGUOUS. An edit that only postpones review preserves known targets. A gap before the earliest surviving version is HISTORICAL_VERSION_UNAVAILABLE. Creation or a change at the selected midnight and archival at the next midnight can cover the whole day. User-entered session clocks and log times cannot reconstruct missing intentions. AVAILABLE evidence includes the rest state, notes and every session and target. Other states omit the expected day. WORKOUT_PLAN describes current intentions.
@@ -774,7 +776,7 @@ Deploy the additive application migration and complete reviewed owner-wide salt 
 
 ## Automatic ratings on recording
 
-The backend now calculates each meal’s score and explanation and one goal-alignment and training-demand assessment for each saved workout day. This supersedes the original manual proposal and assessment invalidation workflows above. App and Coach share the recording services. A dated save may replace its earlier assessment. Untouched records and reflection scores retain their historical values. The private GPT reads the stored evidence and the current rules through `getRatingRules`.
+The backend now calculates each meal’s score and explanation and one goal-alignment and training-demand assessment for each saved workout day. This supersedes the original manual proposal and assessment invalidation workflows above. App and Coach share the recording services. A dated save may replace its earlier assessment. Recorded meals and frozen reflections retain their historical values. Weekly allocation may change affected automatic workout assessments when recorded sessions change. The private GPT reads the stored evidence and the current rules through `getRatingRules`.
 
 See the [meal rating rules](meal-rating-rules.md) and [workout rating rules](workout-rating-rules.md).
 

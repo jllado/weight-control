@@ -516,7 +516,10 @@ test('backend validation and conflict messages are actionable and omit server in
 
 for (const target of ['DAILY', 'WEEKLY']) {
     test(target + ' reflection context returns its exact write shape and field limits next to unchanged read data', async t => {
-        const data = { selectedDate: date, syntheticObservation: 'Context read' };
+        const data = target === 'WEEKLY' ? { summary: { workoutTargets: { schedule: {
+            credited: [{ scheduledDate: from, recordedDate: date, position: 1, name: 'Ride', completionPercent: 75 }],
+            outstanding: [{ scheduledDate: from, position: 2, name: 'Sauna' }], unavailableDates: []
+        } } } } : { selectedDate: date, syntheticObservation: 'Context read' };
         t.mock.method(globalThis, 'fetch', () => Response.json(data));
         const result = await tool('getReflectionContext', { target, date });
         assert.equal(result.isError, false);

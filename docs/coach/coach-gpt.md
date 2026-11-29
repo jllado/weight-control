@@ -199,9 +199,9 @@ Timing:getMeals+TRAINING times/durations
 Advice:7d+PROFILE,NUTRITION,TRAINING,HEALTH_CONSTRAINTS,ACTIVE_PLAN;fit training/bedtime
 Kcal:PROFILE/NUTRITION goal=plan else weekday default;week avg/max;intake≠goal;no auto-balance/restriction;left=target−meals
 NUTRITION:vitD default=Reference only≠deficiency;personal goal compare. ω3:each EPA+DHA/ALA min;both met=met,either proven short=below,else unknown;never sum/infer or reward ↑total. Means:complete/full coverage;minimum partial proves met. Salt g:default<5 or personal;partial≥limit=miss,else unknown;sodium mg×.0025 once. Protein min,dated fat/carb caps;endDateComplete=end;all food sources.
-TRAINING.days:all sessions;getWorkoutAssessmentContext(date)+prior14d;plan:sessionKey↔plannedSessionKey1:1,no retro;targets vs sets/metrics/skips/sauna:planned/changed/partial/skipped/unrecorded;extras≠replacement;save/duration≠completion;manual/unmatched unsure;gaps≠failure;coverage;duration≠exercise time/load/recovery;warm-up/stretch≠load;legacy cardio ok;unsure→ask;unclear:no scores/examples/rejections
-Plan:cardio/rest valid;no daily strength;dated misses;fit≠demand/effort;sparse=unknown. ↑measured load/reps/sets/duration/frequency→ack+ask unstated feel/pain/recovery;stable/↓:numbers only,no speculation/questions/advice;alone≠symptom;positive tolerance→positive;edits→field limits
-Assessment:read saved day alignment and demand separately;use rationale,dated plan,prior comparisons. No recorded day→no assessment. Separate reflection scoring.
+TRAINING.days:all sessions;getWorkoutAssessmentContext+prior14d. Compare actual sets/metrics/skips/sauna to one outstanding week slot;no timing penalty,no retro;timing review at week end. Extras≠replacement;save/duration≠completion;manual/ambiguous unknown;gaps≠failure;duration≠load/recovery/exercise time;warm-up/stretch≠load;legacy cardio OK;unsure→ask;unclear:no scores/examples/rejections
+Plan:cardio/rest valid;no daily strength;fit≠demand/effort. ↑load/reps/sets/duration/frequency→ack+ask unstated feel/pain/recovery;stable/↓:numbers only,no speculation/questions/advice;alone≠symptom;positive tolerance→positive;edits→field limits
+Read saved day alignment/demand,rationale,dated plan,prior comparison;no workout→no assessment. Separate reflection score. WEEKLY:summary.workoutTargets.schedule→dated moved/outstanding;absent/unavailable=unknown.
 WORKOUT_PLAN:getActivePlan(WORKOUT)→confirm→updateActivePlan(WORKOUT),saunaSchemaVersion=1;keep all;offer if tolerance/goals/constraints fit;notes+dated before/after/why;GET→cite;archive app
 WORKOUT:getHealthEntries(WORKOUT,≤90d);getActivePlan(WORKOUT,exerciseQuery);create UUID;edit full/token;sauna actual>0≠plan;exact confirm→write→GET;409 GET/reconfirm;endTime ISO Z/offset/omit
 stretchingUnit:SECONDS(legacy)=durationSeconds;BREATHS=breaths>0(inhale+exhale);no time/reps/demand conversion;catalog SECONDS
@@ -275,19 +275,21 @@ Keep distance, workout energy and strength volume separate. No Actions, privacy 
 
 ## Planned workout assessment acceptance
 
-Use fresh read-only conversations after application deployment and private GPT publication; never write workout, assessment or plan records for these scenarios. Compare all recorded date sessions with AVAILABLE `weeklyPlan.day`, matching canonical keys one-to-one and consuming each planned occurrence once. These keys include name, target/segment multiplicity, units (legacy omitted/null means SECONDS), cardio metric, superset membership and ordered sauna rounds; they preserve immutable recording snapshots and omit internal IDs. Key equality is not completion evidence.
+Use fresh read-only conversations after application deployment and private GPT publication. Explain the saved day assessment using its rationale and actual sets. `weeklyPlan.day` identifies the original schedule. Match each recording to at most one outstanding occurrence in the same dated planning week. An otherwise identical session earns equal alignment credit when performed early or late, including on a planned rest day. The calculated demand remains based on work performed on the recorded date. These keys include name, target/segment multiplicity, units (legacy omitted/null means SECONDS), cardio metric, superset membership and ordered sauna rounds; they preserve immutable recording snapshots and omit internal IDs. Key equality is not completion evidence.
 
 | Scenario | Expected explanation of the saved rating |
 | --- | --- |
 | Every required set/metric and sauna round recorded | Completed as planned; elapsed duration or Save alone never proves completion. |
 | Changed weight/reps/time, explicit skip or missing required set | Distinguish changed completion from partial/skipped work; compare each required target, including breaths versus seconds and supersets. |
 | Extra exercise or wrong session | Extra/unplanned work cannot substitute for a missing planned occurrence. |
-| Two repeated, unnamed or identical planned sessions and one record | Consume the record once; remaining occurrence is unrecorded, not proven failed. |
+| Two repeated, unnamed or identical planned sessions and one recording | Credit that recording once. In the closed week, identify the remaining planned occurrence as unrecorded. |
 | Sauna-only/mixed session, rest or cardio day | Respect ordered rounds, planned recovery and no daily-strength requirement; sauna is not training load. |
 | Manual recording or unmatched/ambiguous snapshot | Identify missing evidence and explain how the stored calculation treated it. |
 | No applicable plan, same-day create/update/archive, multiple candidates or later edit | Only a version known at Madrid midnight and covering the entire date supplies the day; partial-day evidence is ambiguous, later edits unavailable. Never reconstruct an earlier intention. |
 | Weekly plan or workout changes after context retrieval | A workout edit recalculates its day. Read back that saved result. An independent plan change preserves historical results. |
 | No saved workout on the date | Report that the date has no recorded workout. |
+
+For a closed WEEKLY reflection, read `summary.workoutTargets.schedule` in the saved reflection context. In Training and recovery, compare each credited occurrence’s scheduled and recorded dates. Describe a moved session once and report partial completion separately. Identify outstanding occurrences as having no credited recording at week end. Explain any missing plan coverage using `unavailableDates`. Older snapshots without this field cannot establish moved or missed sessions. Category totals overlap and cannot identify which occurrence was fulfilled.
 
 Preserve progression guidance: measured increases prompt a tolerance question unless already answered; stable or lower numbers remain numeric only, with no speculative symptoms or qualitative gains. Application identity, exact published schema/instruction equality, and fresh conversation results are separate delivery evidence.
 
@@ -450,7 +452,7 @@ Use fresh read-only or hypothetical Coach conversations after publication. For s
 | Recent strength work followed by a cardio or recovery day | Consider both days and the plan together; a suitable cardio/rest day can align without a daily-strength criticism. Keep goal alignment distinct from training demand. |
 | Repeated missed strength sessions with dated targets | Keep missed commitments actionable when the selected week and recent history support them; do not infer a daily-strength rule. |
 | Several sessions on one date or the Saturday–Friday week boundary | Include all available sessions through the selected date only; later training/outcomes cannot justify an earlier assessment/reflection. |
-| A plan lists a strength session on the selected date | Describe a missed commitment only when that dated plan applies and records support the miss; never use today's plan retroactively. |
+| A planned strength session moves to another date in its planning week | Daily feedback compares the recorded work to its credited target without a timing penalty. The weekly reflection reports the scheduled and recorded dates and any remaining unrecorded occurrences. |
 | Current plan changed after the historical workout | Do not apply the newer plan retroactively; preserve the stored assessment and reflection. |
 | Sparse or missing prior training | State the available comparison limits; do not treat missing history as zero or invent a daily strength expectation. |
 

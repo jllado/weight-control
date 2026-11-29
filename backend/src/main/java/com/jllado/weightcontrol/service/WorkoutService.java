@@ -192,8 +192,7 @@ public class WorkoutService {
         workout.setUpdatedAt(Instant.now());
         Workout saved = repository.save(workout);
         routineAutomationService.reconcile(user);
-        if (!previousDate.equals(request.workoutDate())) assessments.refresh(user, previousDate);
-        assessments.refresh(user, request.workoutDate());
+        assessments.refresh(user, previousDate, request.workoutDate());
         return saved;
     }
 
