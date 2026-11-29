@@ -39,9 +39,12 @@
           </GuidedExerciseSummary>
           <small class="guided-active-help">Active time · excludes rest and pauses. Estimates are rough.</small>
           <div class="guided-exercise-times"><span v-if="session.guidedTimer" role="timer" aria-live="off" :aria-label="`${session.phaseLabel} elapsed time`">Phase {{ session.phaseElapsed }} · includes rest</span><span class="guided-exercise-time" role="timer" aria-live="off">Exercise time {{ session.exerciseElapsed }}</span><span class="guided-estimate">Estimated total {{ session.currentExerciseEstimate }}</span></div>
-          <div class="guided-rest-row"><span v-if="session.restActive" class="guided-rest-status" role="timer" aria-live="off" :aria-label="`Rest timer ${session.restTimerLabel}`">Rest · {{ session.restTimerLabel }}</span><div v-else class="guided-current-rest"><label for="guided-current-rest">Rest after each set (seconds)</label><InputNumber inputId="guided-current-rest" :modelValue="session.currentRestDuration" :min="0" :max="2147483647" :maxFractionDigits="0" :useGrouping="false" aria-describedby="guided-current-rest-help" @update:modelValue="session.updateCurrentRestDuration" /><small id="guided-current-rest-help">0 means no rest. This workout only.</small></div><div class="guided-set-actions"><Button v-if="!session.restActive" ref="restNowButton" label="Rest now" icon="pi pi-clock" class="p-button-outlined" @click="restNow" /><Button ref="restButton" :label="session.restActive ? 'View rest timer' : session.restPrepared ? 'Choose rest' : 'Complete set'" :icon="session.restActive || session.restPrepared ? 'pi pi-clock' : 'pi pi-check'" @click="openRest" /></div></div>
-          <div class="action-group guided-move-actions" aria-label="Move on from this exercise"><Button ref="skipButton" label="Skip" icon="pi pi-ban" class="p-button-outlined" :disabled="session.restPrepared" @click="requestMove('Skip')" /><Button ref="removeButton" label="Remove" class="p-button-outlined" :disabled="session.restPrepared" @click="requestMove('Remove')" /></div>
-          <div class="action-group guided-back-actions"><Button v-if="session.guidedWorkoutState.draft.currentStep > 0" label="Back" class="p-button-outlined" @click="session.backOneStep" /></div>
+          <div class="guided-rest-row"><span v-if="session.restActive" class="guided-rest-status" role="timer" aria-live="off" :aria-label="`Rest timer ${session.restTimerLabel}`">Rest · {{ session.restTimerLabel }}</span><div class="guided-set-actions"><Button v-if="!session.restActive" ref="restNowButton" label="Rest now" icon="pi pi-clock" class="p-button-outlined" @click="restNow" /><Button ref="restButton" :label="session.restActive ? 'View rest timer' : session.restPrepared ? 'Choose rest' : 'Complete set'" :icon="session.restActive || session.restPrepared ? 'pi pi-clock' : 'pi pi-check'" @click="openRest" /></div></div>
+          <div class="guided-secondary-actions">
+            <Button v-if="session.guidedWorkoutState.draft.currentStep > 0" label="Back" class="p-button-outlined" @click="session.backOneStep" />
+            <Button ref="moreActionsButton" label="More actions" icon="pi pi-ellipsis-h" class="p-button-text" aria-haspopup="menu" :aria-expanded="moveMenuOpen" :aria-controls="moveMenuOpen ? 'guided-move-menu_list' : undefined" :disabled="session.restPrepared" @click="$refs.moveMenu.toggle($event)" />
+            <Menu ref="moveMenu" id="guided-move-menu" aria-label="More actions" :model="moveActions" popup @show="moveMenuOpen = true" @hide="moveMenuOpen = false" />
+          </div>
           <GuidedExerciseSummary v-if="session.nextStep" next :line="session.nextLine" :setIndex="session.nextStep.segmentIndex" :target="session.describeSegment(session.nextPlannedSegment || session.nextLine.segments[session.nextStep.segmentIndex])" :plannedTarget="!!session.nextPlannedSegment" :timeLabel="session.nextDurationBased ? 'Planned duration' : 'Estimated set time'" :timeValue="session.nextDurationBased ? session.formatElapsed(session.nextPlannedSegment.durationSeconds * 1000) : session.nextSetEstimate" />
           <details class="guided-progress-details"><summary>Exercise progress</summary><table class="guided-exercise-progress"><caption>Exercises by phase</caption><thead><tr><th scope="col">Type</th><th scope="col">Done</th><th scope="col">Now</th><th scope="col">Ahead</th></tr></thead><tbody><tr v-for="row in session.exerciseProgress" :key="row.key"><th scope="row">{{ row.label }}</th><td>{{ row.done }}</td><td>{{ row.now }}</td><td>{{ row.ahead }}</td></tr></tbody></table></details>
         </template>
@@ -120,16 +123,16 @@
     </template>
     <template #footer><div class="action-group"><Button label="Apply" icon="pi pi-check" @click="applyEdit" /><Button label="Cancel" class="p-button-secondary" @click="session.editDialog = false" /></div></template>
   </Dialog>
-  <Dialog v-model:visible="session.restDialog" :header="session.restActive ? 'Rest' : session.currentStep ? 'Rest after this set?' : 'Rest after this workout?'" @after-hide="restoreRestFocus" appendTo="body" :modal="true" :style="{width: 'min(460px, 96vw)'}">
+  <Dialog :visible="session.restDialog" @update:visible="session.closeRest" :header="session.restNowSetup ? 'Rest now' : session.restActive ? 'Rest' : session.currentStep ? 'Rest after this set?' : 'Rest after this workout?'" @after-hide="restoreRestFocus" appendTo="body" :modal="true" :style="{width: 'min(460px, 96vw)'}">
     <section class="guided-rest" aria-label="Rest timer">
       <template v-if="session.restActive">
         <p role="status">Rest · {{ session.restTimer.paused ? 'Paused' : 'Running' }}</p><strong class="guided-rest-countdown" role="timer" aria-live="off" :aria-label="`Rest timer ${session.restTimerLabel}`">{{ session.restTimerLabel }}</strong>
         <div class="action-group"><Button label="+30 sec" class="p-button-outlined" @click="session.addRestTime" /><Button v-if="session.guidedTimer && session.currentStep" :label="session.guidedTimer.runningPhase ? 'Pause' : 'Resume'" :icon="session.guidedTimer.runningPhase ? 'pi pi-pause' : 'pi pi-play'" class="p-button-outlined" @click="session.toggleTimer" /><Button v-else :label="session.restTimer.paused ? 'Resume rest' : 'Pause rest'" class="p-button-outlined" @click="session.toggleRestPause" /></div>
       </template>
-      <div v-else class="guided-rest-settings"><label for="guided-rest-duration">Rest duration (seconds)</label><InputNumber inputId="guided-rest-duration" v-model="session.restDuration" :min="0" :max="2147483647" :maxFractionDigits="0" :useGrouping="false" @update:modelValue="session.updateRestDuration" /><div class="action-group"><Button label="+30 sec" class="p-button-outlined" @click="session.addRestTime" /><Button label="Start rest" icon="pi pi-clock" @click="session.startRest" :disabled="!(session.restDuration > 0)" /></div></div>
-      <p v-if="session.restActive">Rest is excluded from set time. Closing this dialog keeps the active countdown running.</p><p v-else-if="session.currentStep">The set is recorded. Closing this dialog saves the rest choice for later.</p><p v-else>The workout is recorded. Closing this dialog saves the rest choice for later.</p>
+      <div v-else class="guided-rest-settings"><label for="guided-rest-duration">Rest duration (seconds)</label><InputNumber inputId="guided-rest-duration" v-model="session.restDuration" :min="0" :max="2147483647" :maxFractionDigits="0" :useGrouping="false" /><div v-if="!session.restNowSetup" class="action-group"><Button label="+30 sec" class="p-button-outlined" @click="session.addRestTime" /><Button label="Start rest" icon="pi pi-clock" @click="session.startRest" :disabled="!(session.restDuration > 0)" /></div></div>
+      <p v-if="session.restNowSetup">This duration applies to the current exercise in this workout.</p><p v-else-if="session.restActive">Rest is excluded from set time. Closing this dialog keeps the active countdown running.</p><p v-else-if="session.currentStep">The set is recorded. Closing this dialog saves the rest choice for later.</p><p v-else>The workout is recorded. Closing this dialog saves the rest choice for later.</p>
     </section>
-    <template #footer><div class="action-group"><Button v-if="session.restActive" label="Continue" icon="pi pi-arrow-right" @click="session.continueRest" :disabled="session.restTimer.paused || (session.currentStep && session.guidedTimer && !session.guidedTimer.runningPhase)" /><Button v-else label="Continue without rest" class="p-button-outlined" icon="pi pi-arrow-right" @click="session.continueRest" /><Button :label="session.restActive ? 'Close' : 'Decide later'" class="p-button-secondary" @click="session.closeRest" /></div></template>
+    <template #footer><div v-if="session.restNowSetup" class="action-group"><Button label="Start rest" icon="pi pi-clock" :disabled="session.restDuration == null" @click="session.startRest" /><Button label="Cancel" class="p-button-secondary" @click="session.closeRest" /></div><div v-else class="action-group"><Button v-if="session.restActive" label="Continue" icon="pi pi-arrow-right" @click="session.continueRest" :disabled="session.restTimer.paused || (session.currentStep && session.guidedTimer && !session.guidedTimer.runningPhase)" /><Button v-else label="Continue without rest" class="p-button-outlined" icon="pi pi-arrow-right" @click="session.continueRest" /><Button :label="session.restActive ? 'Close' : 'Decide later'" class="p-button-secondary" @click="session.closeRest" /></div></template>
   </Dialog>
   <WorkoutEditor v-if="session.editWorkoutDialog" :show="true" :guided_edit="true" :guided_review="session.reviewing || !session.currentStep" :fixed_date="true" :workout="session.editorWorkout" @onApply="session.applyWorkoutEdit" @onClose="closeWorkoutEdit" />
 </template>
@@ -141,9 +144,17 @@ import WorkoutEditor from './WorkoutEditor.vue';
 export default {
   name: 'GuidedWorkoutPage',
   inject: ['guidedWorkout'],
-  data() { return {removeRouteGuard: null, restFocusTarget: 'restButton', movePrompt: null, actionHelp: {minimize: 'Return to Workouts with the floating panel; timing and screen lock continue.', close: 'Return to Workouts and release editing and screen lock; the draft and timers remain.'}}; },
+  data() { return {removeRouteGuard: null, restFocusTarget: 'restButton', movePrompt: null, moveMenuOpen: false, actionHelp: {minimize: 'Return to Workouts with the floating panel; timing and screen lock continue.', close: 'Return to Workouts and release editing and screen lock; the draft and timers remain.'}}; },
   components: {GuidedExerciseSummary, ExercisePicture, SaunaRoundsEditor, WorkoutEditor},
-  computed: {session() { return this.guidedWorkout; }},
+  computed: {
+    session() { return this.guidedWorkout; },
+    moveActions() {
+      return [
+        {label: 'Skip', icon: 'pi pi-ban', command: () => this.requestMove('Skip')},
+        {label: 'Remove', icon: 'pi pi-trash', command: () => this.requestMove('Remove')}
+      ];
+    }
+  },
   methods: {
     requestMove(action) {
       const line = this.session.currentLine;
@@ -153,10 +164,9 @@ export default {
       this.movePrompt = {action, exerciseName: line.exerciseName, message};
     },
     async cancelMove() {
-      const trigger = this.movePrompt.action === 'Skip' ? 'skipButton' : 'removeButton';
       this.movePrompt = null;
       await this.$nextTick();
-      this.restoreFocus(trigger);
+      this.restoreFocus('moreActionsButton');
     },
     async confirmMove() {
       if (this.movePrompt.action === 'Skip') this.session.markExerciseSkipped();
@@ -227,8 +237,6 @@ h1 { font-size: 1.5rem; margin: 0; overflow-wrap: anywhere; }
 .guided-set-time-danger { background-color: #e91224; color: #ffffff; }
 .guided-active-help { display: block; color: #59636e; margin-top: .5rem; }
 .guided-rest-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; margin: .75rem 0; padding: .75rem 0; border-top: 1px solid #d6d6d6; border-bottom: 1px solid #d6d6d6; color: #59636e; }
-.guided-current-rest { display: grid; gap: .25rem; max-width: 100%; }
-.guided-current-rest .p-inputnumber { width: 9rem; max-width: 100%; }
 .guided-set-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: .5rem; flex: 1 1 100%; }
 .guided-set-actions :deep(.p-button) { min-width: 0; justify-content: center; }
 .guided-final-rest-actions { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .75rem 0; }
@@ -239,8 +247,7 @@ h1 { font-size: 1.5rem; margin: 0; overflow-wrap: anywhere; }
 .guided-exercise-progress { width: 100%; margin-top: .5rem; border-collapse: collapse; font-size: .875rem; text-align: center; }
 .guided-exercise-progress th, .guided-exercise-progress td { padding: .2rem .35rem; border-bottom: 1px solid #e1e4e7; }
 .guided-exercise-progress th:first-child { text-align: left; }
-.guided-move-actions, .guided-back-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: .5rem 0; }
-.guided-move-actions :deep(.p-button), .guided-back-actions :deep(.p-button) { min-width: 0; justify-content: center; }
+.guided-secondary-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin: .5rem 0; }
 .guided-actions { --action-min-width: 9rem; margin-top: 1rem; padding-top: .75rem; border-top: 1px solid #d6d6d6; }
 .guided-workout-page :deep(.p-button-label) { word-break: normal; overflow-wrap: normal; }
 .guided-fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: .5rem .75rem; }
