@@ -40,7 +40,7 @@
           <small class="guided-active-help">Active time · excludes rest and pauses. Estimates are rough.</small>
           <div class="guided-exercise-times"><span v-if="session.guidedTimer" role="timer" aria-live="off" :aria-label="`${session.phaseLabel} elapsed time`">Phase {{ session.phaseElapsed }} · includes rest</span><span class="guided-exercise-time" role="timer" aria-live="off">Exercise time {{ session.exerciseElapsed }}</span><span class="guided-estimate">Estimated total {{ session.currentExerciseEstimate }}</span></div>
           <div class="guided-rest-row"><span v-if="session.restActive" class="guided-rest-status" role="timer" aria-live="off" :aria-label="`Rest timer ${session.restTimerLabel}`">Rest · {{ session.restTimerLabel }}</span><div v-else class="guided-current-rest"><label for="guided-current-rest">Rest after each set (seconds)</label><InputNumber inputId="guided-current-rest" :modelValue="session.currentRestDuration" :min="0" :max="2147483647" :maxFractionDigits="0" :useGrouping="false" aria-describedby="guided-current-rest-help" @update:modelValue="session.updateCurrentRestDuration" /><small id="guided-current-rest-help">0 means no rest. This workout only.</small></div><div class="guided-set-actions"><Button v-if="!session.restActive" ref="restNowButton" label="Rest now" icon="pi pi-clock" class="p-button-outlined" @click="restNow" /><Button ref="restButton" :label="session.restActive ? 'View rest timer' : session.restPrepared ? 'Choose rest' : 'Complete set'" :icon="session.restActive || session.restPrepared ? 'pi pi-clock' : 'pi pi-check'" @click="openRest" /></div></div>
-          <div class="action-group guided-move-actions" aria-label="Move on from this exercise"><Button label="Skip" icon="pi pi-ban" class="p-button-outlined" :disabled="session.restPrepared" @click="session.markExerciseSkipped" /><Button label="Remove" class="p-button-outlined" :disabled="session.restPrepared" @click="session.moveOnWithoutLogging" /></div>
+          <div class="action-group guided-move-actions" aria-label="Move on from this exercise"><Button ref="skipButton" label="Skip" icon="pi pi-ban" class="p-button-outlined" :disabled="session.restPrepared" @click="requestMove('Skip')" /><Button ref="removeButton" label="Remove" class="p-button-outlined" :disabled="session.restPrepared" @click="requestMove('Remove')" /></div>
           <div class="action-group guided-back-actions"><Button v-if="session.guidedWorkoutState.draft.currentStep > 0" label="Back" class="p-button-outlined" @click="session.backOneStep" /></div>
           <GuidedExerciseSummary v-if="session.nextStep" next :line="session.nextLine" :setIndex="session.nextStep.segmentIndex" :target="session.describeSegment(session.nextPlannedSegment || session.nextLine.segments[session.nextStep.segmentIndex])" :plannedTarget="!!session.nextPlannedSegment" :timeLabel="session.nextDurationBased ? 'Planned duration' : 'Estimated set time'" :timeValue="session.nextDurationBased ? session.formatElapsed(session.nextPlannedSegment.durationSeconds * 1000) : session.nextSetEstimate" />
           <details class="guided-progress-details"><summary>Exercise progress</summary><table class="guided-exercise-progress"><caption>Exercises by phase</caption><thead><tr><th scope="col">Type</th><th scope="col">Done</th><th scope="col">Now</th><th scope="col">Ahead</th></tr></thead><tbody><tr v-for="row in session.exerciseProgress" :key="row.key"><th scope="row">{{ row.label }}</th><td>{{ row.done }}</td><td>{{ row.now }}</td><td>{{ row.ahead }}</td></tr></tbody></table></details>
@@ -76,6 +76,13 @@
     </template>
     <p v-else role="status">No guided workout draft. Start a workout from Workouts.</p>
   </section>
+  <Dialog v-if="movePrompt" :visible="true" :header="`${movePrompt.action} ${movePrompt.exerciseName}?`" class="guided-move-dialog" appendTo="body" :modal="true" :style="{width: 'min(420px, 96vw)'}" @update:visible="cancelMove">
+    <p>{{ movePrompt.message }}</p>
+    <template #footer><div class="action-group">
+      <Button :label="movePrompt.action" :class="movePrompt.action === 'Remove' ? 'p-button-danger' : 'p-button-warning'" @click="confirmMove" />
+      <Button label="Cancel" class="p-button-secondary" autofocus @click="cancelMove" />
+    </div></template>
+  </Dialog>
   <Dialog v-model:visible="session.editDialog" header="Edit current set" @after-hide="restoreFocus('editButton')" appendTo="body" :modal="true" :style="{width: 'min(520px, 96vw)'}">
     <template v-if="session.currentStep && session.editSegment"><h2 class="guided-edit-title">{{ session.currentLine.exerciseName }} · Set {{ session.currentStep.segmentIndex + 1 }}</h2>
           <div class="guided-fields">
@@ -134,10 +141,30 @@ import WorkoutEditor from './WorkoutEditor.vue';
 export default {
   name: 'GuidedWorkoutPage',
   inject: ['guidedWorkout'],
-  data() { return {removeRouteGuard: null, restFocusTarget: 'restButton', actionHelp: {minimize: 'Return to Workouts with the floating panel; timing and screen lock continue.', close: 'Return to Workouts and release editing and screen lock; the draft and timers remain.'}}; },
+  data() { return {removeRouteGuard: null, restFocusTarget: 'restButton', movePrompt: null, actionHelp: {minimize: 'Return to Workouts with the floating panel; timing and screen lock continue.', close: 'Return to Workouts and release editing and screen lock; the draft and timers remain.'}}; },
   components: {GuidedExerciseSummary, ExercisePicture, SaunaRoundsEditor, WorkoutEditor},
   computed: {session() { return this.guidedWorkout; }},
   methods: {
+    requestMove(action) {
+      const line = this.session.currentLine;
+      const count = this.session.unfinishedLineSteps.length;
+      const scope = `${count} remaining ${count === 1 ? 'set' : 'sets'}`;
+      const message = action === 'Skip' ? `Record ${scope} as skipped.` : `Leave ${scope} out of this workout record.`;
+      this.movePrompt = {action, exerciseName: line.exerciseName, message};
+    },
+    async cancelMove() {
+      const trigger = this.movePrompt.action === 'Skip' ? 'skipButton' : 'removeButton';
+      this.movePrompt = null;
+      await this.$nextTick();
+      this.restoreFocus(trigger);
+    },
+    async confirmMove() {
+      if (this.movePrompt.action === 'Skip') this.session.markExerciseSkipped();
+      else this.session.moveOnWithoutLogging();
+      this.movePrompt = null;
+      await this.$nextTick();
+      this.restoreFocus(this.session.currentStep ? 'restButton' : 'reviewButton');
+    },
     restNow() {
       this.restFocusTarget = 'restNowButton';
       this.session.restNow();
@@ -181,6 +208,7 @@ export default {
 </script>
 <style scoped>
 .guided-workout-page { max-width: 42rem; margin: 0 auto; padding: 0 1rem 1rem; }
+.guided-move-dialog :deep(.p-dialog-title) { min-width: 0; overflow-wrap: anywhere; }
 .guided-page-header { display: flex; align-items: flex-start; justify-content: space-between; gap: .5rem; }
 .guided-page-header > div:first-child { min-width: 0; }
 h1 { font-size: 1.5rem; margin: 0; overflow-wrap: anywhere; }

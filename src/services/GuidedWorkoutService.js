@@ -1,6 +1,7 @@
 import {reactive} from 'vue';
 import dayjs from 'dayjs';
-import {createPhaseTimer, pausePhaseTimer, switchPhaseTimer, workoutPhases, roundedPhaseMinutes} from './WorkoutTimerService';
+import {readWorkoutDraft, loadLockedWorkoutDraft, moveWorkoutDraft, touchesWorkoutDraft} from './WorkoutDraftHandoff';
+import {timerState, createPhaseTimer, pausePhaseTimer, switchPhaseTimer, workoutPhases, roundedPhaseMinutes} from './WorkoutTimerService';
 
 export const guidedWorkoutState = reactive({draft: null, editor: null, resumeRequest: 0, discardRequest: 0, startRequest: 0, startSource: null});
 let storageKey;
@@ -18,11 +19,11 @@ export function selectGuidedWorkoutAccount(email) {
     accountGeneration += 1;
     closeGuidedWorkoutEditor();
     storageKey = email ? `guided-workout-v1:${email}` : null;
-    guidedWorkoutState.draft = storageKey ? JSON.parse(localStorage.getItem(storageKey) || 'null') : null;
+    guidedWorkoutState.draft = storageKey ? readWorkoutDraft(storageKey) : null;
 }
 
 window.addEventListener('storage', event => {
-    if (storageKey && event.key === storageKey && !guidedWorkoutState.editor) guidedWorkoutState.draft = JSON.parse(event.newValue || 'null');
+    if (storageKey && !guidedWorkoutState.editor && touchesWorkoutDraft(storageKey, event.key)) guidedWorkoutState.draft = readWorkoutDraft(storageKey);
 });
 
 export async function openGuidedWorkoutEditor(editor) {
@@ -42,7 +43,9 @@ export async function openGuidedWorkoutEditor(editor) {
         return new Promise((resolve, reject) => {
             editorReleased = navigator.locks.request(`${key}:editor`, {ifAvailable: true}, async lock => {
                 if (!lock || generation !== accountGeneration) { resolve(false); return; }
-                guidedWorkoutState.draft = JSON.parse(localStorage.getItem(key) || 'null');
+                const loaded = await loadLockedWorkoutDraft(key);
+                if (loaded.busy || generation !== accountGeneration) { resolve(false); return; }
+                guidedWorkoutState.draft = loaded.draft;
                 guidedWorkoutState.editor = editor;
                 await new Promise(release => { releaseEditor = release; resolve(true); });
             }).catch(reject);
@@ -96,10 +99,18 @@ export function guidedWorkoutSteps(workout) {
     return steps;
 }
 
+export function unfinishedGuidedSteps(draft, steps = guidedWorkoutSteps(draft.workout)) {
+    // Older unopened drafts have only a cursor until ensureGuidedDraftIdentity migrates them.
+    if (!draft.completedSegmentKeys) return steps.slice(draft.currentStep || 0);
+    const completed = new Set(draft.completedSegmentKeys);
+    return steps.filter(step => !completed.has(draft.workout.lines[step.lineIndex].segments[step.segmentIndex].guidedSegmentKey));
+}
+
 export function guidedWorkoutProgressLabel(draft) {
     const steps = guidedWorkoutSteps(draft.workout);
     if (!steps.length) return draft.workout.saunaSession ? 'Sauna rounds · Ready to review' : 'Ready to review';
-    return `${Math.min((draft.currentStep || 0) + 1, steps.length)} of ${steps.length} sets`;
+    const completed = steps.length - unfinishedGuidedSteps(draft, steps).length;
+    return `${Math.min(completed + 1, steps.length)} of ${steps.length} sets`;
 }
 
 export function guidedWorkoutExerciseProgress(draft) {
@@ -109,22 +120,16 @@ export function guidedWorkoutExerciseProgress(draft) {
         {key: 'cardio', label: 'Cardio', phase: 'cardioMinutes', done: 0, now: 0, ahead: 0},
         {key: 'stretching', label: 'Stretching', phase: 'stretchingMinutes', done: 0, now: 0, ahead: 0}
     ];
-    const stepsByLine = new Map();
     const steps = guidedWorkoutSteps(draft.workout);
-    steps.forEach((step, stepIndex) => {
-        if (!stepsByLine.has(step.lineIndex)) stepsByLine.set(step.lineIndex, []);
-        stepsByLine.get(step.lineIndex).push(stepIndex);
-    });
-    const cursor = draft.currentStep || 0;
-
-    stepsByLine.forEach((stepIndexes, lineIndex) => {
-        const line = draft.workout.lines[lineIndex];
-        const phase = guidedPhaseKey(line);
+    const unfinishedLines = new Set(unfinishedGuidedSteps(draft, steps).map(step => step.lineIndex));
+    const currentLine = steps[draft.currentStep || 0]?.lineIndex;
+    for (const lineIndex of new Set(steps.map(step => step.lineIndex))) {
+        const phase = guidedPhaseKey(draft.workout.lines[lineIndex]);
         const row = rows.find(candidate => candidate.phase === phase);
-        if (lineIndex === steps[cursor]?.lineIndex) row.now += 1;
-        else if (stepIndexes.some(stepIndex => stepIndex > cursor)) row.ahead += 1;
-        else if (stepIndexes.some(stepIndex => stepIndex < cursor)) row.done += 1;
-    });
+        if (lineIndex === currentLine) row.now += 1;
+        else if (unfinishedLines.has(lineIndex)) row.ahead += 1;
+        else row.done += 1;
+    }
 
     return rows;
 }
@@ -189,6 +194,11 @@ function guidedEditEstimate(line, segment, planned) {
 }
 
 export function applyGuidedWorkoutEdit(draft, form, now = Date.now()) {
+    reconcileGuidedEdit(draft, form, now);
+    persist();
+}
+
+function reconcileGuidedEdit(draft, form, now) {
     ensureGuidedDraftIdentity(draft);
     const oldSteps = guidedWorkoutSteps(draft.workout);
     const oldExecutionKeys = oldSteps.map(step => draft.workout.lines[step.lineIndex].segments[step.segmentIndex].guidedSegmentKey);
@@ -200,7 +210,7 @@ export function applyGuidedWorkoutEdit(draft, form, now = Date.now()) {
         const line = draft.workout.lines[elapsedTimer.lineIndex];
         const elapsed = elapsedTimer.pendingMilliseconds + (elapsedTimer.startedAt == null ? 0 : Math.max(0, now - elapsedTimer.startedAt));
         line.exerciseElapsedBySegment[elapsedTimer.segmentIndex] = elapsed;
-        line.exerciseDurationMilliseconds = line.exerciseElapsedBySegment.reduce((sum, value) => sum + (value || 0), 0);
+        line.exerciseDurationMilliseconds = exerciseDurationMilliseconds(line);
     }
     const oldSegmentByKey = new Map(draft.workout.lines.flatMap(line => line.segments.map((segment, index) => [segment.guidedSegmentKey, {line, segment, elapsed: line.exerciseElapsedBySegment[index] || 0, estimate: draft.estimatedSecondsByLine[draft.workout.lines.indexOf(line)][index]}])));
     const oldLineByKey = new Map(draft.workout.lines.map(line => [line.guidedLineKey, line]));
@@ -210,6 +220,7 @@ export function applyGuidedWorkoutEdit(draft, form, now = Date.now()) {
         guidedLineKey: line.guidedLineKey || keyForGuidedEdit(),
         imageUrl: line.imageUrl ?? oldLineByKey.get(line.guidedLineKey)?.imageUrl,
         exerciseDurationMilliseconds: oldLineByKey.get(line.guidedLineKey)?.exerciseDurationMilliseconds || 0,
+        unassignedExerciseMilliseconds: oldLineByKey.get(line.guidedLineKey)?.unassignedExerciseMilliseconds,
         exerciseElapsedBySegment: [],
         omitFromActual: false,
         segments: line.segments.map(segment => {
@@ -238,7 +249,7 @@ export function applyGuidedWorkoutEdit(draft, form, now = Date.now()) {
     }));
     lines.forEach(line => {
         line.exerciseElapsedBySegment = line.segments.map(segment => oldSegmentByKey.get(segment.guidedSegmentKey)?.elapsed || 0);
-        line.exerciseDurationMilliseconds = line.exerciseElapsedBySegment.reduce((sum, value) => sum + value, 0);
+        line.exerciseDurationMilliseconds = exerciseDurationMilliseconds(line);
     });
     const completed = new Set(draft.completedSegmentKeys);
     const nextDraft = {
@@ -281,19 +292,21 @@ export function applyGuidedWorkoutEdit(draft, form, now = Date.now()) {
         else if (draft.timer?.runningPhase && draft.timer.runningPhase !== currentPhase) switchPhaseTimer(draft.timer, currentPhase, now);
     }
     Object.assign(draft, nextDraft);
-    persist();
 }
 
 export function saveGuidedWorkoutDraft() { persist(); }
 
 export function prepareManualWorkoutTransfer(source, now = Date.now()) {
     const draft = JSON.parse(JSON.stringify(source));
+    ensureGuidedDraftIdentity(draft);
+    const runningPhase = draft.timer?.runningPhase;
     const exerciseTimer = draft.exerciseTimer;
     if (exerciseTimer.lineIndex != null && exerciseTimer.segmentIndex != null) {
         const line = draft.workout.lines[exerciseTimer.lineIndex];
-        line.exerciseElapsedBySegment[exerciseTimer.segmentIndex] = exerciseTimer.pendingMilliseconds
-            + (exerciseTimer.startedAt == null ? 0 : Math.max(0, now - exerciseTimer.startedAt));
-        line.exerciseDurationMilliseconds = line.exerciseElapsedBySegment.reduce((sum, value) => sum + (value || 0), 0);
+        if (exerciseTimer.startedAt != null) exerciseTimer.pendingMilliseconds += Math.max(0, now - exerciseTimer.startedAt);
+        exerciseTimer.startedAt = null;
+        line.exerciseElapsedBySegment[exerciseTimer.segmentIndex] = exerciseTimer.pendingMilliseconds;
+        line.exerciseDurationMilliseconds = exerciseDurationMilliseconds(line);
     }
     if (draft.timer) pausePhaseTimer(draft.timer, now);
     const phases = draft.timer ? roundedPhaseMinutes(draft.timer) : {};
@@ -306,7 +319,86 @@ export function prepareManualWorkoutTransfer(source, now = Date.now()) {
             return {...line, exerciseDurationSeconds: Math.floor(line.exerciseDurationMilliseconds / 1000),
                 sets: line.trackingMode === 'CARDIO' ? [] : segments, intervals: line.trackingMode === 'CARDIO' ? segments : []};
         })};
-    return {workout, timer: draft.timer};
+    const rest = draft.restTimer;
+    if (rest && !rest.paused) rest.pausedRemainingMilliseconds = Math.max(0, rest.endsAt - now);
+    return {workout, timer: draft.timer, guidedResume: {draft, runningPhase}};
+}
+// Transferred drafts created before guided checkpoints retain the recording key,
+// per-set pending/skip flags and phase totals, but only a per-line exercise total.
+function legacyManualCheckpoint(form) {
+    const workout = {workoutDate: form.workoutDate, plannedTargets: form.plannedTargets || [], lines: []};
+    return {workout, recordingKey: form.recordingKey, currentStep: 0, completedSegmentKeys: [],
+        plannedTargetsBySegmentKey: {}, estimatedSecondsByLine: [], exerciseTimer: {}, restTimer: null};
+}
+
+export function exerciseDurationMilliseconds(line) {
+    return line.exerciseElapsedBySegment.reduce((sum, value) => sum + (value || 0), line.unassignedExerciseMilliseconds || 0);
+}
+
+function restoredGuidedDraft(manual, form, timing, now) {
+    const resume = manual.guidedResume;
+    const draft = resume ? JSON.parse(JSON.stringify(resume.draft)) : legacyManualCheckpoint(form);
+    const reviewing = resume ? draft.reviewing ?? !guidedWorkoutSteps(draft.workout).length : null;
+    const savedEnd = draft.workout.endTime;
+    const completed = new Set();
+    form.lines.forEach(line => line.segments.forEach(segment => {
+        if (segment.guidedSegmentKey && !segment.skipped && !segment.pendingGuided) completed.add(segment.guidedSegmentKey);
+    }));
+    reconcileGuidedEdit(draft, form, now);
+    if (!resume) draft.workout.lines.forEach((line, index) => {
+        const source = form.lines[index];
+        line.unassignedExerciseMilliseconds = (source.exerciseDurationSeconds || 0) * 1000;
+        line.exerciseDurationMilliseconds = exerciseDurationMilliseconds(line);
+        const targets = draft.workout.plannedTargets.filter(target => target.exerciseName === line.exerciseName);
+        if (targets.length === 1 && targets[0].segments.length === line.segments.length) {
+            line.segments.forEach((segment, i) => { draft.plannedTargetsBySegmentKey[segment.guidedSegmentKey] = targets[0].segments[i]; });
+        }
+    });
+    const steps = guidedWorkoutSteps(draft.workout);
+    const nextIndex = steps.findIndex(step => !completed.has(draft.workout.lines[step.lineIndex].segments[step.segmentIndex].guidedSegmentKey));
+    const current = steps[nextIndex];
+    draft.completedSegmentKeys = [...completed];
+    draft.currentStep = current ? nextIndex : steps.length;
+    draft.reviewing = !current && (reviewing ?? true);
+    Object.assign(draft.workout, timing, {endTime: current ? null : form.endTimeManual ? timing.endTime : savedEnd ?? null});
+    const phase = manual.runningPhase || (!resume?.phaseChanged && resume?.runningPhase);
+    if (resume?.draft.timer || !resume || resume.phaseChanged || Object.values(manual.elapsed).some(Boolean)) {
+        draft.timer = {elapsed: {...manual.elapsed}, runningPhase: manual.runningPhase, startedAt: manual.startedAt};
+        pausePhaseTimer(draft.timer, now);
+        if (phase && (current || draft.restTimer)) {
+            const key = draft.restTimer ? phase : guidedPhaseKey(draft.workout.lines[current.lineIndex]);
+            switchPhaseTimer(draft.timer, key, now);
+        }
+    }
+    if (draft.restTimer) {
+        const rest = draft.restTimer;
+        if (resume.phaseChanged) rest.paused = !manual.runningPhase;
+        if (!rest.paused) {
+            rest.endsAt = now + rest.pausedRemainingMilliseconds;
+            rest.pausedRemainingMilliseconds = null;
+        }
+    }
+    draft.exerciseTimer = {lineIndex: current?.lineIndex ?? null, segmentIndex: current?.segmentIndex ?? null,
+        pendingMilliseconds: current ? draft.workout.lines[current.lineIndex].exerciseElapsedBySegment[current.segmentIndex] : 0,
+        startedAt: current && !draft.reviewing && !draft.restTimer && draft.timer?.runningPhase ? now : null};
+    return draft;
+}
+
+export async function returnManualWorkoutToGuided(editor, form, timing) {
+    const manual = timerState.draft;
+    if (timerState.editor !== editor || !manual?.form.recordingKey) return false;
+    if (!await openGuidedWorkoutEditor(editor)) throw new Error('This guided workout is open in another tab. Close it there first.');
+    try {
+        if (guidedWorkoutState.editor !== editor || timerState.editor !== editor || timerState.draft !== manual) return false;
+        if (guidedWorkoutState.draft) throw new Error('Close or finish the existing guided workout before switching.');
+        const draft = restoredGuidedDraft(manual, form, timing, Date.now());
+        moveWorkoutDraft(storageKey, draft);
+        guidedWorkoutState.draft = draft;
+        timerState.draft = null;
+        return true;
+    } finally {
+        closeGuidedWorkoutEditor(editor);
+    }
 }
 export function discardGuidedWorkoutDraft() { guidedWorkoutState.draft = null; persist(); }
 export function discardSavedGuidedWorkoutDraft(email, recordingKey) {
