@@ -1,6 +1,6 @@
 # Real Health Data Beta Readiness Plan
 
-**29 November 2026.** The scoped application beta is in implementation. Technical acceptance, privacy review and the owner’s decision on inviting real participants are pending.
+**29 November 2026.** The invite-only application is deployed on the existing production site. The owner’s invitation list was empty at verification. The [release evidence](todo.md#production-verification-on-29-november-2026) covers synthetic accounts, deployment and a live browser check. External privacy review and a decision on real participants remain pending.
 
 ## Scope
 

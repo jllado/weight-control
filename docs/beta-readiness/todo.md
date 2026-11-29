@@ -1,10 +1,23 @@
 # Real Health Data Beta Readiness TODO
 
-**29 November 2026.** The approved engineering scope uses one production deployment with owner and tester roles. The current work covers account isolation, a bilingual tester experience, export and closure. Privacy sign-off, release evidence and the decision to invite real participants are pending.
+**29 November 2026.** The approved engineering scope uses one production deployment with owner and tester roles. The deployed release covers account isolation, a bilingual tester experience, export and closure. External privacy sign-off, operational readiness items and the decision to invite real participants remain open.
 
 The [readiness plan](plan.md) lists enabled features, API routes, live stores and operator instructions. Unchecked verification items require a recorded result.
 
 For each completed task, record the responsible role, date, candidate/environment, sanitised evidence, and remaining findings in the readiness evidence register. Keep confidential evidence outside Git; do not paste credentials, health records, personal identifiers, or legal advice into this checklist.
+
+## Production verification on 29 November 2026
+
+Engineering verified release commit `94693e83` and source tree `c2df069cd8f057d3c7b3d197bea923673e86a124` on the existing production deployment at 20:40 UTC.
+
+| Check | Evidence |
+| --- | --- |
+| Full release suite | 1,399 backend tests (686 s), 798 browser tests (751 s), two installed-app upgrade tests (29 s) and 58 release-script tests (24 s) passed. Both production artifacts were built from the verified tree. |
+| Synthetic accounts | An isolated MariaDB instance and browser fixtures covered invitation, verified sign-in, account isolation, revocation, live export and transactional deletion. Tests included delayed session responses and sign-out during a pending owner save. |
+| Production deployment | Deployment exited successfully in 111 s. The release verifier passed in 7 s. An independent run of `scripts/verify-deployment.py` confirmed the same tree in the frontend and backend and passed the readiness checks. |
+| Live browser | A fresh browser session reached Google sign-in, switched from English to Español and showed “Idioma”. The signed-in owner opened **Account → Beta invitations** and the list contained zero invitations. |
+
+Production checks used read-only access and a pre-login language selection. Tracking, closure and data-isolation tests used synthetic records. No participant was invited. Independent privacy review, backup/retention procedures and the real-participant release decision remain separate checklist items.
 
 ## 1. Inventory and cohort scope
 
@@ -112,8 +125,8 @@ Dependencies: recorded recruitment Go decision and milestones 1–6 complete.
 - [ ] Obtain privacy-review closure and technical acceptance; document any residual non-blocking risks and their owners.
 - [ ] Confirm readiness evidence, rights-channel operation, administrative access, and incident contacts are current.
 - [ ] Record a dated owner Go/No-go decision for accepting real participant health data; an incomplete blocking requirement means No-go.
-- [ ] Follow the [release skill](../../.agents/skills/release-plan/SKILL.md), including the complete artifact gate for authentication/authorisation or other qualifying changes.
-- [ ] Verify the actual shared deployment’s frontend/backend identities and readiness. Record synthetic A/B and owner evidence against the released candidate and the scope of any live smoke checks.
+- [x] Follow the [release skill](../../.agents/skills/release-plan/SKILL.md), including the complete artifact gate for authentication/authorisation or other qualifying changes.
+- [x] Verify the actual shared deployment’s frontend/backend identities and readiness. Record synthetic A/B and owner evidence against the released candidate and the scope of any live smoke checks.
 - [ ] Invite only the approved cohort after the gate passes and record ongoing retention and incident responsibilities.
 
 Completion requires a verified shared deployment, professional review and an owner decision for the approved data and participants. Marketplace distribution has its own workstream.
