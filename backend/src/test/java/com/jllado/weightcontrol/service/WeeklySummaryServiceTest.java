@@ -44,6 +44,8 @@ import com.jllado.weightcontrol.domain.SicknessSeverity;
 import com.jllado.weightcontrol.domain.SicknessType;
 import com.jllado.weightcontrol.domain.User;
 import com.jllado.weightcontrol.domain.Workout;
+import com.jllado.weightcontrol.domain.WorkoutPlan;
+import com.jllado.weightcontrol.domain.WorkoutPlanDay;
 import com.jllado.weightcontrol.domain.WorkoutLine;
 import com.jllado.weightcontrol.domain.WorkoutSegment;
 import com.jllado.weightcontrol.domain.Exercise;
@@ -287,7 +289,8 @@ class WeeklySummaryServiceTest {
             .filter(card -> card.label().equals("Back pain"))
             .findFirst().orElseThrow();
 
-        assertEquals(12, snapshot.schemaVersion());
+        assertEquals(13, snapshot.schemaVersion());
+        assertEquals(periodStart.datesUntil(friday.plusDays(1)).toList(), snapshot.workoutTargets().schedule().unavailableDates());
         assertTrue(saved.getSnapshotJson().contains("\"subjectLabel\":\"Goblet squat\""));
         assertEquals(List.of("Heaviest load — Goblet squat", "Highest weight", "Longest routine streak — Evening stretch"),
             new WeeklySummaryEmailViewFactory().create(user, snapshot, null, "https://weight.example").records().stream()
@@ -452,6 +455,81 @@ class WeeklySummaryServiceTest {
         verify(savedSummaryRepository).save(saved.capture());
         assertEquals(friday, saved.getValue().getFridayDate());
         verifyNoInteractions(mailSender);
+    }
+
+    @Test
+    void weeklyReflectionKeepsMovedAndOutstandingSessionsAfterPlanAndHistoryChange() throws Exception {
+        var user = user();
+        var friday = LocalDate.parse("2026-11-27");
+        var saturday = friday.minusDays(6);
+        var plan = new WorkoutPlan();
+        plan.setStartDate(saturday);
+        plan.setReviewDate(friday);
+        plan.setCreatedAt(saturday.minusDays(1).atStartOfDay(DateTimes.USER_ZONE).toInstant());
+        plan.setUpdatedAt(plan.getCreatedAt());
+        var sauna = new WorkoutPlanDay.Session("Sauna", null, List.of(), true, List.of(10));
+        var early = new WorkoutPlanDay.Session("Early sauna", null, List.of(), true, List.of(8));
+        var introduced = new WorkoutPlanDay.Session("Introduced sauna", null, List.of(), true, List.of(12));
+        plan.setDays(saturday.datesUntil(friday.plusDays(1)).map(date -> {
+            var sessions = date.equals(saturday) ? List.of(sauna, sauna) : date.equals(friday) ? List.of(early) : List.<WorkoutPlanDay.Session>of();
+            return new WorkoutPlanDay(date.getDayOfWeek(), sessions.isEmpty(), sessions);
+        }).toList());
+        plan.getPreviousVersions().add(plan.currentVersion());
+        plan.setUpdatedAt(friday.minusDays(1).atTime(10, 0).atZone(DateTimes.USER_ZONE).toInstant());
+        plan.setDays(plan.getDays().stream().map(day -> day.day() == friday.getDayOfWeek()
+            ? new WorkoutPlanDay(day.day(), false, "Updated note", List.of(early, introduced)) : day).toList());
+        when(workoutPlans.findAssessmentCandidates(eq(user), eq(friday), any(), any())).thenReturn(List.of(plan));
+
+        var moved = new Workout();
+        moved.setWorkoutDate(friday);
+        moved.setPlannedSessionName(sauna.name());
+        moved.setSaunaSession(true);
+        moved.setPlannedSaunaRoundsMinutes(sauna.saunaRoundsMinutes());
+        moved.setSaunaRoundsMinutes(List.of(5));
+        var previousWeek = new Workout();
+        previousWeek.setWorkoutDate(saturday.minusDays(1));
+        previousWeek.setSaunaSession(true);
+        previousWeek.setSaunaRoundsMinutes(List.of(10));
+        var monday = saturday.plusDays(2);
+        var earlyWorkouts = List.of(early, introduced).stream().map(session -> {
+            var workout = new Workout();
+            workout.setWorkoutDate(monday);
+            workout.setPlannedSessionName(session.name());
+            workout.setSaunaSession(true);
+            workout.setPlannedSaunaRoundsMinutes(session.saunaRoundsMinutes());
+            workout.setSaunaRoundsMinutes(session.saunaRoundsMinutes());
+            return workout;
+        }).toList();
+        when(workoutRepository.findByUserAndWorkoutDateBetweenOrderByWorkoutDateAsc(eq(user), any(), eq(friday)))
+            .thenReturn(List.of(previousWeek, earlyWorkouts.getFirst(), earlyWorkouts.getLast(), moved));
+        when(snapshotService.getReadOnly(eq(user), any())).thenAnswer(call -> status(call.getArgument(1)));
+        when(userRepository.findByIdForUpdate(user.getId())).thenReturn(Optional.of(user));
+        when(savedSummaryRepository.save(any())).thenAnswer(call -> call.getArgument(0));
+        var summaries = service(properties(true));
+        var saved = summaries.createForFriday(user, friday, friday.plusDays(1));
+        when(savedSummaryRepository.findByUserAndFridayDate(user, friday)).thenReturn(Optional.of(saved));
+        var reflections = new WeeklyReflectionService(savedSummaryRepository, weeklyReflectionRepository, summaries,
+            properties(true), null, null);
+        plan.setDays(List.of());
+        moved.setSaunaRoundsMinutes(List.of(10));
+        clearInvocations(workoutPlans, workoutRepository);
+
+        var schedule = reflections.getContext(user, friday).summary().workoutTargets().schedule();
+        assertEquals(List.of(new WorkoutWeekAllocation.CreditedSession(friday, monday, 1, "Early sauna", 100),
+            new WorkoutWeekAllocation.CreditedSession(saturday, friday, 1, "Sauna", 50)), schedule.credited());
+        assertEquals(List.of(new WorkoutWeekAllocation.OutstandingSession(saturday, 2, "Sauna"),
+            new WorkoutWeekAllocation.OutstandingSession(friday, 2, "Introduced sauna")), schedule.outstanding());
+        assertFalse(saved.getSnapshotJson().contains("knownSince"));
+        assertTrue(schedule.unavailableDates().isEmpty());
+
+        var mapper = new ObjectMapper().findAndRegisterModules();
+        var legacy = (ObjectNode) mapper.readTree(saved.getSnapshotJson());
+        legacy.put("schemaVersion", 12);
+        ((ObjectNode) legacy.get("workoutTargets")).remove("schedule");
+        saved.setSnapshotJson(legacy.toString());
+        assertNull(reflections.getContext(user, friday).summary().workoutTargets().schedule());
+        assertEquals(legacy.toString(), saved.getSnapshotJson());
+        verifyNoInteractions(workoutPlans, workoutRepository);
     }
 
     @Test
@@ -1075,7 +1153,7 @@ class WeeklySummaryServiceTest {
             new ObjectMapper().findAndRegisterModules(),
             properties,
             mock(WeeklyNutritionSnapshotService.class),
-            mock(WeeklyWorkoutTargetService.class),
+            new WeeklyWorkoutTargetService(workoutPlans),
             workoutPlans
         );
     }

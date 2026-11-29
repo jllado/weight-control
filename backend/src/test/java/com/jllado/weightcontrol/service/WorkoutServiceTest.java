@@ -299,7 +299,7 @@ class WorkoutServiceTest {
     }
 
     @Test
-    void updateDeletesTheSavedAssessment() {
+    void updateRefreshesTheWorkoutWeek() {
         User user = new User();
         user.setId(1L);
         Workout workout = new Workout();
@@ -323,7 +323,7 @@ class WorkoutServiceTest {
 
         service.update(user, 9L, request);
 
-        verify(assessments).refresh(user, workout.getWorkoutDate());
+        verify(assessments).refresh(user, workout.getWorkoutDate(), request.workoutDate());
     }
 
     @Test

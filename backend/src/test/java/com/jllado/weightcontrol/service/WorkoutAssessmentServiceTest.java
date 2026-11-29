@@ -283,7 +283,7 @@ class WorkoutAssessmentServiceTest {
         var session = new WorkoutPlanDay.Session(null, "Recovery", List.of(target), true, List.of(12, 8));
         var sauna = new WorkoutPlanDay.Session("Sauna", null, List.of(), true, List.of(10));
         var weekly = weeklyPlan(List.of(session, session, sauna));
-        when(workoutPlanRepository.findAssessmentCandidates(org.mockito.ArgumentMatchers.eq(user), org.mockito.ArgumentMatchers.eq(WORKOUT_DATE), any(), any())).thenReturn(List.of(weekly));
+        when(workoutPlanRepository.findAssessmentCandidates(org.mockito.ArgumentMatchers.eq(user), org.mockito.ArgumentMatchers.eq(PlanningWeekService.period(user, WORKOUT_DATE).end()), any(), any())).thenReturn(List.of(weekly));
         var original = WorkoutPlanSessionEvidence.snapshot(target);
         workout.setPlannedTargets(List.of(original));
         workout.setPlannedSaunaRoundsMinutes(List.of(12, 8));
@@ -304,7 +304,7 @@ class WorkoutAssessmentServiceTest {
     @Test
     void multipleLifecycleCandidatesAreAmbiguousAndDoNotExposeAnExpectedDay() {
         givenCurrentContext();
-        when(workoutPlanRepository.findAssessmentCandidates(org.mockito.ArgumentMatchers.eq(user), org.mockito.ArgumentMatchers.eq(WORKOUT_DATE), any(), any()))
+        when(workoutPlanRepository.findAssessmentCandidates(org.mockito.ArgumentMatchers.eq(user), org.mockito.ArgumentMatchers.eq(PlanningWeekService.period(user, WORKOUT_DATE).end()), any(), any()))
             .thenReturn(List.of(weeklyPlan(List.of()), weeklyPlan(List.of())));
         var evidence = service.getContext(user, WORKOUT_DATE, null).weeklyPlan();
         assertEquals("AMBIGUOUS", evidence.evidenceStatus());
@@ -340,17 +340,17 @@ class WorkoutAssessmentServiceTest {
     void changingAnApplicableWeeklyVersionOrCreatingOneRejectsTheFetchedToken() {
         givenCurrentContext();
         var weekly = weeklyPlan(List.of());
-        when(workoutPlanRepository.findAssessmentCandidates(org.mockito.ArgumentMatchers.eq(user), org.mockito.ArgumentMatchers.eq(WORKOUT_DATE), any(), any()))
+        when(workoutPlanRepository.findAssessmentCandidates(org.mockito.ArgumentMatchers.eq(user), org.mockito.ArgumentMatchers.eq(PlanningWeekService.period(user, WORKOUT_DATE).end()), any(), any()))
             .thenReturn(List.of(weekly));
         var before = service.getContext(user, WORKOUT_DATE, null);
         var original = new SaveWorkoutAssessmentRequest(8, 6, "Aligned recovery.", "Recorded work.", "Keep tracking.", "Follow the plan.", before.planUpdatedAt(), before.workoutContextToken(), true);
         weekly.setUpdateToken("new-weekly-version");
         assertThrows(BadRequestException.class, () -> service.save(user, WORKOUT_DATE, null, original));
-        when(workoutPlanRepository.findAssessmentCandidates(org.mockito.ArgumentMatchers.eq(user), org.mockito.ArgumentMatchers.eq(WORKOUT_DATE), any(), any()))
+        when(workoutPlanRepository.findAssessmentCandidates(org.mockito.ArgumentMatchers.eq(user), org.mockito.ArgumentMatchers.eq(PlanningWeekService.period(user, WORKOUT_DATE).end()), any(), any()))
             .thenReturn(List.of());
         var unavailable = service.getContext(user, WORKOUT_DATE, null);
         var withoutPlan = new SaveWorkoutAssessmentRequest(8, 6, "Recorded work.", "Recorded work.", "Keep tracking.", "Follow the plan.", unavailable.planUpdatedAt(), unavailable.workoutContextToken(), true);
-        when(workoutPlanRepository.findAssessmentCandidates(org.mockito.ArgumentMatchers.eq(user), org.mockito.ArgumentMatchers.eq(WORKOUT_DATE), any(), any()))
+        when(workoutPlanRepository.findAssessmentCandidates(org.mockito.ArgumentMatchers.eq(user), org.mockito.ArgumentMatchers.eq(PlanningWeekService.period(user, WORKOUT_DATE).end()), any(), any()))
             .thenReturn(List.of(weekly));
         assertThrows(BadRequestException.class, () -> service.save(user, WORKOUT_DATE, null, withoutPlan));
         org.mockito.Mockito.verify(assessmentRepository, org.mockito.Mockito.never()).saveAndFlush(any());
@@ -383,7 +383,7 @@ class WorkoutAssessmentServiceTest {
         var weekly = weeklyPlan(List.of());
         weekly.setCreatedAt(Instant.parse(created)); weekly.setUpdatedAt(Instant.parse(updated));
         weekly.setArchivedAt(archived == null ? null : Instant.parse(archived));
-        when(workoutPlanRepository.findAssessmentCandidates(org.mockito.ArgumentMatchers.eq(user), org.mockito.ArgumentMatchers.eq(WORKOUT_DATE), any(), any()))
+        when(workoutPlanRepository.findAssessmentCandidates(org.mockito.ArgumentMatchers.eq(user), org.mockito.ArgumentMatchers.eq(PlanningWeekService.period(user, WORKOUT_DATE).end()), any(), any()))
             .thenReturn(List.of(weekly));
         var evidence = service.getContext(user, WORKOUT_DATE, null).weeklyPlan();
         assertEquals(status, evidence.evidenceStatus());
@@ -434,7 +434,7 @@ class WorkoutAssessmentServiceTest {
         var both = List.of(workout, second);
         assertEquals(8, WorkoutRatingRules.calculate(both, weekly, WorkoutRatingRules.load(both), List.of()).alignment());
         var single = List.of(workout);
-        assertEquals(5, WorkoutRatingRules.calculate(single, weekly, WorkoutRatingRules.load(single), List.of()).alignment());
+        assertEquals(6, WorkoutRatingRules.calculate(single, weekly, WorkoutRatingRules.load(single), List.of()).alignment());
         assertEquals(6, WorkoutRatingRules.calculate(single, WorkoutPlanEvidenceResolver.resolve(WORKOUT_DATE, List.of()),
             WorkoutRatingRules.load(single), List.of()).alignment());
     }
@@ -545,6 +545,9 @@ class WorkoutAssessmentServiceTest {
         workout.setSaunaRoundsMinutes(List.of(10));
         givenCurrentContext();
         plan.setUpdatedAt(WORKOUT_DATE.plusDays(1).atStartOfDay(com.jllado.weightcontrol.util.DateTimes.USER_ZONE).toInstant());
+        var period = PlanningWeekService.period(user, WORKOUT_DATE);
+        when(workoutRepository.findByUserAndWorkoutDateBetweenOrderByWorkoutDateAsc(user, period.start(), period.end()))
+            .thenReturn(List.of(workout));
         service.refresh(user, WORKOUT_DATE);
         var stored = org.mockito.ArgumentCaptor.forClass(WorkoutAssessment.class);
         verify(assessmentRepository).save(stored.capture());

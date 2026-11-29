@@ -321,6 +321,14 @@ test('weekly review v10 adds optional frozen rules, precise nutrition and dated 
     for (const period of ['current', 'previous', 'yearAgo']) {
         assert.equal(models.WeeklyWorkoutTargets.properties[period].$ref, '#/components/schemas/WeeklyWorkoutTargetPeriod');
     }
+    assert.ok(!models.WeeklyWorkoutTargets.required.includes('schedule'));
+    assert.deepEqual(models.WeeklyWorkoutTargets.properties.schedule.oneOf, [{$ref: '#/components/schemas/WeeklyWorkoutSchedule'}, {type: 'null'}]);
+    const schedule = models.WeeklyWorkoutSchedule;
+    assert.deepEqual(schedule.required, ['credited', 'outstanding', 'unavailableDates']);
+    assert.deepEqual(schedule.properties.credited.items.required, ['scheduledDate', 'recordedDate', 'position', 'name', 'completionPercent']);
+    assert.deepEqual(schedule.properties.credited.items.properties.completionPercent.type, ['integer', 'null']);
+    assert.deepEqual(schedule.properties.outstanding.items.required, ['scheduledDate', 'position', 'name']);
+    assert.equal(schedule.properties.unavailableDates.items.format, 'date');
     const plan = models.WeeklyWorkoutTargetPeriod;
     assert.equal(plan.properties.days.items.properties.evidence.$ref, '#/components/schemas/AssessmentWeeklyPlan');
     for (const field of ['totalSessions', 'strengthSessions', 'cardioSessions', 'stretchingSessions', 'saunaSessions', 'activeCardioSeconds']) {
