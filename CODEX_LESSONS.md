@@ -1,5 +1,7 @@
 # Weight Control lessons
 
+- A rescheduled blood pressure reminder can still appear in the bell the day after its scheduled date. Use its pending notification ID for Snooze and Change time. Open the recording form with the actual measurement time and let the saved reading complete the routine. Verify next-day actions, cancellation, a failed save, and reopening the link after a successful save.
+
 - Prefer short button labels. Use a single verb when the dialog makes its meaning clear. For example, **Apply** saves a set edit and **Restart** saves it and restarts the preparation countdown. Check that both actions are easy to distinguish on a phone.
 
 - Keep preparation separate from active exercise time. Persist its deadline and use that instant to start the next set when a backgrounded tab wakes. Check an early start, a reload spanning the deadline, and a switch between exercises after optional rest. Consecutive intervals of the same exercise should continue directly.

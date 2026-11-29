@@ -560,7 +560,7 @@ function routineReminderDashboard(date, routinesDone = 0) {
     };
 }
 
-async function mockRoutineReminderHome(page, initialRoutines, {requiresLogin = false, snoozeExpires = false, pushEnabled = false, initialMoods = [], initialBackPainEpisodes = [], initialNotifications = [], initialWeights = null, initialBloodPressures = [], medicationDose = null, today = madridDate(), dashboardLoad = Promise.resolve(), checkinDelay = 0} = {}) {
+async function mockRoutineReminderHome(page, initialRoutines, {requiresLogin = false, snoozeExpires = false, pushEnabled = false, initialMoods = [], initialBackPainEpisodes = [], initialNotifications = [], initialWeights = null, initialBloodPressures = [], bloodPressureRoutineNotificationId = null, medicationDose = null, today = madridDate(), dashboardLoad = Promise.resolve(), checkinDelay = 0} = {}) {
     let routines = initialRoutines.map(item => ({...item, reminders: item.reminders.map(reminder => ({...reminder})), times: [...item.times]}));
     let moods = initialMoods.map(item => ({...item}));
     let backPainEpisodes = initialBackPainEpisodes.map(item => ({...item}));
@@ -694,7 +694,7 @@ async function mockRoutineReminderHome(page, initialRoutines, {requiresLogin = f
             const payload = request.postDataJSON();
             const bloodPressure = {id: bloodPressures.length + 1, ...payload, lostUpper: 0, lostLower: 0};
             bloodPressures = [bloodPressure, ...bloodPressures];
-            notifications = notifications.filter(notification => notification.type !== 'BLOOD_PRESSURE');
+            notifications = notifications.filter(notification => notification.type !== 'BLOOD_PRESSURE' && notification.id !== bloodPressureRoutineNotificationId);
             return route.fulfill({contentType: 'application/json', body: JSON.stringify({result: bloodPressure, recordAchievements: []})});
         }
         const checkinMatch = path.match(/^\/api\/routines\/(\d+)\/checkins$/);
@@ -5425,6 +5425,157 @@ test('weight notification opens an actual-date form and clears after saving', as
     await expect(dialog).not.toBeVisible();
     await expect(page.getByRole('button', {name: '0 pending notifications'})).toBeVisible();
     await expect(page).toHaveURL('/');
+});
+
+test.describe('weekly blood pressure routine reminder', () => {
+    const date = '2026-08-22';
+    const actionUrl = `/?routineReminderId=1&routineReminderDate=${date}&routineReminderScheduleId=10&notificationId=80`;
+    const assignment = {...routine(1, 'Check blood pressure', null), cadence: 'WEEKLY',
+        reminders: [{id: 10, day: 'SATURDAY', time: '05:15:00'}]};
+    const notification = {id: 80, type: 'ROUTINE', title: 'Routine reminder', message: assignment.name,
+        reminderDate: date, availableAt: `${date}T05:15:00+02:00`, actionUrl};
+
+    test.beforeEach(async ({page}) => {
+        await page.clock.setFixedTime(new Date(`${date}T09:13:00+02:00`));
+    });
+
+    test('opens the form from the push link and bell, and resolves only after a successful save', async ({page}, testInfo) => {
+        await mockRoutineReminderHome(page, [{...assignment, automaticTrigger: 'BLOOD_PRESSURE_MEASUREMENT', automaticCompletionEnabled: true}], {
+            today: date, initialNotifications: [notification], bloodPressureRoutineNotificationId: notification.id
+        });
+        const writes = [];
+        page.on('request', request => {
+            const path = new URL(request.url()).pathname;
+            if (request.method() === 'POST' && /^\/api\/(blood-pressures|routines\/|notifications\/)/.test(path)) writes.push({path, data: request.postDataJSON()});
+        });
+        const reminder = page.getByRole('dialog', {name: 'Routine reminder'});
+        const form = page.getByRole('dialog', {name: 'Blood Pressure'});
+        const bell = page.getByRole('button', {name: '1 pending notification', exact: true, includeHidden: true});
+
+        async function openForm(entry) {
+            await expect(reminder.getByText(assignment.name, {exact: true})).toBeVisible();
+            await expect(reminder.getByText('05:15', {exact: true})).toBeVisible();
+            for (const name of ['Change time', 'Snooze', 'Record', 'Cancel']) {
+                await expect(reminder.getByRole('button', {name, exact: true})).toBeInViewport();
+            }
+            await reminder.screenshot({path: testInfo.outputPath(`weekly-blood-pressure-reminder-${entry}.png`)});
+            await reminder.getByRole('button', {name: 'Record', exact: true}).click();
+            await expect(form).toBeVisible();
+            await expect(reminder).not.toBeVisible();
+            expect(writes).toEqual([]);
+        }
+
+        await page.setViewportSize({width: 393, height: 851});
+        await openSpaRoute(page, actionUrl);
+        await openForm('push');
+        await form.getByRole('button', {name: 'Cancel'}).click();
+        await expect(form).not.toBeVisible();
+        await expect(bell).toBeVisible();
+
+        await page.setViewportSize({width: 1280, height: 800});
+        await bell.click();
+        await page.locator('.notification-panel').getByRole('button', {name: /Check blood pressure/}).click();
+        await openForm('bell');
+        let rejectSave = true;
+        await page.route('**/api/blood-pressures', route => {
+            if (route.request().method() === 'POST' && rejectSave) {
+                rejectSave = false;
+                return route.fulfill({status: 503, json: {message: 'Unable to save this reading'}});
+            }
+            return route.fallback();
+        });
+        await form.locator('#upper input').fill('123');
+        await form.locator('#lower input').fill('81');
+        await form.getByRole('button', {name: 'Save'}).click();
+        await expect(page.getByText(/Unable to save this reading/)).toBeVisible();
+        await expect(form.locator('#upper input')).toHaveValue('123');
+        await expect(form.locator('#lower input')).toHaveValue('81');
+        await expect(bell).toBeAttached();
+        await expect(form.getByRole('button', {name: 'Save'})).toBeEnabled();
+        expect(writes.map(write => write.path)).toEqual(['/api/blood-pressures']);
+
+        await form.getByRole('button', {name: 'Save'}).click();
+        await expect(form).not.toBeVisible();
+        await expect(page.getByRole('button', {name: '0 pending notifications'})).toBeVisible();
+        await expect(page).toHaveURL('/');
+        expect(writes.map(write => write.path)).toEqual(['/api/blood-pressures', '/api/blood-pressures']);
+        expect(writes[1].data).toEqual(writes[0].data);
+        expect(writes[1].data).toMatchObject({upper: 123, lower: 81});
+        expect(madridDate(new Date(writes[1].data.date))).toBe(date);
+        const saved = await page.evaluate(async () => (await fetch('/api/blood-pressures')).json());
+        expect(saved).toEqual([expect.objectContaining(writes[1].data)]);
+    });
+
+    const sunday = '2026-08-23';
+    const sundayReadingTime = new Date(`${sunday}T12:30:00+02:00`);
+
+    async function openPendingSaturdayReminderOnSunday(page) {
+        await page.clock.setFixedTime(sundayReadingTime);
+        await mockRoutineReminderHome(page, [{...assignment, automaticTrigger: 'BLOOD_PRESSURE_MEASUREMENT', automaticCompletionEnabled: true}], {
+            today: sunday, initialNotifications: [{...notification, availableAt: `${date}T11:00:00+02:00`}], bloodPressureRoutineNotificationId: notification.id
+        });
+        await openSpaRoute(page, actionUrl);
+        const reminder = page.getByRole('dialog', {name: 'Routine reminder'});
+        await expect(reminder.getByText('11:00', {exact: true})).toBeVisible();
+        return reminder;
+    }
+
+    test('records a pending Saturday occurrence on Sunday and ignores its resolved link', async ({page}) => {
+        const reminder = await openPendingSaturdayReminderOnSunday(page);
+        await reminder.getByRole('button', {name: 'Record', exact: true}).click();
+        const form = page.getByRole('dialog', {name: 'Blood Pressure'});
+        const readingDate = form.locator('.p-calendar input');
+        await expect(readingDate).toBeEditable();
+        await expect(readingDate).toHaveValue(/^23\/08\/2026 /);
+        await form.locator('#upper input').fill('122');
+        await form.locator('#lower input').fill('78');
+        await form.getByRole('button', {name: 'Save'}).click();
+        await expect(form).not.toBeVisible();
+        await expect(page.getByRole('button', {name: '0 pending notifications'})).toBeVisible();
+
+        await page.goto(actionUrl);
+        await expect(page).toHaveURL('/');
+        await expect(reminder).not.toBeVisible();
+        await expect(form).not.toBeVisible();
+        const readings = await page.evaluate(async () => (await fetch('/api/blood-pressures')).json());
+        expect(readings).toEqual([expect.objectContaining({date: sundayReadingTime.toISOString(), upper: 122, lower: 78})]);
+    });
+
+    test('changes a pending Saturday occurrence to a later time on Sunday', async ({page}) => {
+        const reminder = await openPendingSaturdayReminderOnSunday(page);
+        await reminder.getByRole('button', {name: 'Change time', exact: true}).click();
+        await reminder.getByLabel('Time', {exact: true}).fill('14:00');
+        const request = page.waitForRequest(item => item.url().endsWith('/api/notifications/80/reschedule') && item.method() === 'POST');
+        await reminder.getByRole('button', {name: 'Save', exact: true}).click();
+        expect((await request).postDataJSON()).toEqual({date: sunday, time: '14:00'});
+        await expect(page.getByText('Notification rescheduled', {exact: true})).toBeVisible();
+        await expect(reminder).not.toBeVisible();
+    });
+
+    test('snoozes the pending Saturday notification for 15 minutes on Sunday', async ({page}) => {
+        const reminder = await openPendingSaturdayReminderOnSunday(page);
+        const request = page.waitForRequest(item => item.url().endsWith('/api/notifications/80/snooze') && item.method() === 'POST');
+        await reminder.getByRole('button', {name: 'Snooze', exact: true}).click();
+        expect((await request).postDataJSON()).toEqual({minutes: 15});
+        await expect(reminder).not.toBeVisible();
+    });
+
+    for (const [description, automaticTrigger] of [
+        ['a custom routine with the same name', 'NONE'],
+        ['a paused blood pressure assignment', 'BLOOD_PRESSURE_MEASUREMENT']
+    ]) {
+        test(`keeps manual completion for ${description}`, async ({page}) => {
+            await mockRoutineReminderHome(page, [{...assignment, automaticTrigger, automaticCompletionEnabled: false}], {today: date, initialNotifications: [notification]});
+            await openSpaRoute(page, actionUrl);
+            const reminder = page.getByRole('dialog', {name: 'Routine reminder'});
+            await expect(reminder).toBeVisible();
+            await expect(reminder.getByRole('button', {name: 'Record', exact: true})).toHaveCount(0);
+            const checkin = page.waitForRequest(request => request.url().endsWith('/api/routines/1/checkins') && request.method() === 'POST');
+            await reminder.getByRole('button', {name: 'Mark as done'}).click();
+            expect(madridDate(new Date((await checkin).postDataJSON().date))).toBe(date);
+            await expect(page.getByRole('button', {name: '0 pending notifications'})).toBeVisible();
+        });
+    }
 });
 
 test('blood pressure notification opens the fixed Saturday form and clears after saving', async ({page}) => {

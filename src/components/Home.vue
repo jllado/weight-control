@@ -40,7 +40,8 @@
         <div class="action-group">
           <Button v-if="$route.query.notificationId" label="Change time" icon="pi pi-clock" class="p-button-outlined p-button-secondary" @click="begin_notification_reschedule('routine')" />
           <Button label="Snooze" icon="pi pi-clock" class="p-button-outlined p-button-secondary" :loading="routine_reminder_loading_action === 'snooze'" :disabled="(routine_reminder_loading_action === 'snooze') || (routine_reminder_loading_action !== null)" @click="snooze_routine_reminder" />
-          <Button label="Mark as done" icon="pi pi-check" class="routine-reminder-complete-button" :loading="routine_reminder_loading_action === 'complete'" :disabled="(routine_reminder_loading_action === 'complete') || (routine_reminder_loading_action !== null)" @click="complete_routine_reminder" />
+          <Button v-if="routine_records_pressure(routine_reminder)" label="Record" icon="pi pi-check" class="routine-reminder-complete-button" :disabled="routine_reminder_loading_action !== null" @click="record_routine_pressure" />
+          <Button v-else label="Mark as done" icon="pi pi-check" class="routine-reminder-complete-button" :loading="routine_reminder_loading_action === 'complete'" :disabled="(routine_reminder_loading_action === 'complete') || (routine_reminder_loading_action !== null)" @click="complete_routine_reminder" />
           <Button label="Cancel" class="p-button-outlined p-button-secondary" :disabled="routine_reminder_loading_action !== null" @click="close_routine_reminder" />
         </div>
       </div>
@@ -157,7 +158,7 @@
     </template>
   </Dialog>
   <WeightForm :initial_date="measurement_entry?.date" v-model:show="measurement_weight_form_visible" @onSave="save_measurement_entry" @onClose="close_measurement_entry" />
-  <BloodPressureForm :initial_date="measurement_entry?.date" fixed_date v-model:show="measurement_blood_pressure_form_visible" @onSave="save_measurement_entry" @onClose="close_measurement_entry" />
+  <BloodPressureForm :initial_date="measurement_entry?.date" :fixed_date="!measurement_entry?.show_date" v-model:show="measurement_blood_pressure_form_visible" @onSave="save_measurement_entry" @onClose="close_measurement_entry" />
   <div v-if="!this.state.loading" ref="home">
     <PushNotificationPrompt />
     <div class="p-grid p-mt-1" >
@@ -1192,7 +1193,7 @@ import Tag from 'primevue/tag';
 import {nextTick} from 'vue';
 import {userState} from '../state';
 import {BMIStatus, WeightStatus} from "@/model/Weight";
-import Routine from "@/model/Routine";
+import Routine, {RoutineAutomaticTrigger} from "@/model/Routine";
 import routineService from '../services/RoutineService';
 import weightService from '../services/WeightService';
 import summaryService, {TREND_WINDOW_DAYS} from '../services/MeasuresSummaryService';
@@ -1893,7 +1894,8 @@ export default {
         const instant = new Date(notification.availableAt);
         const parts = new Intl.DateTimeFormat('en-GB', {timeZone: 'Europe/Madrid', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'}).formatToParts(instant);
         const part = key => parts.find(value => value.type === key).value;
-        this.notification_reschedule_date = notification.reminderDate;
+        this.notification_reschedule_date = type === 'routine' && this.routine_records_pressure(this.routine_reminder)
+            ? madrid_date() : notification.reminderDate;
         this.notification_reschedule_time = `${part('hour')}:${part('minute')}`;
         this.notification_reschedule_type = type;
       } catch (error) {
@@ -1963,14 +1965,28 @@ export default {
 
       const routine = this.routines.find(candidate => String(candidate.id) === String(reminderId));
       const reminder = routine?.reminders.find(candidate => String(candidate.id) === String(reminderScheduleId));
-      if (reminderDate !== madrid_date(new Date()) || !reminder || this.is_routine_done_on(routine, reminderDate)) {
+      if (!reminder) {
+        await this.clear_routine_reminder_query();
+        return;
+      }
+
+      const pending = await this.load_active_notification_time();
+      const pressureReminder = this.routine_records_pressure(routine);
+      if (pressureReminder && this.$route.query.notificationId) {
+        if (pending === undefined) return;
+        const route = pending?.type === 'ROUTINE' ? new URL(pending.actionUrl, window.location.origin).searchParams : null;
+        if (route?.get('routineReminderId') !== reminderId || route.get('routineReminderScheduleId') !== reminderScheduleId
+            || pending.reminderDate !== reminderDate) {
+          await this.clear_routine_reminder_query();
+          return;
+        }
+      } else if (reminderDate !== madrid_date() || (pressureReminder ? routine.isDone(new Date()) : this.is_routine_done_on(routine, reminderDate))) {
         await this.clear_routine_reminder_query();
         return;
       }
 
       this.routine_reminder = routine;
       this.routine_reminder_schedule = reminder;
-      await this.load_active_notification_time();
       this.routine_reminder_snooze_minutes = 15;
       this.routine_reminder_visible = true;
     },
@@ -2009,11 +2025,10 @@ export default {
     async snooze_routine_reminder() {
       this.routine_reminder_loading_action = 'snooze';
       try {
-        const result = await routineService.snoozeReminder(
-            this.routine_reminder.id,
-            this.routine_reminder_schedule.id,
-            this.routine_reminder_snooze_minutes
-        );
+        const notificationId = this.$route.query.notificationId;
+        const result = this.routine_records_pressure(this.routine_reminder) && notificationId
+            ? await inAppNotificationService.snooze(notificationId, this.routine_reminder_snooze_minutes)
+            : await routineService.snoozeReminder(this.routine_reminder.id, this.routine_reminder_schedule.id, this.routine_reminder_snooze_minutes);
         const duration = this.routine_reminder_snooze_options.find(option => option.value === this.routine_reminder_snooze_minutes).label;
         const summary = result.nextReminderAt ? `Routine reminder snoozed for ${duration}` : 'This reminder will not fire again today';
         this.$toast.add({severity: 'success', summary, life: 3000});
@@ -2023,6 +2038,14 @@ export default {
       } finally {
         this.routine_reminder_loading_action = null;
       }
+    },
+    routine_records_pressure(routine) {
+      return routine?.automatic_trigger === RoutineAutomaticTrigger.BLOOD_PRESSURE_MEASUREMENT && routine.automatic_completion_enabled;
+    },
+    async record_routine_pressure() {
+      this.measurement_entry = {type: 'blood-pressure', date: new Date(), show_date: this.$route.query.routineReminderDate !== madrid_date()};
+      this.measurement_blood_pressure_form_visible = true;
+      await this.close_routine_reminder();
     },
     async complete_routine_reminder() {
       this.routine_reminder_loading_action = 'complete';
