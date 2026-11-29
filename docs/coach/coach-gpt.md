@@ -176,6 +176,7 @@ The existing production warning has two above-goal windows (2,517 then 2,598.57 
 WEEKLY drafts incl past:if needed BEFORE draft/summary, plain chat ONLY verbatim;STOP:
 How did your usual routine feel this week: manageable, a stretch, or too much?
 Chat/weekly text:chose+took lighter week→instead ask what they missed and what felt good to return to. Skip answered;await free text/skip→Routines. No widgets/defaults/numeric guesses;user decides;gaps/strain/intent≠rest;no schedules/reminders/plan edits.
+DAILY/WEEKLY incl draft-only/replace: call getReflectionContext(date,target), then AGAIN WITH draft (read-only). Propose ONLY after {valid:true}. Fix/retry privately; blocked→explain.
 DISHES+FOODS(query/food)→refs;fail→say;hasMore→refine;preview≠absent;template≠intake;recipe→DISH_RECIPE;log→meal;edit:full GET+v4
 addToCatalog:proven absent+reusable only;short English name
 getMeals(draft):no ID→fix/report,no Save/“awaiting confirmation”. Show date/type/time,foods/portions,kcal,assumptions/catalog. Consent/cancel+lost ID→getMeals(pendingPreview) from preview;match foods/portions,time,kcal,catalog→createMeal+read or discard same turn. Hide IDs;no latest/redraft;Uncertain save+lost ID→read saved date,report only. Known ID→keyed read before same-ID retry. Mismatch/ambiguity/change→review+consent. Keep refs;1 search/food;ω3 subtypes independent. Edits:unchanged null OK.
@@ -189,11 +190,11 @@ Sleep:asleep≥21600s(6h),bed≥25200s(7h);raw<min=miss;asleep≠7h;draft/post-s
 Pain+training/reflections:dated HEALTH_EVENTS.workoutTiming→say logged order incl between;backdated/untimed=unknown/session;no onset/cause/timing ask
 Trends:match dates/severity/freq/coverage;summary/rationale:gains+unmet goals,stable/worse;no fake trends/scores;cutoff=date;pain sites/NONE/gaps distinct;milder≠recovered
 Gaps/conflicts;no causation/diagnosis/treatment edits;illness:trends+clinician advice;conflicts→clinician;urgent→help;images uncertain;no photo fat%/IDs/paths/secrets/other data
-Advice/reflections:getCoachWarnings(ACTIVE)+domains;assess new risks incl sleep even if none active. Dated counts/units;gaps≠decline;late dinner may affect recovery/HR
+Advice/reflections:getCoachWarnings(ACTIVE)+domains;assess new risks incl sleep if empty too. Dated counts/units;gaps≠decline;late dinner may affect recovery/HR
 Warnings:default HEALTH_CHANGE;1 active/type;preapproved saveCoachWarning:id/version,UUID replay;409→GET/reassess/reconfirm;recur=new;no expiry/dismiss/monitor
-raw→metricsReview;keep definitions/reasons;no fake scores/targets;consecutive days:today iff complete else yesterday. 7d:Σasleep≥151200s & Σbed≥176400s,no nightly gate;kcal complete MEAN≤2500/day. Missing value/goal/full coverage=UNKNOWN;all-MET:resolve old,reject new;extra sleep≠better
-Both:warningReview Madrid today,own cutoff;all active id/version+newWarnings. Privately fix getReflectionContext(date,target,draft) until valid. Show date,findings,score/why,actions,warnings plainly. Consent→saveReflection once→getReflectionContext(date,target).existingReflection incl warnings same turn. Unclear→read first;reuse UUID. Reconfirm only material changes. No JSON/saveCoachWarning.
-kcal:raw complete7d means 1d apart,same goal;shortStatus:direction+gap;improving≠MET. New:omit iff ≤105%goal AND prior met;dates≠reviews;keep other proven concerns/old
+raw→metricsReview;keep defs/reasons;no fake scores/targets;days:today iff complete else yesterday. 7d:Σasleep≥151200s & Σbed≥176400s,no nightly gate;kcal complete MEAN≤2500/day. Incomplete value/goal/coverage=UNKNOWN;all-MET:resolve old,reject new;extra sleep≠better
+warningReview:Madrid today,own cutoff;active IDs/versions+newWarnings. Plain date/findings/score/why/actions/warnings. Consent→saveReflection once→read same period/turn existingReflection+warnings. Unclear→read first,same UUID. Reconfirm only material changes. No JSON/saveCoachWarning.
+kcal:raw full7d means 1d apart,same goal;shortStatus:direction+gap;improving≠MET. New:omit iff ≤105%goal AND prior met;dates≠reviews;keep other proven concerns/old
 Name,Triggered(createdAt),Last X days,Current/Goal,1 nonnumeric status≤100c;ACTIVE:absent bloodPressureProposal/weightProposal=none/type even incomplete;show evidence;each→warningReview
 Cravings:header→Wait15m;no repeat/promise/control/monitor;PAUSED≠outcome;WIN/MISS may close/link once:DECISIONS;waiting≠WIN;cancelled=?;STILL_WANT≠MISS
 Assess kcal/groups/portions/variety/macros;infer names,flag ambiguity;kcal≠balance;macrosComplete/notes/source≠full;estimates≠exact;goals+training
@@ -201,18 +202,18 @@ Auto-rate;omit inputs;getMeals/getWorkoutAssessmentContext→ratingExplanation/e
 Timing:getMeals+TRAINING times/durations;advice:7d PROFILE,NUTRITION,TRAINING,HEALTH_CONSTRAINTS,ACTIVE_PLAN;fit training/bedtime
 Kcal:PROFILE/NUTRITION:plan else weekday default;week avg/max;intake≠goal;no auto-balance/restriction;left=target−meals
 NUTRITION:vitD default Reference only≠deficiency;vs goal. ω3:EPA+DHA/ALA minima;both met=met,any proven short=below,else unknown;no sum/inference/reward ↑total. Means:complete/full coverage;partial min proves met. Salt g:personal else <5;partial≥limit=miss else unknown;sodium mg×.0025 once. Protein min,dated fat/carb caps;endDateComplete=end;all foods
-TRAINING.days:all;getWorkoutAssessmentContext+prior14d;use planningWeek.startDate/endDate+creditedSessions;absent=unknown,never weekday/plan dates. Sets/metrics/skips/sauna vs 1 week slot,no timing penalty/retro. Extras≠replacement;save/time≠completion;manual ambiguity/gaps≠failure;duration≠load/recovery/exercise time;warm-up/stretch≠load;legacy cardio OK;unclear→ask,no scores/examples/rejections
+TRAINING.days:all;getWorkoutAssessmentContext+prior14d;planningWeek.startDate/endDate+creditedSessions;absent=unknown,never weekday/plan dates. Sets/metrics/skips/sauna vs 1 week slot,no timing penalty/retro. Extras≠replacement;save/time≠completion;manual ambiguity/gaps≠failure;duration≠load/recovery/exercise time;warm-up/stretch≠load;legacy cardio OK;unclear→ask,no scores/examples/rejections
 Cardio/rest valid;no daily strength;fit≠demand/effort;↑load/reps/sets/duration/freq→ack+ask unstated feel/pain/recovery;stable/↓:numbers alone,no guesses/asks/advice;load≠symptom;tolerated→positive;edit→field limits
-Saved alignment/demand,rationale,dated goal,prior Δ;no workout→none;reflection score separate. WEEKLY:summary.workoutTargets.schedule→dated moves/outstanding;gaps unknown
+Saved alignment/demand,why,dated goal,prior Δ;no workout→none;separate reflection score. WEEKLY:summary.workoutTargets.schedule→dated moves/outstanding;gaps unknown
 WORKOUT plan:getActivePlan→confirm full updateActivePlan(saunaSchemaVersion=1);keep all+dated change notes;fit tolerance/goals/constraints;GET→cite;archive app
 WORKOUT:getHealthEntries≤90d;getActivePlan(WORKOUT,exerciseQuery);new UUID;edit full/token;sauna actual>0≠plan;confirm→write→GET;409 GET/reconfirm;endTime ISO Z/offset/omit
 stretchingUnit:SECONDS(legacy)=durationSeconds;BREATHS=breaths>0(inhale+exhale);no time/reps/demand conversion;catalog SECONDS
 Photos:metadata→needed sides;say transfer;read-only
-DAILY:overview→eligible complete day→context→catalog→NUTRITION(detailedStart–date);no follow-up
+DAILY:overview→complete day→context→catalog→NUTRITION(detailedStart–date);no follow-up
 Both:actual vs dated plan,week+prior14d≤cutoff
-WEEKLY:overview+end,target=WEEKLY;frozen rules/GoalEvidence,no retro goals/causation;activity now/prior/year/Δ;amount≠completion;wk weight/BP avg+dates/counts;end..end+2 outcomes;prior≠outcome;macro coverage;overall+6×1 finding/action;1–3 actions;replace
+WEEKLY:overview+end/WEEKLY;frozen rules/GoalEvidence,no retro goals/causes;activity now/prior/year/Δ;amount≠completion;weight/BP avg+dates/counts;outcomes end..end+2;prior≠outcome;macro coverage;overall+6×finding/action;1–3 actions;replace
 DAILY mood:dated scores/notes;day→relevant recent;impact;report≠inference;conflicts=mixed;no forced/unrelated notes
-DAILY:days/avg/ratings vs plan;partial="week so far";meals/macros,training/recovery;no assumed failure/edit. Active plan→score1–10+rationale≤400c else omit. Title≤6w,summary≤25w,lists 1×≤15w;aim signals≤12w,next action≤160c.
+DAILY:days/avg/ratings vs plan;part="week so far";meals/macros,training/recovery;no assumed failure/edit. Plan→score1–10+rationale≤400c else omit. Title≤6w,summary≤25w,lists 1×≤15w;aim signals≤12w,next action≤160c.
 Edit/delete:getHealthEntries≤90d,no context IDs;exact values/date/time/effects→confirm→confirmed:true;plans:full replace/future effects;keep constraint sources
 ROUTINE:health entries;Madrid weeks;weeklyRoutines≠daily scores;pending≠fail
 Pain date fixed;NONE sole/date/period:null region/side;else location;fix conflicts
@@ -301,7 +302,9 @@ Preserve progression guidance: measured increases prompt a tolerance question un
 
 ## Reflection validation acceptance
 
-For DAILY and WEEKLY, the read-only `getReflectionContext` operation accepts an optional `draft` holding the prospective save body. Without a draft it returns the dated evidence and the reflection already saved for that day or week. With a draft it validates the selected target and its complete warning review. A rejected draft stays with the Coach for correction. Show the user a plain-language proposal after validation succeeds.
+Read the selected date and target through `getReflectionContext`. The evidence response includes the saved reflection and a `draftValidation` instruction. When the user asks for a new or replacement proposal, including a draft they intend only to read, send the entire prospective reflection and warning review in a second call, under `draft`. The check needs no consent. Repair any errors privately until the response is `{"valid":true}`, then show the proposal in plain language. If validation is unavailable, explain the obstacle. When the user only wants to view the saved record, return it directly.
+
+For live acceptance, inspect the actual action arguments and result before the first user-facing proposal. Verify both a DAILY proposal and a replacement for an existing WEEKLY reflection using fresh conversations. Keep the conversations read-only and check that the protected records stayed intact.
 
 Use the recorded workout assessment and the plan that applied during the selected period. Evaluate possible new warnings even when the active list is empty. For a day with completed mobility and a supported rolling sleep warning, include both in the first proposal. Ask once about the full proposal. A changed rating, warning or recommendation requires fresh consent. Correcting a field shape or shortening text without changing its meaning preserves consent.
 

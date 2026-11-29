@@ -131,10 +131,21 @@ test('reflection context offers read-only validation and the exact saved reflect
     assert.deepEqual(Object.keys(input.properties), ['draft']);
     assert.equal(input.additionalProperties, false);
     const draft = input.properties.draft;
-    assert.ok(draft.required.includes('confirmed'));
+    assert.ok(!draft.required.includes('confirmed'));
     const save = value.paths['/reflections/{date}'].post.requestBody.content['application/json'].schema;
     assert.deepEqual(draft.properties, save.properties);
-    assert.deepEqual(draft.oneOf, save.oneOf);
+    const schemas = value.components.schemas;
+    assert.deepEqual(draft.oneOf[0], save.oneOf[0]);
+    const weeklyDraft = schemas[draft.oneOf[1].$ref.split('/').at(-1)];
+    assert.deepEqual(weeklyDraft.properties, schemas.SaveWeeklyReflection.properties);
+    assert.deepEqual(weeklyDraft.required, schemas.SaveWeeklyReflection.required.filter(key => key !== 'confirmed'));
+    for (const name of ['ReflectionContext', 'WeeklyReflectionContext']) {
+        assert.ok(schemas[name].required.includes('draftValidation'));
+        const status = schemas[schemas[name].properties.draftValidation.$ref.split('/').at(-1)];
+        assert.deepEqual(status.required, ['status', 'instruction']);
+        assert.equal(status.properties.status.const, 'REQUIRED_BEFORE_PROPOSAL');
+        assert.equal(status.properties.instruction.type, 'string');
+    }
     const existing = value.components.schemas.ReflectionContext.properties.existingReflection;
     assert.deepEqual(existing.oneOf, [{$ref: '#/components/schemas/Reflection'}, {type: 'null'}]);
     const responses = context.responses;

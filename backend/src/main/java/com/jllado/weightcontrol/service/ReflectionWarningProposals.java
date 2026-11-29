@@ -67,11 +67,11 @@ public class ReflectionWarningProposals {
             new NewWarningReview(key, type, candidate.onsetDate(), candidate.assessment()), null);
     }
 
-    void validate(User user, WarningReviewEnvelope request, Collection<CoachWarning> active, boolean confirmed) {
+    void validate(User user, WarningReviewEnvelope request, Collection<CoachWarning> active, boolean savingWithoutConsent) {
         var expected = current(user, request.reviewedDate(), active);
         validateEntry(CoachWarningType.BLOOD_PRESSURE_TREND, expected.bloodPressure(), request);
         validateEntry(CoachWarningType.WEIGHT_TREND, expected.weight(), request);
-        if (!confirmed && (expected.bloodPressure() != null || expected.weight() != null))
+        if (savingWithoutConsent && (expected.bloodPressure() != null || expected.weight() != null))
             throw new BadRequestException("Confirm the reflection and its warning proposals before saving");
     }
 

@@ -56,12 +56,12 @@ public class DailyWarningReviewService {
     }
 
     void validateDraft(User user, WarningReviewEnvelope request) {
-        validateReview(user, request, true);
+        validateReview(user, request, false);
         for (var entry : request.newWarnings())
             warnings.validateNewWarning(user, entry.type(), entry.assessment().metricsReview());
     }
 
-    private Map<Long, CoachWarning> validateReview(User user, WarningReviewEnvelope request, boolean confirmed) {
+    private Map<Long, CoachWarning> validateReview(User user, WarningReviewEnvelope request, boolean savingWithoutConsent) {
         if (!request.reviewedDate().equals(LocalDate.now(clock.withZone(DateTimes.USER_ZONE)))) {
             throw new BadRequestException("Warning review date must be today's date in Europe/Madrid");
         }
@@ -70,7 +70,7 @@ public class DailyWarningReviewService {
         for (CoachWarning warning : repository.findByUserAndStatusOrderByTypeAsc(user, CoachWarningStatus.ACTIVE)) {
             active.put(warning.getId(), warning);
         }
-        proposals.validate(user, request, active.values(), confirmed);
+        proposals.validate(user, request, active.values(), savingWithoutConsent);
         Set<Long> reviewed = new HashSet<>();
         for (ExistingWarningReview entry : request.reviews()) {
             WarningResponse current = warnings.current(user, entry.id());
@@ -103,7 +103,7 @@ public class DailyWarningReviewService {
     }
 
     WarningReviewSnapshot reviewLocked(User user, WarningReviewEnvelope request, boolean confirmed) {
-        var active = validateReview(user, request, confirmed);
+        var active = validateReview(user, request, !confirmed);
         List<WarningReviewItem> items = new ArrayList<>();
         for (ExistingWarningReview entry : request.reviews()) {
             CoachWarning warning = active.get(entry.id());

@@ -1,5 +1,6 @@
 package com.jllado.weightcontrol.service;
 
+import com.jllado.weightcontrol.api.dto.WeeklyReflectionDtos.ConfirmedWeeklySave;
 import com.jllado.weightcontrol.api.dto.WeeklyReflectionDtos.SaveWeeklyReflectionRequest;
 import com.jllado.weightcontrol.api.dto.WeeklyReflectionDtos.WeeklyReflectionContextResponse;
 import com.jllado.weightcontrol.api.dto.WeeklyReflectionDtos.WeeklyReflectionOverviewResponse;
@@ -76,7 +77,7 @@ public class WeeklyReflectionService {
     }
 
     public WeeklyReflectionResponse save(User user, LocalDate fridayDate, SaveWeeklyReflectionRequest request) {
-        ReflectionDraftValidation.validate(validator, request);
+        ReflectionDraftValidation.validate(validator, request, ConfirmedWeeklySave.class);
         warningReviewService.lockOwner(user);
         SavedWeeklySummary summary = summaryRepository.findByUserAndFridayDateForUpdate(user, fridayDate)
             .orElseThrow(() -> new BadRequestException("A saved weekly summary is required before saving its reflection"));

@@ -4,7 +4,7 @@ import {weekdayRange} from './PlanningWeek';
 function reviewAndSave(period) {
     return [
         "Use today's evidence to review every active warning and check for new warnings even if none are active. Show each warning's rolling window, current metric and goal.",
-        'Before showing me the proposal, check that the complete draft and warning review can be saved together and fix any issues. Show me the reflection in plain language and explain which warnings would stay active, close or open. Say when there are no changes.',
+        'Before showing me the proposal, have the app check that the complete draft and warning review can be saved together, even if a reflection already exists. Fix any issues and wait for a successful check. Show me the reflection in plain language and explain which warnings would stay active, close or open. Say when there are no changes.',
         `Ask me to confirm once. With my approval, save both together once. In the same turn, read back the saved reflection for that ${period} and the current warnings. Check that both match what I approved before reporting success.`,
         'Check both records before retrying any save. Ask again only if the reflection or warning changes would materially differ from what I approved.'
     ].join(' ');
