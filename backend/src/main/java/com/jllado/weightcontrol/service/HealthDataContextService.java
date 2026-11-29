@@ -57,6 +57,7 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.Period;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -718,6 +719,10 @@ public class HealthDataContextService {
     }
 
     public ReflectionContext getReflectionContext(User user, LocalDate selectedDate) {
+        return getReflectionContext(user, selectedDate, null);
+    }
+
+    ReflectionContext getReflectionContext(User user, LocalDate selectedDate, DailyStatus selectedStatus) {
         LocalDate contextStart = selectedDate.minusDays(REFLECTION_CONTEXT_DAYS - 1L);
         LocalDate detailedStart = selectedDate.minusDays(REFLECTION_DETAILED_DAYS - 1L);
         LocalDate baselineEnd = detailedStart.minusDays(1);
@@ -726,6 +731,10 @@ public class HealthDataContextService {
         OffsetDateTime selectedEndExclusive = DateTimes.startOfDay(selectedDate.plusDays(1));
 
         List<DailyStatus> statuses = dailyStatusRepository.findByUserAndStatusDateBetweenOrderByStatusDateAsc(user, dataStart, selectedDate);
+        if (selectedStatus != null && selectedStatus.getId() == null) {
+            statuses = new ArrayList<>(statuses);
+            statuses.add(selectedStatus);
+        }
         List<Weight> weights = weightRepository.findByUserAndMeasuredAtGreaterThanEqualAndMeasuredAtLessThanOrderByMeasuredAtAsc(user, dataStartTime, selectedEndExclusive);
         List<BloodPressure> bloodPressures = bloodPressureRepository.findByUserAndMeasuredAtGreaterThanEqualAndMeasuredAtLessThanOrderByMeasuredAtAsc(user, dataStartTime, selectedEndExclusive);
         List<Mood> moods = moodRepository.findByUserAndMoodDateBetweenOrderByMoodDateAsc(user, dataStart, selectedDate);
@@ -768,10 +777,7 @@ public class HealthDataContextService {
             baselineEnd,
             toProfileData(user, selectedDate, selectedDate, selectedDate, datedTargets),
             new DataSemantics(true),
-            coachingPlanRepository.findByUser(user)
-                .filter(plan -> !plan.getStartDate().isAfter(selectedDate))
-                .map(this::toCoachingPlanData)
-                .orElse(null),
+            reflectionPlan(user, selectedDate),
             recentReflections,
             detailed(statuses, DailyStatus::getStatusDate, detailedStart).stream().map(this::toDailyStatusData).toList(),
             routines.stream().filter(routine -> routine.getCadence() == RoutineCadence.DAILY).map(routine -> toRoutineData(routine, checkins.get(routine), detailedStart)).toList(),
@@ -790,6 +796,12 @@ public class HealthDataContextService {
                 .toList(),
             routines.stream().filter(routine -> routine.getCadence() == RoutineCadence.WEEKLY).map(routine -> toCoachRoutineData(routine, detailedStart, selectedDate).evidence()).toList()
         );
+    }
+
+    CoachingPlanData reflectionPlan(User user, LocalDate selectedDate) {
+        return coachingPlanRepository.findByUser(user)
+            .filter(plan -> !plan.getStartDate().isAfter(selectedDate))
+            .map(this::toCoachingPlanData).orElse(null);
     }
 
     private CoachingPlanData toCoachingPlanData(CoachingPlan plan) {

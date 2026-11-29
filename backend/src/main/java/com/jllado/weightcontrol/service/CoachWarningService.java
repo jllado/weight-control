@@ -98,7 +98,7 @@ public class CoachWarningService {
             return current(existing.get());
         }
         if (progress.goalStatus() == WarningGoalStatus.MET) throw new BadRequestException("A new warning must have an unmet or unknown goal");
-        creationEligibility.validate(user, request.type(), request.content().metricsReview());
+        validateNewWarning(user, request.type(), request.content().metricsReview());
         if (warnings.existsByUserAndTypeAndStatus(user, request.type(), CoachWarningStatus.ACTIVE)) throw conflict("This warning type is already active; retrieve and update it");
         CoachWarning warning = new CoachWarning();
         warning.setUser(user);
@@ -109,6 +109,10 @@ public class CoachWarningService {
         warning.setCreatedAt(Instant.now());
         apply(warning, request.content());
         return save(warning, progress);
+    }
+
+    void validateNewWarning(User user, CoachWarningType type, WarningMetricReview metrics) {
+        creationEligibility.validate(user, type, metrics);
     }
 
     public WarningResponse update(User user, Long id, UpdateWarningRequest request) {

@@ -32,6 +32,60 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 class ChatGptReflectionActionControllerTest {
 
     @Test
+    void postContextWithNoDraftReadsTheSelectedTargetAndRejectsMalformedDrafts() throws Exception {
+        var daily = mock(DashboardReflectionService.class);
+        var weekly = mock(WeeklyReflectionService.class);
+        var user = new User();
+        var current = mock(CurrentUserService.class);
+        when(current.requireUser()).thenReturn(user);
+        var date = LocalDate.of(2026, 11, 28);
+        when(daily.getContext(user, date)).thenReturn(new ObjectMapper().createObjectNode().put("selectedDate", date.toString()));
+        var notifications = mock(GptActionNotificationService.class);
+        var mvc = MockMvcBuilders.standaloneSetup(new ChatGptReflectionActionController(daily, current, notifications, weekly, new ObjectMapper().registerModule(new JavaTimeModule()))).build();
+        String path = "/api/chatgpt-actions/reflections/" + date + "/context";
+        mvc.perform(post(path)).andExpect(status().isOk()).andExpect(jsonPath("$.selectedDate").value("2026-11-28"));
+        mvc.perform(post(path + "?target=DAILY").contentType("application/json").content("{}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.selectedDate").value("2026-11-28"));
+        for (String malformed : java.util.List.of("{\"extra\":true}", "{\"draft\":null}", "{\"draft\":[]}",
+            "{\"draft\":{\"extra\":true}}", "{\"draft\":" + dailyPayload("Action").replace("\"2026-08-20\"", "[2026,8,20]") + "}",
+            "{\"draft\":" + dailyPayload("Action").replace("\"meals\":{", "\"meals\":{\"extra\":true,") + "}")) {
+            mvc.perform(post(path).contentType("application/json").content(malformed)).andExpect(status().isBadRequest());
+        }
+        mvc.perform(post(path + "?target=WEEKLY").contentType("application/json").content("{\"draft\":" + dailyPayload("Action") + "}"))
+            .andExpect(status().isBadRequest());
+        verifyNoInteractions(notifications, weekly);
+        verify(daily, never()).save(any(), any(), any());
+    }
+
+    @Test
+    void draftPreservesExactWarningMetricDecimalsBeforeSave() throws Exception {
+        var daily = mock(DashboardReflectionService.class);
+        var user = new User();
+        var current = mock(CurrentUserService.class);
+        when(current.requireUser()).thenReturn(user);
+        var mvc = MockMvcBuilders.standaloneSetup(new ChatGptReflectionActionController(daily, current,
+            mock(GptActionNotificationService.class), mock(WeeklyReflectionService.class),
+            new ObjectMapper().registerModule(new JavaTimeModule()))).build();
+        var metric = """
+            {"key":"mean","label":"Mean","source":"Recorded","aggregation":"MEAN","unit":"units",
+             "value":1.000000000000000001,"maximum":1,"coveredDays":7,"goalBasis":"Saved goal"}
+            """;
+        var review = """
+            {"id":3,"version":1,"assessment":{"direction":"UNCHANGED","assessment":"Just above goal.","evidence":"Seven days recorded.",
+             "nextAction":"Keep recording.","resolutionCriteria":"At goal.","criteriaProgress":"Above goal.",
+             "recentStart":"2026-08-14","recentEnd":"2026-08-20","metricsReview":{"windowDays":7,
+             "windowEnd":"2026-08-20","todayComplete":true,"shortStatus":"Above goal.","metrics":[%s]}}}
+            """.formatted(metric);
+        var draft = dailyPayload("Action").replace("\"title\":", "\"confirmed\":true,\"title\":")
+            .replace("\"reviews\":[]", "\"reviews\":[" + review + "]");
+        mvc.perform(post("/api/chatgpt-actions/reflections/2026-11-28/context")
+            .contentType("application/json").content("{\"draft\":" + draft + "}")).andExpect(status().isOk());
+        verify(daily).validateDraft(eq(user), eq(LocalDate.of(2026, 11, 28)), argThat(value ->
+            value.warningReview().reviews().getFirst().assessment().metricsReview().metrics().getFirst().value()
+                .compareTo(new java.math.BigDecimal("1.000000000000000001")) == 0));
+    }
+
+    @Test
     void dailyCoachOverviewKeepsTheUnpagedShapeForBothRoutes() throws Exception {
         var owner = new User();
         var currentUser = mock(CurrentUserService.class);
@@ -44,7 +98,7 @@ class ChatGptReflectionActionControllerTest {
         when(reflections.getOverview(owner)).thenReturn(new ReflectionOverviewResponse(null,
             LocalDate.of(2026, 10, 20), true, summaries));
         var mvc = MockMvcBuilders.standaloneSetup(new ChatGptReflectionActionController(reflections,
-            currentUser, mock(GptActionNotificationService.class), mock(WeeklyReflectionService.class)))
+            currentUser, mock(GptActionNotificationService.class), mock(WeeklyReflectionService.class), new ObjectMapper().registerModule(new JavaTimeModule())))
             .setMessageConverters(new MappingJackson2HttpMessageConverter(new ObjectMapper()
                 .registerModule(new JavaTimeModule())
                 .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)))
@@ -81,7 +135,7 @@ class ChatGptReflectionActionControllerTest {
         notification.setTitle("Weight Control Coach");
         notification.setDeduplicationKey("GPT_ACTION:test");
         when(notifications.recordGptAction(user, "Reflection saved", "/reflections")).thenReturn(notification);
-        var controller = new ChatGptReflectionActionController(reflections, currentUser, new GptActionNotificationService(notifications, events), mock(WeeklyReflectionService.class));
+        var controller = new ChatGptReflectionActionController(reflections, currentUser, new GptActionNotificationService(notifications, events), mock(WeeklyReflectionService.class), new ObjectMapper().registerModule(new JavaTimeModule()));
         var mvc = MockMvcBuilders.standaloneSetup(controller)
             .setMessageConverters(new MappingJackson2HttpMessageConverter(new ObjectMapper()
                 .registerModule(new JavaTimeModule())
@@ -141,7 +195,7 @@ class ChatGptReflectionActionControllerTest {
         var currentUser = mock(CurrentUserService.class);
         var notifications = mock(GptActionNotificationService.class);
         var mvc = MockMvcBuilders.standaloneSetup(new ChatGptReflectionActionController(
-            reflections, currentUser, notifications, weekly)).build();
+            reflections, currentUser, notifications, weekly, new ObjectMapper().registerModule(new JavaTimeModule()))).build();
         for (String target : java.util.List.of("", "?target=DAILY")) {
             for (int length : java.util.List.of(201, 208)) {
                 String rejected = "A".repeat(length);
@@ -165,7 +219,7 @@ class ChatGptReflectionActionControllerTest {
         var currentUser = mock(CurrentUserService.class);
         var notifications = mock(GptActionNotificationService.class);
         var mvc = MockMvcBuilders.standaloneSetup(new ChatGptReflectionActionController(
-            reflections, currentUser, notifications, weekly)).build();
+            reflections, currentUser, notifications, weekly, new ObjectMapper().registerModule(new JavaTimeModule()))).build();
         var mapper = new ObjectMapper();
         for (String target : java.util.List.of("", "?target=DAILY")) {
             var payload = (com.fasterxml.jackson.databind.node.ObjectNode) mapper.readTree(dailyPayload("Action"));
@@ -193,7 +247,7 @@ class ChatGptReflectionActionControllerTest {
         var currentUser = mock(CurrentUserService.class);
         var notifications = mock(GptActionNotificationService.class);
         var mvc = MockMvcBuilders.standaloneSetup(new ChatGptReflectionActionController(
-            reflections, currentUser, notifications, weekly)).build();
+            reflections, currentUser, notifications, weekly, new ObjectMapper().registerModule(new JavaTimeModule()))).build();
 
         for (String target : java.util.List.of("", "?target=DAILY")) {
             for (String collection : java.util.List.of("reviews", "newWarnings")) {
@@ -218,7 +272,7 @@ class ChatGptReflectionActionControllerTest {
         when(reflections.save(eq(owner), eq(LocalDate.of(2026, 8, 20)), any()))
             .thenThrow(new com.jllado.weightcontrol.service.BadRequestException("Recent warning evidence dates must end by the review date"));
         var mvc = MockMvcBuilders.standaloneSetup(new ChatGptReflectionActionController(
-            reflections, currentUser, new GptActionNotificationService(notifications, events), weekly)).build();
+            reflections, currentUser, new GptActionNotificationService(notifications, events), weekly, new ObjectMapper().registerModule(new JavaTimeModule()))).build();
 
         for (String target : java.util.List.of("", "?target=DAILY")) {
             mvc.perform(post("/api/chatgpt-actions/reflections/2026-08-20" + target)
@@ -237,7 +291,7 @@ class ChatGptReflectionActionControllerTest {
         var currentUser = mock(CurrentUserService.class);
         var notifications = mock(GptActionNotificationService.class);
         var mvc = MockMvcBuilders.standaloneSetup(new ChatGptReflectionActionController(
-            reflections, currentUser, notifications, weekly)).build();
+            reflections, currentUser, notifications, weekly, new ObjectMapper().registerModule(new JavaTimeModule()))).build();
         var mapper = new ObjectMapper();
         var payload = (com.fasterxml.jackson.databind.node.ObjectNode) mapper.readTree(dailyPayload("Action"));
         payload.put("summary", "S".repeat(201));
@@ -284,7 +338,7 @@ class ChatGptReflectionActionControllerTest {
         notification.setTitle("Weight Control Coach");
         notification.setDeduplicationKey("GPT_ACTION:weekly");
         when(notifications.recordGptAction(user, "Weekly reflection saved", "/weekly-summaries?date=2026-08-14")).thenReturn(notification);
-        var controller = new ChatGptReflectionActionController(reflections, currentUser, new GptActionNotificationService(notifications, events), weeklyService);
+        var controller = new ChatGptReflectionActionController(reflections, currentUser, new GptActionNotificationService(notifications, events), weeklyService, new ObjectMapper().registerModule(new JavaTimeModule()));
         var mvc = MockMvcBuilders.standaloneSetup(controller)
             .setMessageConverters(new MappingJackson2HttpMessageConverter(new ObjectMapper()
                 .registerModule(new JavaTimeModule())

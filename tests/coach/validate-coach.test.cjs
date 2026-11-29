@@ -119,6 +119,29 @@ test('repository reflection import preserves daily and weekly save contracts', (
     assert.deepEqual(legacy.type, ['object', 'null']);
 });
 
+test('reflection context offers read-only validation and the exact saved reflection for readback', () => {
+    const value = yaml.load(fs.readFileSync(path.resolve(__dirname, '../../docs/coach/coach-action.openapi.yaml'), 'utf8'));
+    const context = value.paths['/reflections/{date}/context'].post;
+    assert.ok(context);
+    assert.equal(context.operationId, 'getReflectionContext');
+    assert.equal(context['x-openai-isConsequential'], false);
+    assert.equal(context.requestBody.required, false);
+    assert.equal(context.parameters.find(field => field.name === 'target').schema.default, 'DAILY');
+    const input = context.requestBody.content['application/json'].schema;
+    assert.deepEqual(Object.keys(input.properties), ['draft']);
+    assert.equal(input.additionalProperties, false);
+    const draft = input.properties.draft;
+    assert.ok(draft.required.includes('confirmed'));
+    const save = value.paths['/reflections/{date}'].post.requestBody.content['application/json'].schema;
+    assert.deepEqual(draft.properties, save.properties);
+    assert.deepEqual(draft.oneOf, save.oneOf);
+    const existing = value.components.schemas.ReflectionContext.properties.existingReflection;
+    assert.deepEqual(existing.oneOf, [{$ref: '#/components/schemas/Reflection'}, {type: 'null'}]);
+    const responses = context.responses;
+    assert.ok(responses['200'].content['application/json'].schema.oneOf.some(branch => branch.$ref === '#/components/schemas/ReflectionDraftValidation'));
+    assert.equal(responses['400'].content['application/json'].schema.$ref, '#/components/schemas/ReflectionValidationResponse');
+});
+
 test('daily and weekly warning review schema requires a dated complete set and preserves nullable legacy snapshots', () => {
     const value = yaml.load(fs.readFileSync(path.resolve(__dirname, '../../docs/coach/coach-action.openapi.yaml'), 'utf8'));
     const schemas = value.components.schemas;

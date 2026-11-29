@@ -70,12 +70,19 @@ async function callTool(baseUrl, operation, args, token, validators) {
             if ([400, 409].includes(response.status)) {
                 const validation = await response.json().catch(() => null);
                 if (typeof validation?.message === 'string') message += ' ' + validation.message;
+                if (['getReflectionContext', 'saveReflection'].includes(operation.tool.name) && Array.isArray(validation?.errors)) {
+                    for (const error of validation.errors) message += ' ' + error.field + ': ' + error.message;
+                }
             }
             return textResult(message, true);
         }
         if (response.status === 204 && operation.allowsNoContent) return textResult('null');
         const body = await response.text();
         const data = JSON.parse(body);
+        if (operation.tool.name === 'getReflectionContext' && args.draft) {
+            if (!validators.ReflectionDraftValidation(data)) return textResult('Weight Control did not validate this reflection draft. Validate it before asking to save.', true);
+            return textResult(body);
+        }
         if (operation.tool.name === 'getMeals') {
             if (args.draft && !validators.MealPreview(data)) return textResult('Weight Control did not return a valid meal preview. Prepare the draft again before offering to save.', true);
             if (args.pendingPreview) {
@@ -144,7 +151,7 @@ function createWorker({ baseUrl, operations, instructions, reflectionSchemas }, 
             if (!operation) return rpcError(id, -32602, 'Unknown tool.');
             const args = params.arguments ?? {};
             const result = await callTool(baseUrl, operation, args, env.CHATGPT_ACTION_TOKEN, validators);
-            if (operation.tool.name === 'getReflectionContext' && !result.isError) {
+            if (operation.tool.name === 'getReflectionContext' && !args.draft && !result.isError) {
                 const target = args.target ?? operation.tool.inputSchema.properties.target.default;
                 result.content.push({ type: 'text', text: JSON.stringify(reflectionSchemas[target]) });
             }

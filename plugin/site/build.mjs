@@ -13,8 +13,7 @@ const { values } = parseArgs({ options: {
 } });
 const contract = parse(readFileSync(values.schema, 'utf8'));
 const pluginDescriptions = {
-    getProgressPhotoFiles: 'Retrieve labeled images for the requested sides of one owned photo set. Request only the sides needed for the visual comparison.',
-    saveReflection: 'Save the exact confirmed DAILY or WEEKLY proposal with its current warningReview. DAILY summary ≤200, rationale ≤500, findings ≤120, next action ≤200. Correct validation errors and confirm material changes before retrying.'
+    getProgressPhotoFiles: 'Retrieve labeled images for the requested sides of one owned photo set. Request only the sides needed for the visual comparison.'
 };
 
 function toolSchema(source, definitions) {
@@ -50,6 +49,13 @@ function toolSchema(source, definitions) {
     return schema;
 }
 
+function reflectionTarget(branch) {
+    const name = branch.$ref.split('/').at(-1);
+    const target = { SaveReflection: 'DAILY', SaveWeeklyReflection: 'WEEKLY' }[name];
+    if (!target) throw new Error('Unmapped reflection branch: ' + name);
+    return target;
+}
+
 function operationConfig(path, method, operation) {
     const bodySchema = operation.requestBody?.content['application/json'].schema;
     const inputSchema = bodySchema ? toolSchema(bodySchema) : { type: 'object', properties: {} };
@@ -66,6 +72,19 @@ function operationConfig(path, method, operation) {
             if (branch.additionalProperties === false) branch.properties[param.name] = field;
         }
     }
+    const reflectionContext = operation.operationId === 'getReflectionContext';
+    if (reflectionContext || operation.operationId === 'saveReflection') {
+        const branches = reflectionContext ? bodySchema.properties.draft.oneOf : bodySchema.oneOf;
+        inputSchema.oneOf = branches.map((source, index) => {
+            const target = reflectionTarget(source);
+            const branch = reflectionContext
+                ? { properties: { draft: { $ref: '#/properties/draft/oneOf/' + index } } }
+                : inputSchema.oneOf[index];
+            branch.properties.target = { const: target };
+            if (target === 'WEEKLY') branch.required = [...(branch.required ?? []), 'target'];
+            return branch;
+        });
+    }
     inputSchema.additionalProperties = false;
     if (operation['x-openai-isConsequential']) {
         inputSchema.properties.confirmed = { type: 'boolean', const: true, description: 'Send true after the user confirms the current proposal.' };
@@ -77,7 +96,7 @@ function operationConfig(path, method, operation) {
         name: operation.operationId, title: operation.summary,
         description: pluginDescriptions[operation.operationId] ?? operation.description ?? operation.summary,
         inputSchema,
-        annotations: { readOnlyHint: method === 'get', openWorldHint: false, destructiveHint: destructive }
+        annotations: { readOnlyHint: method === 'get' || reflectionContext, openWorldHint: false, destructiveHint: destructive }
     };
     return { tool, path, method: method.toUpperCase(), body, query, allowsNoContent: Object.hasOwn(operation.responses, '204') };
 }
@@ -92,8 +111,7 @@ function reflectionSchemas() {
     const { date, confirmed } = save.tool.inputSchema.properties;
     return Object.fromEntries(body.oneOf.map(branch => {
         const name = branch.$ref.split('/').at(-1);
-        const target = { SaveReflection: 'DAILY', SaveWeeklyReflection: 'WEEKLY' }[name];
-        if (!target) throw new Error('Unmapped saveReflection branch: ' + name);
+        const target = reflectionTarget(branch);
         const definitions = {};
         const schema = toolSchema(contract.components.schemas[name], definitions);
         schema.title = 'saveReflection ' + target + ' tool arguments';
@@ -106,7 +124,7 @@ function reflectionSchemas() {
 const instructions = readFileSync(values.skill, 'utf8').replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, '').trim();
 const config = { baseUrl: contract.servers[0].url, operations, instructions, reflectionSchemas: reflectionSchemas() };
 const schemas = operations.map(({ tool }) => [tool.name, tool.inputSchema]);
-for (const name of ['MealPreview', 'RecoveredPreview', 'MealPreviewDiscarded']) {
+for (const name of ['MealPreview', 'RecoveredPreview', 'MealPreviewDiscarded', 'ReflectionDraftValidation']) {
     schemas.push([name, toolSchema(contract.components.schemas[name])]);
 }
 const validators = schemas.map(([name, schema]) => {

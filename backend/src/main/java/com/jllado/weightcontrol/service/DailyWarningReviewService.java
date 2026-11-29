@@ -55,7 +55,13 @@ public class DailyWarningReviewService {
         entityManager.find(User.class, user.getId(), LockModeType.PESSIMISTIC_WRITE);
     }
 
-    WarningReviewSnapshot reviewLocked(User user, WarningReviewEnvelope request, boolean confirmed) {
+    void validateDraft(User user, WarningReviewEnvelope request) {
+        validateReview(user, request, true);
+        for (var entry : request.newWarnings())
+            warnings.validateNewWarning(user, entry.type(), entry.assessment().metricsReview());
+    }
+
+    private Map<Long, CoachWarning> validateReview(User user, WarningReviewEnvelope request, boolean confirmed) {
         if (!request.reviewedDate().equals(LocalDate.now(clock.withZone(DateTimes.USER_ZONE)))) {
             throw new BadRequestException("Warning review date must be today's date in Europe/Madrid");
         }
@@ -93,6 +99,11 @@ public class DailyWarningReviewService {
             validateAssessment(entry.assessment(), request.reviewedDate(), null);
         }
 
+        return active;
+    }
+
+    WarningReviewSnapshot reviewLocked(User user, WarningReviewEnvelope request, boolean confirmed) {
+        var active = validateReview(user, request, confirmed);
         List<WarningReviewItem> items = new ArrayList<>();
         for (ExistingWarningReview entry : request.reviews()) {
             CoachWarning warning = active.get(entry.id());

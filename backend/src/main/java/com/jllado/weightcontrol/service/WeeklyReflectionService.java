@@ -11,7 +11,7 @@ import com.jllado.weightcontrol.domain.User;
 import com.jllado.weightcontrol.domain.WeeklyReflection;
 import com.jllado.weightcontrol.repository.SavedWeeklySummaryRepository;
 import com.jllado.weightcontrol.repository.WeeklyReflectionRepository;
-import jakarta.transaction.Transactional;
+import org.springframework.transaction.annotation.Transactional;
 import jakarta.validation.Validator;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -67,11 +67,16 @@ public class WeeklyReflectionService {
         return WeeklyReflectionContextResponse.from(summary, summaryService.readSnapshot(summary), reflection);
     }
 
+    @Transactional(readOnly = true)
+    public void validateDraft(User user, LocalDate date, SaveWeeklyReflectionRequest request) {
+        ReflectionDraftValidation.validate(validator, request);
+        requireSavedSummary(user, date);
+        if (request.nextWeekActions().size() > 3) throw new BadRequestException("Include one to three next-week actions in the Coach draft");
+        warningReviewService.validateDraft(user, request.warningReview());
+    }
+
     public WeeklyReflectionResponse save(User user, LocalDate fridayDate, SaveWeeklyReflectionRequest request) {
-        var violations = validator.validate(request);
-        if (!violations.isEmpty()) throw new BadRequestException(violations.stream()
-            .map(violation -> violation.getPropertyPath() + " " + violation.getMessage())
-            .sorted().collect(java.util.stream.Collectors.joining("; ")));
+        ReflectionDraftValidation.validate(validator, request);
         warningReviewService.lockOwner(user);
         SavedWeeklySummary summary = summaryRepository.findByUserAndFridayDateForUpdate(user, fridayDate)
             .orElseThrow(() -> new BadRequestException("A saved weekly summary is required before saving its reflection"));

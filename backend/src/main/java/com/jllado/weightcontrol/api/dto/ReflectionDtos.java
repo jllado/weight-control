@@ -24,6 +24,8 @@ public final class ReflectionDtos {
     private ReflectionDtos() {
     }
 
+    public record ReflectionDraftResult(boolean valid) {}
+
     public record ReflectionValidationResponse(String message, List<ReflectionValidationError> errors) {
     }
 

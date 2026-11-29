@@ -7408,7 +7408,15 @@ test('reflection creation shows the ChatGPT icon and opens the Coach with a date
     const coachPage = await coachPagePromise;
     await expect(coachPage).toHaveURL(coachUrl);
     await expect.poll(() => page.evaluate(() => navigator.clipboard.readText()))
-        .toBe('Draft the daily reflection for 2026-08-13 from evidence through that date. Separately review every current Coach warning using today\'s evidence, show each rolling window, current metric and goal, then ask me to confirm the exact reflection and warningReview before saving them together.');
+        .toContain('daily reflection for 2026-08-13 from evidence through that date');
+    const prompt = await page.evaluate(() => navigator.clipboard.readText());
+    expect(prompt).toMatch(/recorded workouts.*plan/i);
+    expect(prompt).toMatch(/new warnings.*none are active/i);
+    expect(prompt).toMatch(/before showing.*complete draft.*warning review.*can be saved/i);
+    expect(prompt).toMatch(/plan progress rating.*why/i);
+    expect(prompt).toMatch(/confirm once.*save.*together/i);
+    expect(prompt).toMatch(/read back.*date.*warnings/i);
+    expect(prompt).not.toMatch(/warningReview|payload|JSON/);
     await coachPage.close();
 });
 
@@ -7434,7 +7442,7 @@ test('dashboard reflection copies its dated prompt and opens the private Coach',
     const coachPage = await coachPagePromise;
 
     await expect.poll(() => page.evaluate(() => navigator.clipboard.readText()))
-        .toBe('Draft the daily reflection for 2026-08-12 from evidence through that date. Separately review every current Coach warning using today\'s evidence, show each rolling window, current metric and goal, then ask me to confirm the exact reflection and warningReview before saving them together.');
+        .toContain('daily reflection for 2026-08-12 from evidence through that date');
     await expect(coachPage).toHaveURL('https://chatgpt.test/g/weight-control-coach');
     await expect(page).toHaveURL('/');
     await coachPage.close();
