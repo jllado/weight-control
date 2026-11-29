@@ -16,11 +16,11 @@
 
 <script>
 import {defaultsToNoRest} from '@/model/WorkoutExercise';
-import {formatMadridWorkoutEnd, madridWallDate} from '@/model/WorkoutTiming';
+import {formatForecastDuration, formatMadridWorkoutEnd, madridWallDate} from '@/model/WorkoutTiming';
 import WorkoutEditor from './WorkoutEditor.vue';
 import {userState} from '@/state';
 import workoutService from '@/services/WorkoutService';
-import {guidedWorkoutState, guidedPhaseKey, guidedWorkoutSteps, unfinishedGuidedSteps, guidedWorkoutProgressLabel, guidedWorkoutExerciseProgress, selectGuidedWorkoutAccount, openGuidedWorkoutEditor, closeGuidedWorkoutEditor, createGuidedWorkoutDraft, estimateGuidedWorkout, remainingGuidedWorkoutSeconds, sameGuidedExercise, needsPreparationAfterRest, beginGuidedPreparation, finishGuidedPreparation, preparationMilliseconds, setPreparationPaused, guidedDefaultRestSeconds, ensureGuidedDraftIdentity, applyGuidedWorkoutEdit, prepareManualWorkoutTransfer, exerciseDurationMilliseconds, saveGuidedWorkoutDraft, discardGuidedWorkoutDraft, discardSavedGuidedWorkoutDraft} from '@/services/GuidedWorkoutService';
+import {guidedWorkoutState, guidedPhaseKey, guidedWorkoutSteps, unfinishedGuidedSteps, guidedWorkoutProgressLabel, guidedWorkoutExerciseProgress, selectGuidedWorkoutAccount, openGuidedWorkoutEditor, closeGuidedWorkoutEditor, createGuidedWorkoutDraft, estimateGuidedWorkout, guidedWorkoutFinished, remainingGuidedWorkoutSeconds, sameGuidedExercise, needsPreparationAfterRest, beginGuidedPreparation, finishGuidedPreparation, preparationMilliseconds, setPreparationPaused, guidedDefaultRestSeconds, ensureGuidedDraftIdentity, applyGuidedWorkoutEdit, prepareManualWorkoutTransfer, exerciseDurationMilliseconds, saveGuidedWorkoutDraft, discardGuidedWorkoutDraft, discardSavedGuidedWorkoutDraft} from '@/services/GuidedWorkoutService';
 import {workoutPhases, phaseMilliseconds, formatElapsed as formatElapsedValue, pausePhaseTimer, switchPhaseTimer, roundedPhaseMinutes} from '@/services/WorkoutTimerService';
 import {createScreenWakeLockController} from '@/services/ScreenWakeLockService';
 import {loadWorkoutRecordContext, metricRecords, loadMetricRecords, segmentMetricRecords, formatRecordValue} from '@/services/WorkoutRecordContext';
@@ -37,13 +37,6 @@ function countdownDisplayMilliseconds(remaining) {
 function countdownClock(action, remaining) {
   const time = formatActionClock(countdownDisplayMilliseconds(remaining));
   return remaining < 0 ? {label: `${action} overtime`, value: `+${time}`} : {label: `${action} remaining`, value: time};
-}
-
-function formatForecastDuration(seconds) {
-  const minutes = Math.ceil(seconds / 60);
-  if (minutes < 60) return `${minutes} min`;
-  const hours = Math.floor(minutes / 60);
-  return minutes % 60 ? `${hours} h ${minutes % 60} min` : `${hours} h`;
 }
 
 export default {
@@ -96,12 +89,20 @@ export default {
     },
     phaseLabel() { return this.phases.find(phase => phase.key === guidedPhaseKey(this.currentLine)).label; },
     phaseElapsed() { return formatElapsedValue(phaseMilliseconds(this.guidedTimer, guidedPhaseKey(this.currentLine), this.now)); },
+    forecastFinished() { return guidedWorkoutFinished(this.guidedWorkoutState.draft, this.unfinishedSteps); },
     remainingSeconds() {
-      if (!this.guidedTimer || this.reviewing || (!this.currentStep && !this.restPrepared && !this.restActive)) return null;
-      return remainingGuidedWorkoutSeconds(this.guidedWorkoutState.draft, this.now);
+      if (this.forecastFinished) return 0;
+      if (!this.guidedTimer) return null;
+      const draft = this.guidedWorkoutState.draft;
+      const saunaPending = !this.currentStep && draft.workout.saunaSession;
+      const active = !this.reviewing && (this.currentStep || this.restPrepared || this.restActive);
+      return active || saunaPending ? remainingGuidedWorkoutSeconds(draft, this.now) : null;
     },
-    remainingTimeLabel() { return this.remainingSeconds == null ? null : formatForecastDuration(this.remainingSeconds); },
     finishAround() {
+      if (this.forecastFinished) {
+        const workout = this.guidedWorkoutState.draft.workout;
+        return formatMadridWorkoutEnd(workout.endTime, workout.workoutDate);
+      }
       return this.remainingSeconds == null ? null : formatMadridWorkoutEnd(this.now + this.remainingSeconds * 1000, madridWallDate(this.now));
     },
     originalEstimateLabel() {
