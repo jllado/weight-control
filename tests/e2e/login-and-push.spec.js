@@ -18099,6 +18099,39 @@ test('guided page keeps shell navigation and utilities inside the viewport at re
     }
 });
 
+for (const form of ['Workout', 'Weight']) {
+    test(`${form} date picker starts on Monday and keeps the selected date`, async ({page}, testInfo) => {
+        await page.clock.setFixedTime(new Date('2026-11-23T12:00:00Z'));
+        await mockAuthenticatedWorkouts(page, [], []);
+        const writes = [];
+        page.on('request', request => {
+            if (new URL(request.url()).pathname.startsWith('/api/') && request.method() !== 'GET') writes.push(request.method() + ' ' + request.url());
+        });
+        if (form === 'Weight') {
+            const performanceWeek = {startDate: '2026-11-14', endDate: '2026-11-20', routineCompletionPercentage: 75};
+            await page.route('**/api/weights', route => route.fulfill({json: [{...dashboardWeights[0], date: '2026-11-21T08:00:00+01:00', performanceWeek}]}));
+        }
+        await openSpaRoute(page, form === 'Workout' ? '/workouts' : '/weights');
+        if (form === 'Weight') await expect(page.getByRole('row', {name: /14\/11\/2026–20\/11\/2026/})).toContainText('75% routines');
+        await page.getByRole('button', {name: 'New', exact: true}).click();
+        const dialog = form === 'Workout' ? await continueWorkoutStarter(page) : page.getByRole('dialog', {name: 'Weight', exact: true});
+        const date = form === 'Workout' ? dialog.getByLabel('Date', {exact: true}) : dialog.getByRole('combobox');
+        await expect(date).toHaveValue('23/11/2026');
+        await date.click();
+        const picker = page.locator('#' + await date.getAttribute('aria-controls'));
+        const grid = picker.getByRole('grid');
+        await expect(grid.getByRole('columnheader')).toHaveText(['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su']);
+        await expect(grid.locator('[aria-selected="true"]')).toHaveText('23');
+        await expect(grid.locator('tbody td:first-child [aria-selected="true"]')).toHaveText('23');
+        await expect(date).toHaveValue('23/11/2026');
+        await picker.screenshot({path: testInfo.outputPath(form.toLowerCase() + '-monday-calendar.png')});
+        await page.keyboard.press('Escape');
+        await expect(picker).toBeHidden();
+        await expect(date).toHaveValue('23/11/2026');
+        expect(writes).toEqual([]);
+    });
+}
+
 test('workout starter opens scratch confirmation and cancels without creating an editor draft timer or record', async ({page}) => {
     const pageErrors = [];
     page.on('pageerror', error => pageErrors.push(error.message));

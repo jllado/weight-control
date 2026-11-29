@@ -3,7 +3,7 @@ import { createApp } from 'vue';
 import {reactive} from 'vue';
 import App from './App.vue';
 import router from './router';
-import PrimeVue from "primevue/config";
+import PrimeVue, {defaultOptions} from "primevue/config";
 import GoogleSignInPlugin from "vue3-google-signin"
 import { stateSymbol, createState } from './state';
 import VueLogger from 'vuejs3-logger';
@@ -94,7 +94,7 @@ const options = {
 
 app.use(GoogleSignInPlugin, { clientId: import.meta.env.VITE_GOOGLE_CLIENT_ID });
 app.provide(stateSymbol, createState());
-app.use(PrimeVue);
+app.use(PrimeVue, {locale: {...defaultOptions.locale, firstDayOfWeek: 1}});
 app.use(VueLogger, options);
 app.use(VueConfetti);
 app.use(router);

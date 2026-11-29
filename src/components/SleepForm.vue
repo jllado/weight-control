@@ -4,7 +4,7 @@
     <br>
     <div v-if="!fixed_date" class="p-flex-row p-pb-5">
       <span class="p-float-label">
-        <Calendar :modelValue="vv.date.$model" @update:modelValue="setDate" dateFormat="dd/mm/yy" appendTo="body" v-model:locale="custom_locale" :maxDate="max_date" />
+        <Calendar :modelValue="vv.date.$model" @update:modelValue="setDate" dateFormat="dd/mm/yy" appendTo="body" :maxDate="max_date" />
         <label>Date</label>
       </span>
       <span class="error">{{ vv.date?.$errors[0]?.$message }}</span>
@@ -102,18 +102,6 @@ export default {
     fixed_date: Boolean
   },
   data() {
-    const locale = {
-      firstDayOfWeek: 1,
-      dayNames: ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"],
-      dayNamesShort: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
-      dayNamesMin: ["Su","Mo","Tu","We","Th","Fr","Sa"],
-      monthNames: [ "January","February","March","April","May","June","July","August","September","October","November","December" ],
-      monthNamesShort: [ "Jan", "Feb", "Mar", "Apr", "May", "Jun","Jul", "Aug", "Sep", "Oct", "Nov", "Dec" ],
-      today: 'Today',
-      clear: 'Clear',
-      dateFormat: 'mm/dd/yy',
-      weekHeader: 'Wk'
-    };
     const fform = reactive({
       date: new Date(),
       bedtimeStart: null,
@@ -148,7 +136,6 @@ export default {
       vv,
       saving: false,
       fform,
-      custom_locale: locale,
       display_modal: this.show,
       max_date: new Date(),
       max_datetime: new Date()
