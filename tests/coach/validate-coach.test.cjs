@@ -188,8 +188,14 @@ test('Coach meal review prepares the corrected foods and confirmation takes only
     assert.equal(review.operationId, 'getMeals');
     assert.equal(review['x-openai-isConsequential'], false);
     const input = review.requestBody.content['application/json'].schema;
-    assert.deepEqual(input.oneOf.map(branch => branch.required), [['from', 'to'], ['draft'], ['discardPreviewId']]);
-    assert.deepEqual(Object.keys(input.properties), ['from', 'to', 'requestKey', 'draft', 'discardPreviewId']);
+    assert.deepEqual(input.oneOf.map(branch => branch.required), [['from', 'to'], ['draft'], ['pendingPreview'], ['discardPreviewId']]);
+    assert.deepEqual(Object.keys(input.properties), ['from', 'to', 'requestKey', 'draft', 'pendingPreview', 'discardPreviewId']);
+    const lookup = value.components.schemas.PendingPreviewLookup;
+    assert.equal(lookup.additionalProperties, false);
+    assert.deepEqual(lookup.required, ['date', 'mealType', 'mealTime', 'estimatedCalories']);
+    assert.deepEqual(Object.keys(lookup.properties), lookup.required);
+    assert.ok(review.responses['404'] && review.responses['409']);
+    assert.deepEqual(value.components.schemas.RecoveredPreview.required, ['previewId', 'date', 'mealType', 'mealTime', 'durationMinutes', 'foods', 'estimatedCalories', 'catalogAdditions']);
     const draft = value.components.schemas.MealDraft;
     assert.equal(draft.properties.durationMinutes.default, 30);
     const totals = draft.properties.recipes.items.properties.ingredientTotals.items;

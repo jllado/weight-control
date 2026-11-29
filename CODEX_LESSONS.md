@@ -1,5 +1,7 @@
 # Weight Control lessons
 
+- A private GPT can lose the server-issued meal reference between showing a preview and receiving consent. Recover the unique pending record using its visible date, meal type, time and calories, then compare its portions before acting. Verify recovery on the next conversation turn and cover ambiguous, expired and already-used previews.
+
 - For a saved recipe with incomplete nutrient references, check the owner’s same-name, same-unit catalog and logged food references. Compare their composition at the recipe’s reference quantity before filling a gap. Preserve the saved figures and their source labels when a draft repeats them. Verify that the published coach can prepare a corrected serving from an older recipe in one conversation turn and can discard that exact preview.
 
 - Use the weekly routine’s dated planning periods to assess missed weigh-ins. The legacy reminder weekday seeds a notification and can disagree with the actual tracking period. Count completed opportunities from the tracking start, keep actual imported readings, and verify a shortened transition week and a reminder change against Home.

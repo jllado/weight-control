@@ -160,8 +160,8 @@ paths:
   /coach/meals/review:
     post:
       operationId: getMeals
-      summary: Review saved meals or prepare a meal preview
-      description: List saved meals with from/to and optional original requestKey. To prepare, send draft alone. Correct a recipe ingredient using ingredientTotals across all servings, never an extra food row. Offer Save only after receiving previewId. Send discardPreviewId alone to remove a private draft.
+      summary: List meals, prepare, recover or discard a preview
+      description: Send one selection. List saved meals with from/to and optional requestKey. Prepare with draft. On first consent/cancel with a lost ID, recover with pendingPreview and compare the shown meal. After a possible save with a lost ID, only list saved meals for its date. Discard with discardPreviewId.
       x-openai-isConsequential: false
       requestBody:
         required: true
@@ -175,17 +175,20 @@ paths:
                 to: {type: string, format: date}
                 requestKey: {type: string, format: uuid, description: Original creation key for looking up one saved meal within the range.}
                 draft: {$ref: "#/components/schemas/MealDraft"}
+                pendingPreview: {$ref: "#/components/schemas/PendingPreviewLookup"}
                 discardPreviewId: {type: string, format: uuid, description: Discard this owner's pending preview without changing saved meals.}
               oneOf:
                 - required: [from, to]
-                  not: {anyOf: [{required: [draft]}, {required: [discardPreviewId]}]}
+                  not: {anyOf: [{required: [draft]}, {required: [pendingPreview]}, {required: [discardPreviewId]}]}
                 - required: [draft]
+                  maxProperties: 1
+                - required: [pendingPreview]
                   maxProperties: 1
                 - required: [discardPreviewId]
                   maxProperties: 1
       responses:
         "200":
-          description: Stored meal list, validated meal preview, or whether an owned pending draft was removed.
+          description: Stored meal list, new preview, uniquely recovered pending preview or discard acknowledgment.
           content:
             application/json:
               schema:
@@ -193,16 +196,21 @@ paths:
                   - type: array
                     items: {$ref: "#/components/schemas/Meal"}
                   - $ref: "#/components/schemas/MealPreview"
+                  - $ref: "#/components/schemas/RecoveredPreview"
                   - $ref: "#/components/schemas/MealPreviewDiscarded"
         "400":
           description: Invalid review selection, inclusive date range (maximum 90 days), or meal draft.
+        "404":
+          description: No pending preview matches the supplied details.
+        "409":
+          description: Multiple pending previews match, or an indistinguishable meal has already been saved. Neither case returns a preview ID. Read the saved date and review before acting.
         "410":
           description: The meal saved for this request key was subsequently deleted.
   /coach/meals:
     post:
       operationId: createMeal
       summary: Save the confirmed server-prepared meal
-      description: After the user confirms the exact getMeals preview, pass its previewId and confirmed=true. Verify the returned meal ID with getMeals. For an uncertain outcome, getMeals with requestKey set to that previewId. If absent, retry that same confirmation.
+      description: On fresh consent use previewId and confirmed=true. If lost, recover with getMeals(pendingPreview), compare the agreed meal and confirm in the same turn. Verify with getMeals. For an uncertain save with lost ID only read the saved date. With the original ID read by key before a same-ID retry.
       x-openai-isConsequential: true
       parameters:
         - name: previewId
@@ -2105,20 +2113,45 @@ components:
         mealType: {$ref: "#/components/schemas/MealType"}
         mealTime: {type: string, format: time}
         durationMinutes: {type: integer, minimum: 1}
-        foods:
-          type: array
-          minItems: 1
-          items:
-            type: object
-            additionalProperties: false
-            required: [name, quantity, unit]
-            properties:
-              name: {type: string, minLength: 1}
-              quantity: {$ref: "#/components/schemas/MealDraftQuantity"}
-              unit: {type: string, enum: [GRAM, MILLILITRE, SERVING, UNIT]}
+        foods: {$ref: "#/components/schemas/MealPreviewFoods"}
         estimatedCalories: {type: integer, minimum: 0}
         assumptions: {type: array, items: {type: string}}
         catalogAdditions: {type: array, items: {type: string}}
+    PendingPreviewLookup:
+      description: Read-only recovery of an existing private preview. Copy all four fields from the displayed preview. Use on fresh consent or cancellation. If a save may already have happened and its original ID is lost, only read the saved date. Never guess, select the newest or regenerate it on consent.
+      type: object
+      additionalProperties: false
+      required: [date, mealType, mealTime, estimatedCalories]
+      properties:
+        date: {type: string, format: date}
+        mealType: {$ref: "#/components/schemas/MealType"}
+        mealTime: {type: string, format: time}
+        estimatedCalories: {type: integer, minimum: 0}
+    RecoveredPreview:
+      description: Compare the returned meal and catalog additions with the agreed preview. On an exact match, use this previewId in the same turn for the requested confirmation or cancellation. On mismatch or ambiguity, ask for fresh review.
+      type: object
+      additionalProperties: false
+      required: [previewId, date, mealType, mealTime, durationMinutes, foods, estimatedCalories, catalogAdditions]
+      properties:
+        previewId: {type: string, format: uuid}
+        date: {type: string, format: date}
+        mealType: {$ref: "#/components/schemas/MealType"}
+        mealTime: {type: string, format: time}
+        durationMinutes: {type: integer, minimum: 1}
+        foods: {$ref: "#/components/schemas/MealPreviewFoods"}
+        estimatedCalories: {type: integer, minimum: 0}
+        catalogAdditions: {type: array, items: {type: string}}
+    MealPreviewFoods:
+      type: array
+      minItems: 1
+      items:
+        type: object
+        additionalProperties: false
+        required: [name, quantity, unit]
+        properties:
+          name: {type: string, minLength: 1}
+          quantity: {$ref: "#/components/schemas/MealDraftQuantity"}
+          unit: {type: string, enum: [GRAM, MILLILITRE, SERVING, UNIT]}
     MealPreviewDiscarded:
       type: object
       additionalProperties: false

@@ -278,6 +278,7 @@ public class ChatGptCoachActionController {
     @PostMapping("/meals/review")
     public Object reviewMeals(@Valid @RequestBody CoachMealReviewRequest review) {
         if (review.draft() != null) return mealPreviews.prepare(currentUserService.requireUser(), review.draft());
+        if (review.pendingPreview() != null) return mealPreviews.recover(currentUserService.requireUser(), review.pendingPreview());
         if (review.discardPreviewId() != null) {
             return new CoachMealReviewRequest.DiscardResponse(mealPreviews.discard(currentUserService.requireUser(), review.discardPreviewId()));
         }

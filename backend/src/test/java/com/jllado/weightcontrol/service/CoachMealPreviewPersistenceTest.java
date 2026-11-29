@@ -7,11 +7,16 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.jllado.weightcontrol.api.dto.MealDtos.CoachMealRequest;
 import com.jllado.weightcontrol.api.dto.MealPreparationDtos.Draft;
+import com.jllado.weightcontrol.api.dto.MealPreparationDtos.PendingPreviewMatch;
+import com.jllado.weightcontrol.domain.CoachMealDraft;
+import com.jllado.weightcontrol.domain.MealType;
 import com.jllado.weightcontrol.domain.User;
 import com.jllado.weightcontrol.repository.CoachMealDraftRepository;
 import com.jllado.weightcontrol.repository.UserRepository;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalTime;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
@@ -78,6 +83,120 @@ class CoachMealPreviewPersistenceTest {
         assertThat(count("coach_meal_drafts", owner)).isZero();
         assertThrows(NotFoundException.class, () -> previews.confirm(owner, preview.previewId(), true));
         assertThat(count("meals", owner)).isZero();
+    }
+
+    @Test void recoveryReturnsOnlyTheOwnersExactFrozenPreviewUntilConfirmation() throws Exception {
+        var owner = user();
+        var other = user();
+        var request = draft();
+        var preview = previews.prepare(owner, request);
+        var id = preview.previewId().toString();
+        var before = drafts.findById(id).orElseThrow();
+        var frozen = before.getPayload();
+        var match = new PendingPreviewMatch(request.date(), MealType.DINNER, LocalTime.parse("23:30:00"), 164);
+        assertThrows(NotFoundException.class, () -> previews.recover(other, match));
+        var foreign = previews.prepare(other, request);
+        for (var mismatch : List.of(
+            new PendingPreviewMatch(match.date().minusDays(1), match.mealType(), match.mealTime(), 164),
+            new PendingPreviewMatch(match.date(), MealType.SNACK, match.mealTime(), 164),
+            new PendingPreviewMatch(match.date(), match.mealType(), match.mealTime().plusSeconds(1), 164),
+            new PendingPreviewMatch(match.date(), match.mealType(), match.mealTime(), 165))) {
+            assertThrows(NotFoundException.class, () -> previews.recover(owner, mismatch));
+        }
+
+        var recovered = previews.recover(owner, match);
+        assertThat(recovered.previewId()).isEqualTo(preview.previewId());
+        assertThat(recovered.date()).isEqualTo(preview.date());
+        assertThat(recovered.mealType()).isEqualTo(preview.mealType());
+        assertThat(recovered.mealTime()).isEqualTo(preview.mealTime());
+        assertThat(recovered.durationMinutes()).isEqualTo(preview.durationMinutes());
+        assertThat(recovered.estimatedCalories()).isEqualTo(preview.estimatedCalories());
+        assertThat(recovered.foods()).isEqualTo(preview.foods());
+        assertThat(recovered.catalogAdditions()).isEqualTo(preview.catalogAdditions());
+        var after = drafts.findById(id).orElseThrow();
+        assertThat(after.getPayload()).isEqualTo(frozen);
+        assertThat(after.getExpiresAt()).isEqualTo(before.getExpiresAt());
+        assertThat(count("coach_meal_drafts", owner)).isOne();
+        for (var table : List.of("meals", "catalog_foods", "coach_meal_create_receipts", "in_app_notifications")) {
+            assertThat(count(table, owner)).as(table).isZero();
+        }
+
+        assertThat(previews.confirm(owner, recovered.previewId(), true).created()).isTrue();
+        assertThrows(NotFoundException.class, () -> previews.recover(owner, match));
+        assertThat(previews.recover(other, match).previewId()).isEqualTo(foreign.previewId());
+    }
+
+    @Test void recoversAnExistingSerializedDinnerWithMinutePrecisionAndEveryOriginalPortion() throws Exception {
+        var owner = user();
+        var id = UUID.randomUUID();
+        var body = (ObjectNode) mapper.readTree(new ClassPathResource("coach/corrected-dinner.json").getInputStream());
+        body.put("requestKey", id.toString());
+        var frozen = mapper.writeValueAsString(body);
+        drafts.save(new CoachMealDraft(id.toString(), owner, Instant.now().plus(Duration.ofHours(1)), frozen));
+
+        var match = new PendingPreviewMatch(LocalDate.of(2026, 11, 27), MealType.DINNER, LocalTime.parse("23:30:00"), 1008);
+        var recovered = previews.recover(owner, match);
+        assertThat(recovered.previewId()).isEqualTo(id);
+        assertThat(recovered.foods()).extracting(food -> food.name()).containsExactly(
+            "California roll", "Miso soup", "Chicken yakisoba", "Protein milk", "Cereal");
+        assertThat(recovered.foods()).extracting(food -> food.quantity().stripTrailingZeros().toPlainString())
+            .containsExactly("4", "1", "240", "2", "60");
+        assertThat(recovered.catalogAdditions()).isEmpty();
+        assertThat(drafts.findById(id.toString()).orElseThrow().getPayload()).isEqualTo(frozen);
+        assertThat(count("meals", owner)).isZero();
+    }
+
+    @Test void ambiguousAndExpiredRecoveryPreservesAllRowsAndOnlyAnExactSurvivorCanBeRecovered() throws Exception {
+        var owner = user();
+        ObjectNode body = mapper.valueToTree(draft());
+        body.put("mealTime", "23:30:07.123456789");
+        var original = mapper.treeToValue(body, Draft.class);
+        var first = previews.prepare(owner, original);
+        // Different dishes and duration can yield the same visible match fields.
+        ((ObjectNode) body.get("foods").get(0)).put("name", "A different roll");
+        body.put("durationMinutes", 45);
+        var second = previews.prepare(owner, mapper.treeToValue(body, Draft.class));
+        var match = new PendingPreviewMatch(original.date(), original.mealType(), original.mealTime(), first.estimatedCalories());
+        assertThat(assertThrows(ResponseStatusException.class, () -> previews.recover(owner, match)).getStatusCode().value()).isEqualTo(409);
+        assertThat(count("coach_meal_drafts", owner)).isEqualTo(2);
+        assertThrows(NotFoundException.class, () -> previews.recover(owner,
+            new PendingPreviewMatch(match.date(), match.mealType(), match.mealTime().minusNanos(1), match.estimatedCalories())));
+
+        jdbc.update("update coach_meal_drafts set expires_at = from_unixtime(?) where id = ?",
+            Instant.now().minusSeconds(1).getEpochSecond(), first.previewId().toString());
+        var recovered = previews.recover(owner, match);
+        assertThat(recovered.previewId()).isEqualTo(second.previewId());
+        assertThat(recovered.foods()).isEqualTo(second.foods());
+        assertThat(recovered.durationMinutes()).isEqualTo(45);
+        assertThat(previews.discard(owner, recovered.previewId())).isTrue();
+        assertThrows(NotFoundException.class, () -> previews.recover(owner, match));
+        assertThat(drafts.existsById(first.previewId().toString())).isTrue();
+        assertThat(count("meals", owner)).isZero();
+    }
+
+    @Test void aSavedIdenticalSnackPreventsRecoveringItsPendingTwinButADifferentSnackIsRecoverable() throws Exception {
+        var owner = user();
+        ObjectNode body = mapper.valueToTree(draft());
+        body.put("mealType", "SNACK").put("mealTime", "23:30:07.123");
+        var food = (ObjectNode) body.get("foods").get(0);
+        food.put("addToCatalog", false);
+        var snack = mapper.treeToValue(body, Draft.class);
+        var first = previews.prepare(owner, snack);
+        var second = previews.prepare(owner, snack);
+        assertThat(previews.confirm(owner, first.previewId(), true).created()).isTrue();
+
+        var match = new PendingPreviewMatch(snack.date(), MealType.SNACK, snack.mealTime(), first.estimatedCalories());
+        assertThat(assertThrows(ResponseStatusException.class, () -> previews.recover(owner, match)).getStatusCode().value()).isEqualTo(409);
+        assertThat(count("meals", owner)).isOne();
+        assertThat(count("coach_meal_drafts", owner)).isOne();
+        assertThat(drafts.existsById(second.previewId().toString())).isTrue();
+        assertThat(previews.confirm(owner, first.previewId(), true).created()).isFalse();
+
+        assertThat(previews.discard(owner, second.previewId())).isTrue();
+        food.put("name", "A different roll");
+        var distinct = previews.prepare(owner, mapper.treeToValue(body, Draft.class));
+        assertThat(previews.recover(owner, match).previewId()).isEqualTo(distinct.previewId());
+        assertThat(count("meals", owner)).isOne();
     }
 
     @Test void aSavedDinnerPreventsAnotherDinnerPreviewWhileSnacksCanRepeat() throws Exception {

@@ -39,6 +39,11 @@ async function photoResult(origin, urls, sides) {
     return { content, isError: false };
 }
 
+function normalizedLocalTime(value) {
+    const [time, fraction = ''] = value.split('.');
+    return time.padEnd(8, ':00') + fraction.padEnd(9, '0');
+}
+
 async function callTool(baseUrl, operation, args, token, validators) {
     const validate = validators[operation.tool.name];
     if (!validate(args)) {
@@ -61,6 +66,7 @@ async function callTool(baseUrl, operation, args, token, validators) {
         const response = await fetch(url, init);
         if (!response.ok) {
             let message = 'Weight Control returned HTTP ' + response.status + '.';
+            if (response.status === 404 && args.pendingPreview) return textResult('Weight Control returned HTTP 404. No pending preview matches. Check saved meals if a save may have succeeded.', true);
             if ([400, 409].includes(response.status)) {
                 const validation = await response.json().catch(() => null);
                 if (typeof validation?.message === 'string') message += ' ' + validation.message;
@@ -72,8 +78,15 @@ async function callTool(baseUrl, operation, args, token, validators) {
         const data = JSON.parse(body);
         if (operation.tool.name === 'getMeals') {
             if (args.draft && !validators.MealPreview(data)) return textResult('Weight Control did not return a valid meal preview. Prepare the draft again before offering to save.', true);
+            if (args.pendingPreview) {
+                const lookup = args.pendingPreview;
+                if (!validators.RecoveredPreview(data) || lookup.date !== data.date || lookup.mealType !== data.mealType
+                    || lookup.estimatedCalories !== data.estimatedCalories || normalizedLocalTime(lookup.mealTime) !== normalizedLocalTime(data.mealTime)) {
+                    return textResult('Weight Control did not return a matching pending preview. Review the meal before acting.', true);
+                }
+            }
             if (args.discardPreviewId && !validators.MealPreviewDiscarded(data)) return textResult('Weight Control did not confirm that the private draft was discarded.', true);
-            if (!args.draft && !args.discardPreviewId && !Array.isArray(data)) return textResult('Weight Control did not return the requested meal list.', true);
+            if (args.from && !Array.isArray(data)) return textResult('Weight Control did not return the requested meal list.', true);
             return textResult(body);
         }
         if (operation.tool.name === 'createMeal' && !(Number.isSafeInteger(data?.id) && data.id > 0)) {
