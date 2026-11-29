@@ -255,7 +255,7 @@
             </section>
             <details class="detail-section">
               <summary class="detail-section-summary"><strong>{{ $t('Plan evidence') }}</strong></summary>
-              <p v-if="detail.snapshot.goalEvidence.available">{{ detail.snapshot.goalEvidence.goal }}<span v-if="detail.snapshot.goalEvidence.startDate"> {{ $t('· Started') }} {{ format_date(detail.snapshot.goalEvidence.startDate) }}</span><span v-if="detail.snapshot.goalEvidence.reviewDate"> {{ $t('· Review') }} {{ format_date(detail.snapshot.goalEvidence.reviewDate) }}</span></p>
+              <p v-if="detail.snapshot.goalEvidence.available">{{ detail.snapshot.goalEvidence.goal }}<span v-if="detail.snapshot.goalEvidence.startDate">{{ ' ' + $t('· Started') }} {{ format_date(detail.snapshot.goalEvidence.startDate) }}</span><span v-if="detail.snapshot.goalEvidence.reviewDate">{{ ' ' + $t('· Review') }} {{ format_date(detail.snapshot.goalEvidence.reviewDate) }}</span></p>
               <p v-else class="empty-note">{{ $t(detail.snapshot.goalEvidence.unavailableReason) }}</p>
             </details>
           </section>

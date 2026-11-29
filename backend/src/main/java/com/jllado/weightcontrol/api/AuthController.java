@@ -7,6 +7,7 @@ import com.jllado.weightcontrol.security.AuthenticatedUser;
 import com.jllado.weightcontrol.security.CurrentUserService;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import com.jllado.weightcontrol.service.AuthService;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
@@ -24,8 +25,8 @@ public class AuthController {
     }
 
     @PostMapping("/google")
-    public AuthUserResponse login(@Valid @RequestBody GoogleLoginRequest request, HttpServletResponse response) {
-        User user = authService.loginWithGoogle(request.credential(), request.language(), response);
+    public AuthUserResponse login(@Valid @RequestBody GoogleLoginRequest request, HttpServletRequest browser, HttpServletResponse response) {
+        User user = authService.loginWithGoogle(request.credential(), request.language(), browser.getCookies(), response);
         return AuthUserResponse.from(user);
     }
 
@@ -36,7 +37,7 @@ public class AuthController {
     }
 
     @PostMapping("/logout")
-    public void logout(@AuthenticationPrincipal AuthenticatedUser principal, HttpServletResponse response) {
-        authService.logout(principal, response);
+    public void logout(@AuthenticationPrincipal AuthenticatedUser principal, HttpServletRequest browser, HttpServletResponse response) {
+        authService.logout(principal, browser.getCookies(), response);
     }
 }

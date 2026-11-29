@@ -99,7 +99,7 @@ test('invite-only beta owner invitations require explicit confirmation to revoke
     expect(receipt.invitationWrites).toEqual([{method: 'POST', email}, {method: 'DELETE', id: 51}]);
 });
 
-test('invite-only beta signing out in another tab clears a dirty owner editor before the page unloads', async ({page, context}) => {
+test('invite-only beta signing out in another tab immediately clears a dirty owner editor', async ({page, context}) => {
     const receipt = await openOwner(page, '/dishes/71/edit');
     const dishName = page.getByLabel('Dish name', {exact: true});
     await expect(dishName).toHaveValue('Rice bowl');
@@ -107,9 +107,11 @@ test('invite-only beta signing out in another tab clears a dirty owner editor be
     await dishName.fill('Private unsaved owner recipe');
     const dialogs = [];
     page.on('dialog', async dialog => { dialogs.push(dialog.type()); await dialog.dismiss(); });
-    await page.evaluate(() => window.addEventListener('beforeunload', () => {
-        sessionStorage.setItem('dirty-dish-exposed-at-unload', String(!!document.querySelector('#recipe-name')));
-    }, {once: true}));
+    await page.evaluate(() => window.addEventListener('storage', event => {
+        if (event.key === 'harmonovo-account-change') queueMicrotask(() => {
+            sessionStorage.setItem('dirty-dish-exposed-after-account-change', String(!!document.querySelector('#recipe-name')));
+        });
+    }));
 
     const otherTab = await context.newPage();
     await otherTab.setViewportSize({width: 1280, height: 900});
@@ -118,7 +120,7 @@ test('invite-only beta signing out in another tab clears a dirty owner editor be
     await expect(otherTab).toHaveURL(/\/login$/);
     await expect(page).toHaveURL(url => url.pathname === '/login');
     await expect(dishName).toHaveCount(0);
-    expect(await page.evaluate(() => sessionStorage.getItem('dirty-dish-exposed-at-unload'))).toBe('false');
+    expect(await page.evaluate(() => sessionStorage.getItem('dirty-dish-exposed-after-account-change'))).toBe('false');
     expect(dialogs).toEqual([]);
     expect(receipt.recipeWrites).toEqual([]);
 });

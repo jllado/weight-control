@@ -9,7 +9,6 @@ import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
-import java.util.Arrays;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.AuthorityUtils;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -33,16 +32,11 @@ public class SessionAuthenticationFilter extends OncePerRequestFilter {
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain) throws ServletException, IOException {
-        String token = extractToken(request);
-
-        if (token != null) {
-            AuthenticatedUser principal = parseSession(token);
-            if (principal != null) {
-                users.sessionRole(principal.getUserId(), principal.getEmail(), principal.getSessionVersion())
-                    .ifPresent(role -> authenticate(principal, role, request, response));
-            }
+        AuthenticatedUser principal = browserSession(request.getCookies());
+        if (principal != null) {
+            users.sessionRole(principal.getUserId(), principal.getEmail(), principal.getSessionVersion())
+                .ifPresent(role -> authenticate(principal, role, request, response));
         }
-
         filterChain.doFilter(request, response);
     }
 
@@ -61,7 +55,7 @@ public class SessionAuthenticationFilter extends OncePerRequestFilter {
         String path = request.getRequestURI();
         boolean closingAccount = path.equals("/api/beta/account") && request.getMethod().equals("DELETE");
         if (path.startsWith("/api/") && !closingAccount && !path.equals("/api/auth/logout") && !path.startsWith("/api/chatgpt-files/")) {
-            sessionCookieService.writeSessionCookie(response, jwtSessionService.createToken(principal));
+            sessionCookieService.writeSessionCookie(response, principal.getLoginId(), jwtSessionService.createToken(principal));
         }
     }
 
@@ -72,15 +66,25 @@ public class SessionAuthenticationFilter extends OncePerRequestFilter {
             || path.startsWith("/api/chatgpt-actions/") || path.equals("/api/push/release-notification");
     }
 
-    private String extractToken(HttpServletRequest request) {
-        if (request.getCookies() == null) {
-            return null;
+    private AuthenticatedUser browserSession(Cookie[] cookies) {
+        if (cookies == null) return null;
+        String selector = null;
+        for (Cookie cookie : cookies) {
+            if (cookie.getName().equals(SessionCookieService.SELECTOR)) selector = cookie.getValue();
         }
-
-        return Arrays.stream(request.getCookies())
-            .filter(cookie -> COOKIE_NAME.equals(cookie.getName()))
-            .map(Cookie::getValue)
-            .findFirst()
-            .orElse(null);
+        if (SessionCookieService.SIGNED_OUT.equals(selector)) return null;
+        String selectedName = selector == null ? null : SessionCookieService.TOKEN_PREFIX + selector;
+        AuthenticatedUser candidate = null;
+        for (Cookie cookie : cookies) {
+            String name = cookie.getName();
+            if (!name.equals(COOKIE_NAME) && !name.startsWith(SessionCookieService.TOKEN_PREFIX)) continue;
+            if (selectedName != null && !name.equals(selectedName)) continue;
+            var session = parseSession(cookie.getValue());
+            if (session == null || !name.equals(SessionCookieService.tokenName(session.getLoginId()))) continue;
+            // A naturally expired selector permits a single rolling or legacy session.
+            if (candidate != null) return null;
+            candidate = session;
+        }
+        return candidate;
     }
 }

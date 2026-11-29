@@ -4,7 +4,7 @@
     <ActionButton :label="labels.export" icon="pi pi-download" :action="download" :busyLabel="labels.exporting" />
     <p v-if="exportError" role="alert" class="p-error">{{ labels.exportFailed }}</p>
     <p>{{ labels.closeHelp }}</p>
-    <Button :label="labels.closeAccount" icon="pi pi-trash" class="p-button-outlined p-button-danger" @click="confirm = true" />
+    <Button :label="labels.closeAccount" class="p-button-outlined p-button-danger" @click="confirm = true" />
     <Dialog appendTo="body" v-model:visible="confirm" :modal="true" :header="labels.closeQuestion" :closable="!saving"
             :closeOnEscape="!saving" :style="{width: '29rem', maxWidth: 'calc(100% - 2rem)'}" @hide="closeError = false">
       <p>{{ labels.closeHelp }}</p>

@@ -2,7 +2,7 @@
   <section class="sauna-rounds" :aria-label="$t('Sauna rounds')">
     <h3>{{ title ?? $t('Sauna rounds') }}</h3>
     <div v-for="(minutes, index) in modelValue" :key="index" class="sauna-round">
-      <label :for="`${idPrefix}-${index}`">{{ $t('Round') }} {{ index + 1 }} {{ $t('(min)') }}<small v-if="plannedRounds?.[index]"> {{ $t('· Planned') }} {{ plannedRounds[index] }} min</small></label>
+      <label :for="`${idPrefix}-${index}`">{{ $t('Round') }} {{ index + 1 }} {{ $t('(min)') }}<small v-if="plannedRounds?.[index]">{{ ' ' + $t('· Planned') }} {{ plannedRounds[index] }} min</small></label>
       <InputNumber :locale="$displayLocale()" :inputId="`${idPrefix}-${index}`" :inputProps="{'aria-invalid': index === invalidRoundIndex, 'aria-describedby': index === invalidRoundIndex ? errorId : null}" :modelValue="minutes" :min="1" :useGrouping="false" @update:modelValue="updateRound(index, $event)" />
       <CompactAction icon="pi pi-trash" :aria-label="$t('Remove sauna round {0}', index + 1)" destructive @click="removeRound(index)" />
       <span v-if="validationError && index === invalidRoundIndex" :id="errorId" class="error sauna-round-error" data-workout-error :data-error-target="`${idPrefix}-${index}`">{{ validationError }}</span>

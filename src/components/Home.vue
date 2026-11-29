@@ -100,7 +100,7 @@
     </div>
     <div v-else class="notification-reminder-content">
       <p>{{ check_in_reminder_message }}</p>
-      <p v-if="check_in_reminder" class="notification-reminder-schedule">{{ $t('Scheduled for') }} {{ check_in_reminder.date.toLocaleDateString(displayLocale()) }}<span v-if="active_notification_available_at"> {{ $t('at') }} {{ format_notification_time(active_notification_available_at) }}</span> {{ $t('· Europe/Madrid') }}</p>
+      <p v-if="check_in_reminder" class="notification-reminder-schedule">{{ $t('Scheduled for') }} {{ check_in_reminder.date.toLocaleDateString(displayLocale()) }}<span v-if="active_notification_available_at">{{ ' ' + $t('at') }} {{ format_notification_time(active_notification_available_at) }}</span> {{ $t('· Europe/Madrid') }}</p>
     </div>
     <template #footer>
       <div v-if="notification_reschedule_type === 'check-in'" class="action-group">
@@ -135,7 +135,7 @@
     <template v-else>
       <div class="notification-reminder-content">
         <p>{{ measurement_entry?.type === 'weight' ? $t('Record your weight.') : $t('Record your blood pressure.') }}</p>
-        <p>{{ $t('Scheduled for') }} {{ measurement_entry?.date?.toLocaleDateString(displayLocale()) }}<span v-if="active_notification_available_at"> {{ $t('at') }} {{ format_notification_time(active_notification_available_at) }}</span> {{ $t('· Europe/Madrid') }}</p>
+        <p>{{ $t('Scheduled for') }} {{ measurement_entry?.date?.toLocaleDateString(displayLocale()) }}<span v-if="active_notification_available_at">{{ ' ' + $t('at') }} {{ format_notification_time(active_notification_available_at) }}</span> {{ $t('· Europe/Madrid') }}</p>
       </div>
     </template>
     <template #footer>

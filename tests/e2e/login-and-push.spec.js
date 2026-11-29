@@ -3253,8 +3253,8 @@ test('dashboard shows all sleep status trends', async ({page}) => {
     await expect(panel.getByText('+5 ms', {exact: true})).toHaveClass(/good/);
     await expect(panel.locator('.extra_info')).toHaveCount(10);
     await expect(panel.getByText(/per month|Current .*Trend/)).toHaveCount(0);
-    const labels = await panel.locator('.p-col-5').allTextContents();
-    expect(labels.indexOf('Awake: ')).toBeLessThan(labels.indexOf('Trend Status: '));
+    const labels = (await panel.locator('.p-col-5').allTextContents()).map(label => label.trim());
+    expect(labels.filter(label => label === 'Awake:' || label === 'Trend Status:')).toEqual(['Awake:', 'Trend Status:']);
     for (const width of [375, 376, 390, 393, 575, 640, 960, 1280]) {
         await page.setViewportSize({width, height: 851});
         await panel.screenshot({path: test.info().outputPath(`sleep-trends-${width}.png`)});
@@ -19262,7 +19262,8 @@ test('workout source copies an off-day mixed cardio breath and superset session 
     await page.getByRole('button', {name: 'New', exact: true}).click();
     const starter = page.getByRole('dialog', {name: 'New workout', exact: true});
     await starter.getByRole('combobox', {name: 'Planned workout', exact: true}).click();
-    await page.getByRole('option', {name: 'Wednesday · Mixed Wednesday targets · ~25 min', exact: true}).click();
+    // 1,125 work seconds, 240 rest seconds and five 5-second exercise transitions round up to 24 minutes.
+    await page.getByRole('option', {name: 'Wednesday · Mixed Wednesday targets · ~24 min', exact: true}).click();
     const editor = await continueWorkoutStarter(page);
     await expect(editor.locator('.workout-line-card')).toHaveCount(4);
     await expect(editor.getByLabel('Note', {exact: true})).toHaveValue('');

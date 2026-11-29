@@ -61,7 +61,7 @@ class AuthServiceTest {
 
         assertThrows(
             AccessDeniedException.class,
-            () -> service.loginWithGoogle("credential", null, response)
+            () -> service.loginWithGoogle("credential", null, null, response)
         );
 
         verify(userRepository).findByEmailForUpdate("other@example.com");
@@ -85,7 +85,7 @@ class AuthServiceTest {
         when(userRepository.save(any(User.class))).thenReturn(savedUser);
         when(jwtSessionService.createToken(any(AuthenticatedUser.class))).thenReturn("jwt-token");
 
-        User user = service.loginWithGoogle("credential", null, response);
+        User user = service.loginWithGoogle("credential", null, null, response);
 
         assertEquals(savedUser, user);
         verify(routineService).initializeMeasurementRoutines(savedUser);
@@ -115,7 +115,8 @@ class AuthServiceTest {
         AuthenticatedUser authenticatedUser = authenticatedUserCaptor.getValue();
         assertEquals(7L, authenticatedUser.getUserId());
         assertEquals("jllado@gmail.com", authenticatedUser.getEmail());
-        verify(sessionCookieService).writeSessionCookie(response, "jwt-token");
+        org.junit.jupiter.api.Assertions.assertNotNull(authenticatedUser.getLoginId());
+        verify(sessionCookieService).startLogin(response, null, authenticatedUser.getLoginId(), "jwt-token");
     }
 
     @Test
@@ -132,7 +133,7 @@ class AuthServiceTest {
 
         assertThrows(
             AccessDeniedException.class,
-            () -> service.loginWithGoogle("credential", null, response)
+            () -> service.loginWithGoogle("credential", null, null, response)
         );
 
         verify(userRepository, never()).save(any());
@@ -143,9 +144,9 @@ class AuthServiceTest {
     void logoutClearsSessionCookie() {
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        service.logout(null, response);
+        service.logout(null, null, response);
 
-        verify(sessionCookieService).clearSessionCookie(response);
+        verify(sessionCookieService).endLogin(response, null);
     }
 
     private static GoogleIdToken token(String email, String subject, String name) {

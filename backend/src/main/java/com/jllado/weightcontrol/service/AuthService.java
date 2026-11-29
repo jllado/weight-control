@@ -9,7 +9,9 @@ import com.jllado.weightcontrol.security.AuthenticatedUser;
 import com.jllado.weightcontrol.security.JwtSessionService;
 import com.jllado.weightcontrol.security.SessionCookieService;
 import com.jllado.weightcontrol.util.DateTimes;
+import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletResponse;
+import java.util.UUID;
 import jakarta.transaction.Transactional;
 import java.io.IOException;
 import java.security.GeneralSecurityException;
@@ -51,7 +53,7 @@ public class AuthService {
     }
 
     @Transactional
-    public User loginWithGoogle(String credential, String language, HttpServletResponse response) {
+    public User loginWithGoogle(String credential, String language, Cookie[] previousCookies, HttpServletResponse response) {
         GoogleIdToken idToken;
         try {
             idToken = verifier.verify(credential);
@@ -83,8 +85,9 @@ public class AuthService {
         user = userRepository.save(user);
         if (newOwner) routineService.initializeMeasurementRoutines(user);
 
-        String token = jwtSessionService.createToken(new AuthenticatedUser(user.getId(), user.getEmail(), user.getSessionVersion()));
-        sessionCookieService.writeSessionCookie(response, token);
+        UUID loginId = UUID.randomUUID();
+        String token = jwtSessionService.createToken(new AuthenticatedUser(user.getId(), user.getEmail(), user.getSessionVersion(), loginId));
+        sessionCookieService.startLogin(response, previousCookies, loginId, token);
         return user;
     }
 
@@ -114,12 +117,12 @@ public class AuthService {
     }
 
     @Transactional
-    public void logout(AuthenticatedUser principal, HttpServletResponse response) {
+    public void logout(AuthenticatedUser principal, Cookie[] previousCookies, HttpServletResponse response) {
         if (principal != null) {
             userRepository.findByIdForUpdate(principal.getUserId())
                 .filter(user -> user.getAccessRole() == AccessRole.TESTER && user.getSessionVersion() == principal.getSessionVersion())
                 .ifPresent(user -> user.setSessionVersion(user.getSessionVersion() + 1));
         }
-        sessionCookieService.clearSessionCookie(response);
+        sessionCookieService.endLogin(response, previousCookies);
     }
 }

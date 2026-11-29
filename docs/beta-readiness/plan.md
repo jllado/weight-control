@@ -28,7 +28,7 @@ The migration grants the existing owner role and creates zero tester invitations
 | Invite or reinstate | `POST /api/admin/beta/invitations` with `{"email":"tester@example.invalid"}` | Grants access to that verified Google email. The first login binds its Google subject. Reinstatement retains the existing subject and records. |
 | Revoke | `DELETE /api/admin/beta/invitations/{id}` | Keeps the records, prevents login and invalidates existing cookies. A later invitation requires fresh authentication. |
 
-Every protected browser request checks the stored membership and session version before renewal. Tester sign-out invalidates current sessions on all devices. Closing the tester account removes the membership. Google sign-in alone then cannot recreate it. For external participants, wait for privacy sign-off, technical acceptance and the owner’s dated Go decision before using **Invite**.
+Every protected browser request checks the stored membership and session version before renewal. Google sign-in selects a fresh browser login and renewal updates only that login’s cookie. A late response for an earlier login cannot switch the active account. Existing owner cookies remain usable until the next explicit transition. Tester sign-out invalidates current sessions on all devices. Closing the tester account removes the membership. Google sign-in alone then cannot recreate it. For external participants, wait for privacy sign-off, technical acceptance and the owner’s dated Go decision before using **Invite**.
 
 ## Live records and access paths
 

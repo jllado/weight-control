@@ -1,7 +1,7 @@
 <template>
   <Panel :header="$t('Weekly email summary')" class="p-mt-3">
     <p>{{ $t('Progress summary:') }} {{ progressRange }}.</p>
-    <p v-if="config">{{ $t('Emailed every') }} {{ deliverySchedule }}<span v-if="config.recipientEmail"> {{ $t('to') }} {{ config.recipientEmail }}</span>.</p>
+    <p v-if="config">{{ $t('Emailed every') }} {{ deliverySchedule }}<span v-if="config.recipientEmail">{{ ' ' + $t('to') }} {{ config.recipientEmail }}</span>.</p>
     <div v-if="config && config.canSend" class="weekly-summary-schedule">
       <SaveFields :saving="saving">
         <WeeklyReminderFields idPrefix="weekly-summary-delivery" :label="$t('Delivery')" v-model:day="deliveryDay" v-model:time="deliveryTime" :disabled="saving" />

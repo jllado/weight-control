@@ -4,7 +4,7 @@
   <section v-if="minimized && guidedWorkoutState.draft" class="guided-workout-minimized" :aria-label="$t('Minimized guided workout')">
     <div>
       <strong>{{ guidedWorkoutState.draft.workout.plannedSessionName || $t('Workout') }} · {{ timerStatus }}</strong>
-      <span>{{ progressLabel }}<template v-if="guidedTimer"> {{ $t('· Total') }} {{ totalElapsed }}</template></span>
+      <span>{{ progressLabel }}<template v-if="guidedTimer">{{ ' ' + $t('· Total') }} {{ totalElapsed }}</template></span>
     </div>
     <Button :label="$t('Reopen workout')" icon="pi pi-window-maximize" class="p-button-outlined" @click="open()" />
   </section>

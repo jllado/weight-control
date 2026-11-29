@@ -5,7 +5,7 @@
     <span v-if="workout.endTime">{{ $t('End:') }} {{ formatEndTime(workout.endTime) }}</span>
     <span v-if="workout.durationMinutes != null">{{ $t('Duration:') }} {{ workout.durationMinutes }} min</span>
     <span v-if="workout.saunaSession">{{ saunaSummary(workout.saunaRoundsMinutes) }}</span>
-    <small v-if="showPhaseBreakdown">{{ $t('Warm-up:') }} {{ workout.warmUpMinutes }} {{ $t('min · Training:') }} {{ workout.trainingMinutes }} min<template v-if="workout.cardioMinutes != null"> {{ $t('· Cardio:') }} {{ workout.cardioMinutes }} min</template> {{ $t('· Stretching:') }} {{ workout.stretchingMinutes }} min</small>
+    <small v-if="showPhaseBreakdown">{{ $t('Warm-up:') }} {{ workout.warmUpMinutes }} {{ $t('min · Training:') }} {{ workout.trainingMinutes }} min<template v-if="workout.cardioMinutes != null">{{ ' ' + $t('· Cardio:') }} {{ workout.cardioMinutes }} min</template> {{ $t('· Stretching:') }} {{ workout.stretchingMinutes }} min</small>
     <small v-if="workout.saunaSession">{{ workout.saunaRoundsMinutes.map((minutes, index) => `Round ${index + 1}: ${minutes} min`).join(' · ') }}</small>
   </div>
 </template>

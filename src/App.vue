@@ -304,10 +304,17 @@ export default {
       window.location.reload();
     },
     syncAccountChange(event) {
-      if (event.key === accountChangeKey) this.reloadAccount();
+      if (event.key === accountChangeKey) this.applySharedAccountChange();
     },
     restoreCachedPage(event) {
-      if (event.persisted && localStorage.getItem(accountChangeKey) !== this.seenAccountChange) this.reloadAccount();
+      if (event.persisted) this.applySharedAccountChange();
+    },
+    applySharedAccountChange() {
+      const change = localStorage.getItem(accountChangeKey);
+      if (change === this.seenAccountChange) return;
+      this.seenAccountChange = change;
+      // Unmount the previous account immediately. Its submitted saves can still acknowledge their own drafts.
+      return change?.startsWith('sign-out:') ? this.showLogin() : this.reloadAccount();
     },
     async changeLanguage(language) {
       this.languageSaving = true;
@@ -315,8 +322,11 @@ export default {
       catch (error) {this.$toast.add({severity:'error', summary:t('Language'), detail:error.message});}
       finally {this.languageSaving=false;}
     },
-    async signedOut() {
-      announceAccountChange();
+    signedOut() {
+      this.seenAccountChange = announceAccountChange('sign-out');
+      return this.showLogin();
+    },
+    async showLogin() {
       this.invitationsDialog = false;
       this.languageDialog = false;
       clearSession(this.state);

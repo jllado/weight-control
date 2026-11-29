@@ -4,7 +4,7 @@
     <div class="pause-controls-layout">
       <div class="urge-pause-actions pause-controls-primary">
         <template v-if="pause">
-          <span v-if="!ready" class="urge-pause-countdown" :aria-label="$t('Pause time remaining')">{{ countdown }}<small v-if="paused"> {{ $t('· Paused') }}</small></span>
+          <span v-if="!ready" class="urge-pause-countdown" :aria-label="$t('Pause time remaining')">{{ countdown }}<small v-if="paused">{{ ' ' + $t('· Paused') }}</small></span>
           <Button v-if="ready" :label="$t('Check in')" :disabled="busy" @click="openCheckIn" />
           <Button v-else-if="paused" :label="$t('Resume timer')" icon="pi pi-play" class="p-button-outlined" :disabled="busy" @click="resume" />
           <Button v-else :label="$t('Pause timer')" icon="pi pi-pause" class="p-button-outlined" :disabled="busy" @click="pauseTimer" />

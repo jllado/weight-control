@@ -5,6 +5,7 @@ import com.jllado.weightcontrol.security.AuthenticatedUser;
 import com.jllado.weightcontrol.security.SessionCookieService;
 import com.jllado.weightcontrol.service.BetaRecordsService;
 import com.jllado.weightcontrol.util.DateTimes;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import java.time.LocalDate;
@@ -78,8 +79,8 @@ public class BetaRecordsController {
 
     @DeleteMapping("/account")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void close(@AuthenticationPrincipal AuthenticatedUser user, HttpServletResponse response) {
+    public void close(@AuthenticationPrincipal AuthenticatedUser user, HttpServletRequest browser, HttpServletResponse response) {
         records.close(user);
-        cookies.clearSessionCookie(response);
+        cookies.endLogin(response, browser.getCookies());
     }
 }

@@ -7,7 +7,7 @@
       </div>
       <CompactAction v-if="!compact && !readOnly" icon="pi pi-pencil" :aria-label="$t('Edit ') + attempt.wording" @click="$emit('edit', attempt)" />
     </div>
-    <div class="action-progress"><strong>{{ attempt.streak }} / {{ attempt.targetDays }}</strong> {{ $t('consecutive days') }}<span v-if="attempt.status === 'SCHEDULED'"> {{ $t('· Starts') }} {{ attempt.startDate }}</span><span v-else> · {{ statusLabel }}</span></div>
+    <div class="action-progress"><strong>{{ attempt.streak }} / {{ attempt.targetDays }}</strong> {{ $t('consecutive days') }}<span v-if="attempt.status === 'SCHEDULED'">{{ ' ' + $t('· Starts') }} {{ attempt.startDate }}</span><span v-else> · {{ statusLabel }}</span></div>
     <ProgressBar :value="attempt.percentage" :showValue="false" :aria-label="attempt.percentage + $t('% of target')" />
     <div v-if="!compact" class="action-days" :aria-label="$t('Recent check-ins')">
       <div v-for="day in recentDays" :key="day.date" :class="{'action-day--checked': day.checked}"><span>{{ day.label }}</span><strong>{{ day.checked ? '✓' : '—' }}</strong></div>
@@ -22,7 +22,7 @@
     </div>
     <details v-if="!compact" class="action-history">
       <summary>{{ $t('View check-ins') }}</summary>
-      <p>{{ $t('Best streak:') }} {{ attempt.bestStreak }} {{ $t('days') }}<span v-if="attempt.stoppedDate"> {{ $t('· Stopped') }} {{ attempt.stoppedDate }}</span><span v-if="attempt.completedDate"> {{ $t('· Completed') }} {{ attempt.completedDate }}</span></p>
+      <p>{{ $t('Best streak:') }} {{ attempt.bestStreak }} {{ $t('days') }}<span v-if="attempt.stoppedDate">{{ ' ' + $t('· Stopped') }} {{ attempt.stoppedDate }}</span><span v-if="attempt.completedDate">{{ ' ' + $t('· Completed') }} {{ attempt.completedDate }}</span></p>
       <p v-if="!attempt.checkinDates.length">{{ $t('No check-ins yet.') }}</p>
       <ul v-else><li v-for="day in attempt.checkinDates" :key="day">{{ day }} ✓</li></ul>
       <template v-if="!readOnly"><label :for="'correction-' + attempt.id">{{ $t('Check-in date') }}</label>

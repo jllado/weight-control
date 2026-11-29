@@ -79,9 +79,9 @@ class BetaAccessIntegrationTest {
         login("unverified", "es").andExpect(status().isForbidden()).andExpect(header().doesNotExist("Set-Cookie"));
         assertNull(users.findById(id).orElseThrow().getGoogleSub());
 
-        Cookie first = login("verified", "es").andExpect(status().isOk())
+        Cookie[] first = browserLogin(login("verified", "es").andExpect(status().isOk())
             .andExpect(jsonPath("$.accessRole").value("TESTER")).andExpect(jsonPath("$.language").value("es"))
-            .andExpect(jsonPath("$.onboardingComplete").value(false)).andReturn().getResponse().getCookie("wc_session");
+            .andExpect(jsonPath("$.onboardingComplete").value(false)).andReturn().getResponse());
         assertNotNull(first);
         assertEquals(0, routines.countByUser(users.findById(id).orElseThrow()));
         login("other-sub", "en").andExpect(status().isForbidden()).andExpect(header().doesNotExist("Set-Cookie"));
@@ -90,9 +90,10 @@ class BetaAccessIntegrationTest {
             .andExpect(status().isOk()).andExpect(jsonPath("$.language").value("en")).andExpect(jsonPath("$.onboardingComplete").value(true));
         mvc.perform(patch("/api/account/preferences").cookie(first).contentType("application/json").content("{\"language\":\"fr\"}"))
             .andExpect(status().isBadRequest());
-        Cookie renewed = mvc.perform(get("/api/auth/me").cookie(first)).andExpect(status().isOk()).andExpect(jsonPath("$.language").value("en"))
-            .andReturn().getResponse().getCookie("wc_session");
-        assertNotNull(renewed);
+        var renewal = mvc.perform(get("/api/auth/me").cookie(first)).andExpect(status().isOk()).andExpect(jsonPath("$.language").value("en"))
+            .andReturn().getResponse();
+        Cookie[] renewed = {first[0], renewal.getCookie(first[1].getName())};
+        assertNotNull(renewed[1]);
         for (String route : List.of(INVITES, "/api/dashboard", "/api/workout-exercises", "/api/weights", "/api/photos/1", "/api/chatgpt-files/progress-photos/test")) {
             mvc.perform(get(route).cookie(renewed)).andExpect(status().isForbidden());
         }
@@ -110,8 +111,8 @@ class BetaAccessIntegrationTest {
         mvc.perform(post(INVITES).cookie(admin).contentType("application/json").content("{\"email\":\"tester@example.com\"}"))
             .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("ACTIVE"));
         denied(renewed);
-        Cookie rejoined = login("verified", "es").andExpect(status().isOk()).andExpect(jsonPath("$.language").value("en"))
-            .andReturn().getResponse().getCookie("wc_session");
+        Cookie[] rejoined = browserLogin(login("verified", "es").andExpect(status().isOk()).andExpect(jsonPath("$.language").value("en"))
+            .andReturn().getResponse());
         mvc.perform(post("/api/auth/logout").cookie(rejoined)).andExpect(status().isOk()).andExpect(cookie().maxAge("wc_session", 0));
         denied(rejoined);
         mvc.perform(get("/api/auth/me").cookie(admin)).andExpect(status().isOk()).andExpect(jsonPath("$.accessRole").value("OWNER"));
@@ -165,8 +166,13 @@ class BetaAccessIntegrationTest {
             .content(json.writeValueAsString(java.util.Map.of("credential", credential, "language", language))));
     }
 
-    private void denied(Cookie cookie) throws Exception {
+    private void denied(Cookie... cookie) throws Exception {
         mvc.perform(get("/api/auth/me").cookie(cookie)).andExpect(status().isForbidden()).andExpect(header().doesNotExist("Set-Cookie"));
+    }
+
+    private static Cookie[] browserLogin(org.springframework.mock.web.MockHttpServletResponse response) {
+        Cookie selected = response.getCookie("wc_login");
+        return new Cookie[]{selected, response.getCookie("wc_session_" + selected.getValue())};
     }
 
     private static GoogleIdToken identity(String email, String sub, boolean verified) {

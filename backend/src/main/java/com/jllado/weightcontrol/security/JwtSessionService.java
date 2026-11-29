@@ -8,6 +8,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Date;
+import java.util.UUID;
 import javax.crypto.SecretKey;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -32,22 +33,25 @@ public class JwtSessionService {
 
     public String createToken(AuthenticatedUser user) {
         Instant now = clock.instant();
-        return Jwts.builder()
+        var builder = Jwts.builder()
             .subject(Long.toString(user.getUserId()))
             .claim("email", user.getEmail())
             .claim("sessionVersion", user.getSessionVersion())
             .issuedAt(Date.from(now))
             .expiration(Date.from(now.plus(properties.auth().jwtExpiration())))
-            .signWith(secretKey)
-            .compact();
+            .signWith(secretKey);
+        if (user.getLoginId() != null) builder.claim("loginId", user.getLoginId().toString());
+        return builder.compact();
     }
 
     public AuthenticatedSession parse(String token) {
         Claims claims = Jwts.parser().verifyWith(secretKey).clock(() -> Date.from(clock.instant())).build()
             .parseSignedClaims(token).getPayload();
         Number version = claims.get("sessionVersion", Number.class);
+        String loginId = claims.get("loginId", String.class);
         return new AuthenticatedSession(
-            new AuthenticatedUser(Long.parseLong(claims.getSubject()), claims.get("email", String.class), version == null ? 0 : version.longValue()),
+            new AuthenticatedUser(Long.parseLong(claims.getSubject()), claims.get("email", String.class), version == null ? 0 : version.longValue(),
+                loginId == null ? null : UUID.fromString(loginId)),
             claims.getExpiration().toInstant()
         );
     }

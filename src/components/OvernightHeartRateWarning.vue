@@ -14,7 +14,7 @@
             {{ $t('Prior median') }} {{ bpm(row.referenceBpm) }} {{ $t('bpm (') }}{{ range(row.referenceFrom, row.referenceThrough) }}{{ $t('). Alert above') }} {{ bpm(row.thresholdBpm) }} {{ $t('bpm.') }}
           </div>
           <template v-else>
-            <div>{{ $t(row.label) }} · {{ row.readings.length }} {{ $t('recorded nights') }}<span v-if="row.thresholdBpm != null"> {{ $t('· alert at') }} {{ bpm(row.thresholdBpm) }} {{ $t('bpm or higher') }}</span></div>
+            <div>{{ $t(row.label) }} · {{ row.readings.length }} {{ $t('recorded nights') }}<span v-if="row.thresholdBpm != null">{{ ' ' + $t('· alert at') }} {{ bpm(row.thresholdBpm) }} {{ $t('bpm or higher') }}</span></div>
             <details>
               <summary>{{ $t('Nightly readings') }}</summary>
               <ul><li v-for="night in row.readings" :key="night.date">{{ date(night.date) }} · {{ bpm(night.bpm) }} {{ $t('bpm') }}</li></ul>

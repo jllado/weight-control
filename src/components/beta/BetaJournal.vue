@@ -9,7 +9,9 @@
       <div class="action-group p-mt-2">
         <Button type="submit" icon="pi pi-check" :label="saving ? labels.saving : labels.save" :disabled="saving || !draft.trim() || draft.trim() === stored" :loading="saving" :aria-busy="saving" />
         <Button type="button" icon="chatgpt-icon" :pt="{icon: {'aria-hidden': true}}" :label="labels.preview" class="p-button-outlined" :disabled="saving" @click="preview" />
-        <Button v-if="stored" type="button" icon="pi pi-trash" :label="labels.deleteReflection" class="p-button-outlined p-button-danger" :disabled="saving" @click="dialog = 'delete'" />
+        <div v-if="stored" class="action-group action-group--compact">
+          <CompactAction type="button" icon="pi pi-trash" :aria-label="labels.deleteReflection" destructive :disabled="saving" @click="dialog = 'delete'" />
+        </div>
       </div>
     </form>
   </Panel>

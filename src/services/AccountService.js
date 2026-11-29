@@ -6,8 +6,10 @@ import {displayLanguage, preferredLanguage} from '../i18n/language';
 // under the previous identity as soon as sign-in or sign-out changes that cookie.
 export const accountChangeKey = 'harmonovo-account-change';
 
-export function announceAccountChange() {
-    localStorage.setItem(accountChangeKey, crypto.randomUUID());
+export function announceAccountChange(kind) {
+    const change = kind + ':' + crypto.randomUUID();
+    localStorage.setItem(accountChangeKey, change);
+    return change;
 }
 
 async function clearDeviceNotifications() {

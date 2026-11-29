@@ -37,7 +37,7 @@ export default {
         const language = this.language;
         const includeLanguage = this.languageChosen || language !== 'en';
         const authUser = await post('/auth/google', {credential, ...(includeLanguage ? {language} : {})});
-        announceAccountChange();
+        announceAccountChange('sign-in');
         await applySession(this.state, authUser);
         if (this.languageChosen && authUser.language !== language) {
           try {await saveLanguage(language);}

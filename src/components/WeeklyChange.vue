@@ -1,6 +1,6 @@
 <template>
   <span class="weekly-change">
-    <span :style="{color: comparable ? delta.color : undefined}">({{ comparable ? delta.text : $t('No weekly comparison') }})</span><span v-if="comparable" class="comparison-period"> {{ $t('vs last week') }}</span><span v-if="comparable && delta.goalMovement" class="goal-movement">{{ ' · ' + $t(delta.goalMovement) }}</span>
+    <span :style="{color: comparable ? delta.color : undefined}">({{ comparable ? delta.text : $t('No weekly comparison') }})</span><span v-if="comparable" class="comparison-period">{{ ' ' + $t('vs last week') }}</span><span v-if="comparable && delta.goalMovement" class="goal-movement">{{ ' · ' + $t(delta.goalMovement) }}</span>
   </span>
 </template>
 <script>

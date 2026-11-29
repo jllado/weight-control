@@ -10,9 +10,12 @@
       <dt>{{ labels.readings }}</dt><dd>{{ stats.count7Days }}</dd>
     </dl>
     <p v-else>{{ labels.noWeight }}</p>
-    <div class="action-group">
-      <Button :icon="reading ? 'pi pi-pencil' : 'pi pi-plus'" :label="reading ? labels.editWeight : labels.recordWeight" @click="openEditor" />
-      <Button v-if="reading" icon="pi pi-trash" :label="labels.deleteWeight" class="p-button-outlined p-button-danger" @click="dialog = 'delete'" />
+    <div v-if="reading" class="action-group action-group--compact">
+      <CompactAction icon="pi pi-pencil" :aria-label="labels.editWeight" @click="openEditor" />
+      <CompactAction icon="pi pi-trash" :aria-label="labels.deleteWeight" destructive @click="dialog = 'delete'" />
+    </div>
+    <div v-else class="action-group">
+      <Button icon="pi pi-plus" :label="labels.recordWeight" @click="openEditor" />
     </div>
   </Panel>
   <Dialog appendTo="body" :visible="!!dialog" :modal="true" :header="dialog === 'delete' ? labels.deleteWeight : labels.weight"

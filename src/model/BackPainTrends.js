@@ -26,7 +26,9 @@ export function buildBackPainTrends(episodes, date) {
 }
 
 export function backPainTrendNumber(value) {
-    return value === null ? '—' : displayNumber(Number(value.toFixed(2)));
+    if (value === null) return '—';
+    const rounded = Number(value.toFixed(2));
+    return rounded === 0 ? '0' : displayNumber(rounded);
 }
 
 export function backPainTrendDelta(value) {

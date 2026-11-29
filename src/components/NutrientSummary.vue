@@ -19,7 +19,7 @@
         <ul v-if="group.foods.length">
           <li v-for="(food, index) in group.foods" :key="index">
             <span>{{ food.name }}</span>
-            <span>{{ food.amount == null ? $t('Not recorded') : format(food.amount) + ' ' + selectedField.unit }}<small v-if="food.estimated"> {{ $t('· Estimated') }}</small></span>
+            <span>{{ food.amount == null ? $t('Not recorded') : format(food.amount) + ' ' + selectedField.unit }}<small v-if="food.estimated">{{ ' ' + $t('· Estimated') }}</small></span>
           </li>
         </ul>
         <p v-else-if="group.estimate != null">{{ format(group.estimate) }} {{ $t('g estimated for the whole meal.') }} {{ group.source }}</p>

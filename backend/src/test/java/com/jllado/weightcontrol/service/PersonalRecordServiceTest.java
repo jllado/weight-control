@@ -369,7 +369,7 @@ class PersonalRecordServiceTest {
         secondPanel.setId(13L); secondPanel.setPanelDate(LocalDate.parse("2026-08-02")); secondPanel.setTotalCholesterol(180); secondPanel.setHdlCholesterol(60); secondPanel.setLdlCholesterol(100); secondPanel.setTriglycerides(90);
         when(bloodPressureService.findAll(user)).thenReturn(List.of(first, second));
         when(lipidPanelService.findAll(user)).thenReturn(List.of(firstPanel, secondPanel));
-        when(userRepository.findAll()).thenReturn(List.of(user));
+        when(userRepository.findByAccessRoleAndAccessRevokedFalse(AccessRole.OWNER)).thenReturn(List.of(user));
 
         new PersonalRecordStartupRebuild(userRepository, service).run(null);
 
