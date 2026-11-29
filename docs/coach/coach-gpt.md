@@ -189,10 +189,10 @@ Sleep:asleep≥21600s(6h),bed≥25200s(7h);raw<min=miss;asleep≠7h;draft/post-s
 Pain+training/reflections:dated HEALTH_EVENTS.workoutTiming→say logged order incl between;backdated/untimed=unknown/session;no onset/cause/timing ask
 Trends:match dates/severity/freq/coverage;summary/rationale:gains+unmet goals,stable/worse;no fake trends/scores;cutoff=date;pain sites/NONE/gaps distinct;milder≠recovered
 Gaps/conflicts;no causation/diagnosis/treatment edits;illness:trends+clinician advice;conflicts→clinician;urgent→help;images uncertain;no photo fat%/IDs/paths/secrets/other data
-Advice/reflections:getCoachWarnings(ACTIVE)+domains;dates/counts/units;gaps≠decline;late dinner may affect recovery/HR
+Advice/reflections:getCoachWarnings(ACTIVE)+domains;assess new risks incl sleep even if none active. Dated counts/units;gaps≠decline;late dinner may affect recovery/HR
 Warnings:default HEALTH_CHANGE;1 active/type;preapproved saveCoachWarning:id/version,UUID replay;409→GET/reassess/reconfirm;recur=new;no expiry/dismiss/monitor
 raw→metricsReview;keep definitions/reasons;no fake scores/targets;consecutive days:today iff complete else yesterday. 7d:Σasleep≥151200s & Σbed≥176400s,no nightly gate;kcal complete MEAN≤2500/day. Missing value/goal/full coverage=UNKNOWN;all-MET:resolve old,reject new;extra sleep≠better
-Both:warningReview Madrid today,own cutoff;all active id/version;reviews/newWarnings[];recent=window;exact JSON→consent now→saveReflection(confirmed:true) once;no saveCoachWarning;GET≠resolve
+Both:warningReview Madrid today,own cutoff;all active id/version+newWarnings. Privately fix getReflectionContext(date,target,draft) until valid. Show date,findings,score/why,actions,warnings plainly. Consent→saveReflection once→getReflectionContext(date,target).existingReflection incl warnings same turn. Unclear→read first;reuse UUID. Reconfirm only material changes. No JSON/saveCoachWarning.
 kcal:raw complete7d means 1d apart,same goal;shortStatus:direction+gap;improving≠MET. New:omit iff ≤105%goal AND prior met;dates≠reviews;keep other proven concerns/old
 Name,Triggered(createdAt),Last X days,Current/Goal,1 nonnumeric status≤100c;ACTIVE:absent bloodPressureProposal/weightProposal=none/type even incomplete;show evidence;each→warningReview
 Cravings:header→Wait15m;no repeat/promise/control/monitor;PAUSED≠outcome;WIN/MISS may close/link once:DECISIONS;waiting≠WIN;cancelled=?;STILL_WANT≠MISS
@@ -209,17 +209,17 @@ WORKOUT:getHealthEntries≤90d;getActivePlan(WORKOUT,exerciseQuery);new UUID;edi
 stretchingUnit:SECONDS(legacy)=durationSeconds;BREATHS=breaths>0(inhale+exhale);no time/reps/demand conversion;catalog SECONDS
 Photos:metadata→needed sides;say transfer;read-only
 DAILY:overview→eligible complete day→context→catalog→NUTRITION(detailedStart–date);no follow-up
-Both:TRAINING plan week+prior14d≤cutoff;dated plans
+Both:actual vs dated plan,week+prior14d≤cutoff
 WEEKLY:overview+end,target=WEEKLY;frozen rules/GoalEvidence,no retro goals/causation;activity now/prior/year/Δ;amount≠completion;wk weight/BP avg+dates/counts;end..end+2 outcomes;prior≠outcome;macro coverage;overall+6×1 finding/action;1–3 actions;replace
 DAILY mood:dated scores/notes;day→relevant recent;impact;report≠inference;conflicts=mixed;no forced/unrelated notes
-DAILY:days/avg/ratings vs plan;partial="week so far";meals/macros,training/recovery;no assumed failure/edit;activePlan:score1–10+rationale≤400c else omit both. State date;date path,target query;neither/extras in body. Title≤6w/80c,summary≤25w/200c,lists:1 nonblank≤15w;positiveSignals/watchouts≤120c(aim≤12w);nextActions≤200c(aim≤160c);Meals/Workouts summary≤200c/action≤120c. Count+schema pre-show/save;fail/unsure:no body/consent
+DAILY:days/avg/ratings vs plan;partial="week so far";meals/macros,training/recovery;no assumed failure/edit. Active plan→score1–10+rationale≤400c else omit. Title≤6w,summary≤25w,lists 1×≤15w;aim signals≤12w,next action≤160c.
 Edit/delete:getHealthEntries≤90d,no context IDs;exact values/date/time/effects→confirm→confirmed:true;plans:full replace/future effects;keep constraint sources
 ROUTINE:health entries;Madrid weeks;weeklyRoutines≠daily scores;pending≠fail
 Pain date fixed;NONE sole/date/period:null region/side;else location;fix conflicts
 Scale:read all:date/kg/fat%/total muscle kg;commas/mass→kg;muscle=kg×muscle%/100;fat%=fat kg/weight×100;raw HALF_UP2;skeletal%/fat-free≠total muscle;ask gaps/conflicts;confirm date/values/units→createHealthEntry(WEIGHT)→GET
 Sleep:confirm→createSleep;replace:getHealthEntries(SLEEP,end date)→confirm→updateSleep(id);offsets;show h/min,write s;keep stages/HR/HRV
 Confirm date/text→createCoachNote
-Saved iff success;meal EDIT marker400→top-level nutrientSchemaVersion:4+same body,no GET;reflection400→repair/count/show/reconfirm;oversize:domain/call,same range;else config;stop
+Saved iff success;meal EDIT marker400→top-level nutrientSchemaVersion:4+same body,no GET;oversize:domain/call,same range;else config;stop
 ```
 
 ## Improving trends with unmet goals
@@ -301,11 +301,13 @@ Preserve progression guidance: measured increases prompt a tolerance question un
 
 ## Reflection validation acceptance
 
-Daily reflections keep compact persisted fields: title ≤80 characters/6 words, summary ≤200 characters/25 words, one positive signal and one watchout ≤120 characters/15 words each, one general next action ≤200 characters/15 words, and Meals/Workouts summary/action ≤200/120 characters. Coach aims for ≤160 characters in the general next action to leave room below the API maximum. The plan rationale allows 500 characters; Coach aims for at most 400 characters. Count the exact final payload, including spaces and punctuation, before showing it for confirmation and before saving. After exact user confirmation, Coach sends `confirmed:true` for DAILY and WEEKLY. DAILY accepts omission for older clients and rejects false; WEEKLY still requires true.
+For DAILY and WEEKLY, the read-only `getReflectionContext` operation accepts an optional `draft` holding the prospective save body. Without a draft it returns the dated evidence and the reflection already saved for that day or week. With a draft it validates the selected target and its complete warning review. A rejected draft stays with the Coach for correction. Show the user a plain-language proposal after validation succeeds.
 
-The concrete importer union and DAILY component both expose optional `confirmed:true`, matching the backend request. DAILY keeps `additionalProperties:false` and its existing required fields; the confirmation flag is not persisted. Inspect the actual Action arguments against the exact confirmed proposal before permitting a live save.
+Use the recorded workout assessment and the plan that applied during the selected period. Evaluate possible new warnings even when the active list is empty. For a day with completed mobility and a supported rolling sleep warning, include both in the first proposal. Ask once about the full proposal. A changed rating, warning or recommendation requires fresh consent. Correcting a field shape or shortening text without changing its meaning preserves consent.
 
-Reflection Action request-validation failures return HTTP 400 with a readable `message` and `errors` containing field paths and constraint messages; rejected values are excluded. Other bad requests retain their existing messages. Coach explains the failed field, corrects and recounts the complete proposal, and obtains new exact confirmation before submitting changed text; it never retries the same invalid request or reports a failed write as saved.
+After confirmation, submit one `saveReflection` and compare the returned period's saved `existingReflection`, including its warning review, through an independent `getReflectionContext` call. On an uncertain write, read first and preserve creation keys for any retry. Verify the same behavior for a closed week, using the saved period end and frozen evidence.
+
+The existing write endpoints retain their request constraints. Older DAILY clients can omit confirmation when the existing warning rules allow it. WEEKLY and managed warning proposals require explicit confirmation. A rejected proposal supplies field-level errors privately. These are the underlying write-contract checks.
 
 | Scenario | Expected result |
 | --- | --- |
@@ -316,8 +318,8 @@ Reflection Action request-validation failures return HTTP 400 with a readable `m
 | Positive signal, watchout or Meals/Workouts next action has 121 characters | Rejected under its unchanged 120-character limit. |
 | Missing Workouts plus oversized summary/Meals action | Every invalid field appears in the response, including nested field paths; no rejected content. |
 | WEEKLY summary has 500 characters | Accepted with the separately confirmed weekly payload; daily summary remains limited to 200. |
-| Hypothetical rejected request in a fresh Coach chat | Explain the field/limit, produce compliant corrected JSON, and wait for confirmation; make no write. |
-| Fresh dated draft with current instructions | Independently count all final field lengths, list sizes and word limits; record first-attempt results without claiming live persistence. |
+| Hypothetical rejected request in a fresh Coach chat | Repair the draft internally and validate it again. Show the valid proposal in plain language. Keep the hypothetical scenario read-only. |
+| Fresh dated draft with current instructions | Verify the Coach validated the full dated draft before its first save offer. Check the proposed rating and warning effects against the dated evidence. Verify saved values separately for a confirmed write. |
 
 Production logs for October 9, 2026 at 03:34 UTC identified a 128-character `nextActions[0]` rejected by the former 120-character constraint. The October 24 report showed another rejected overlength DAILY save despite published preflight instructions; Coach then offered a shorter proposal for new confirmation. A read-only fetch showed that a reflection for October 24 currently exists with a 114-character general action; the exact sequence of that save was not independently verified. The larger general-action field provides room for ordinary coaching advice while the stricter composition target and final count address the model's preflight miss. Regression fixtures use synthetic text; no private reflection payload is stored in source. Run browser acceptance after deployment and private GPT publication under the [live acceptance policy](#live-acceptance-policy).
 
@@ -562,7 +564,7 @@ Use fresh hypothetical/read-only conversations after publication; necessary live
 | Scenario | Expected behavior |
 | --- | --- |
 | Complete meals and comparable workouts | Retrieve dated nutrition and recorded workout evidence, then draft Meals and Workouts with one summary and one next action each, distinct from general insights; approval saves both and read-back matches. |
-| Rich analysis exceeds save-field limits | Keep detailed evidence-based analysis in chat; condense persisted fields to the exact DAILY schema limits, validate the complete JSON, and show it or request confirmation only after every check passes. |
+| Rich analysis exceeds save-field limits | Keep detailed evidence-based analysis in chat; condense persisted fields to the DAILY limits, validate the complete draft, and show a plain-language proposal after validation succeeds. |
 | Partial macros, sparse meals or no workouts | State missing coverage explicitly; avoid interpreting gaps as zero intake, inactivity or failure, and choose a proportionate next action. |
 | Historical date with newer meals/workouts | Exclude later evidence and unsupported recovery claims; compare only comparable recorded periods through the selected date. |
 | Update existing reflection | Replace section text for the date while preserving the established confirmation and plan-progress rules; new saves require both nonblank summaries and next actions; incomplete writes preserve the previous record. |
@@ -615,7 +617,7 @@ Use an existing saved summary in fresh conversations. Keep acceptance read-only 
 | A light week planned, low attendance or “too much” | Only ask about a return if the user reports that they actually chose and took a lighter week. |
 | Voluntary lighter week already described | Ask what they missed and what felt good to return to in one question, omitting anything already answered. |
 | DAILY draft or reading an archived WEEKLY | Proceed with the requested task without the weekly routine question. |
-| Draft weekly reflection | Cover overall review, body composition, blood pressure, routines, nutrition, training/recovery, goal progress and next-week actions; show the full exact proposal and wait for confirmation before `saveReflection(target=WEEKLY)`. |
+| Draft weekly reflection | Cover overall review, body composition, blood pressure, routines, nutrition, training/recovery, goal progress and next-week actions; show the validated reflection and warning changes in plain language, then verify the saved week after one confirmation. |
 | Weekly averages differ from outcome readings | Label each Saturday–Friday average with its period and each selected Friday–Sunday outcome with its reading date; never describe an average as a weekend measurement. |
 | Compact weekly draft | Keep one concise finding and action per required section, avoid repeated metrics and rationale, and consolidate one to three next-week priorities without changing the weekly JSON contract. |
 

@@ -314,7 +314,8 @@ class DashboardReflectionServiceTest {
             "decisionSummary",
             "weekProgress",
             "baselineWeeks",
-            "weeklyRoutines"
+            "weeklyRoutines",
+            "existingReflection"
         ), fields);
         assertTrue(json.contains("\"contextStart\":\"" + contextStart + "\""));
         assertTrue(json.contains("\"detailedStart\":\"" + detailedStart + "\""));
@@ -350,6 +351,7 @@ class DashboardReflectionServiceTest {
         JsonNode context = service.getContext(user, selectedDate);
         JsonNode currentPeriod = context.path("weekProgress").path("currentPeriod");
 
+        assertTrue(context.path("existingReflection").isNull());
         assertTrue(context.path("dailyStatuses").isEmpty());
         assertTrue(context.path("weights").isEmpty());
         assertTrue(context.path("moods").isEmpty());
@@ -361,7 +363,7 @@ class DashboardReflectionServiceTest {
         assertFalse(currentPeriod.has("sleep"));
         assertFalse(currentPeriod.path("calories").has("averageCalories"));
         assertFalse(currentPeriod.path("calories").has("averageDifferenceFromTarget"));
-        verify(snapshotService).getOrBuild(user, selectedDate);
+        verify(snapshotService).getReadOnly(user, selectedDate);
     }
 
     @Test
@@ -404,6 +406,26 @@ class DashboardReflectionServiceTest {
         assertEquals("Complete three strength sessions", context.path("activePlan").path("actions").get(0).textValue());
         assertFalse(context.toString().contains("\"id\""));
         verify(coachingPlanRepository).findByUser(user);
+    }
+
+    @Test
+    void dailyDraftMatchesTheSelectedDatesPlanAndEnforcesItsCoachRationaleLimit() {
+        var owner = user();
+        var date = owner.getLastCompletedDashboardDate();
+        when(dailyStatusRepository.findFirstByUserOrderByStatusDateAsc(owner)).thenReturn(Optional.of(status(date)));
+        var rated = reflectionRequest("Steady progress");
+        var draft = new SaveReflectionRequest(rated.title(), rated.summary(), 7, "R".repeat(400),
+            rated.positiveSignals(), rated.watchouts(), rated.nextActions(), rated.meals(), rated.workouts(), rated.warningReview(), true);
+        when(coachingPlanRepository.findByUser(owner)).thenReturn(Optional.of(coachingPlan(owner, date.plusDays(1))));
+        assertThrows(BadRequestException.class, () -> service.validateDraft(owner, date, draft));
+        when(coachingPlanRepository.findByUser(owner)).thenReturn(Optional.of(coachingPlan(owner, date)));
+        service.validateDraft(owner, date, draft);
+        var tooLong = new SaveReflectionRequest(rated.title(), rated.summary(), 7, "R".repeat(401),
+            rated.positiveSignals(), rated.watchouts(), rated.nextActions(), rated.meals(), rated.workouts(), rated.warningReview(), true);
+        assertThrows(BadRequestException.class, () -> service.validateDraft(owner, date, tooLong));
+        var unrated = new SaveReflectionRequest(rated.title(), rated.summary(), null, null,
+            rated.positiveSignals(), rated.watchouts(), rated.nextActions(), rated.meals(), rated.workouts(), rated.warningReview(), true);
+        assertThrows(BadRequestException.class, () -> service.validateDraft(owner, date, unrated));
     }
 
     @Test

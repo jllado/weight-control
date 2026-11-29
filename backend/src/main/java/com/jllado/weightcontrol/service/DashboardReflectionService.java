@@ -3,6 +3,8 @@ package com.jllado.weightcontrol.service;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.jllado.weightcontrol.api.dto.ReflectionDtos.ReflectionResponse;
 import com.jllado.weightcontrol.api.dto.ReflectionDtos.ReflectionOverviewResponse;
 import com.jllado.weightcontrol.api.dto.ReflectionDtos.PagedReflectionOverviewResponse;
 import com.jllado.weightcontrol.api.dto.ReflectionDtos.ReflectionSummaryResponse;
@@ -13,7 +15,7 @@ import com.jllado.weightcontrol.domain.DailyStatus;
 import com.jllado.weightcontrol.domain.User;
 import com.jllado.weightcontrol.repository.DailyStatusRepository;
 import com.jllado.weightcontrol.repository.DashboardReflectionRepository;
-import jakarta.transaction.Transactional;
+import org.springframework.transaction.annotation.Transactional;
 import jakarta.validation.Validator;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -94,19 +96,34 @@ public class DashboardReflectionService {
         return reflectionRepository.findByUserAndReflectionDate(user, reflectionDate);
     }
 
+    @Transactional(readOnly = true)
     public JsonNode getContext(User user, LocalDate reflectionDate) {
         validateEligibleDate(user, reflectionDate);
-        snapshotService.getOrBuild(user, reflectionDate);
-        return objectMapper.valueToTree(healthDataContextService.getReflectionContext(user, reflectionDate));
+        var selected = snapshotService.getReadOnly(user, reflectionDate);
+        ObjectNode context = objectMapper.valueToTree(healthDataContextService.getReflectionContext(user, reflectionDate, selected));
+        context.set("existingReflection", objectMapper.valueToTree(find(user, reflectionDate).map(ReflectionResponse::from).orElse(null)));
+        return context;
+    }
+
+    @Transactional(readOnly = true)
+    public void validateDraft(User user, LocalDate date, SaveReflectionRequest request) {
+        ReflectionDraftValidation.validate(validator, request);
+        validateEligibleDate(user, date);
+        if (!Boolean.TRUE.equals(request.confirmed())) throw new BadRequestException("The proposed draft requires confirmed=true");
+        ReflectionDraftValidation.words("title", request.title(), 6);
+        ReflectionDraftValidation.words("summary", request.summary(), 25);
+        ReflectionDraftValidation.words("positiveSignals", request.positiveSignals().getFirst(), 15);
+        ReflectionDraftValidation.words("watchouts", request.watchouts().getFirst(), 15);
+        ReflectionDraftValidation.words("nextActions", request.nextActions().getFirst(), 15);
+        if ((healthDataContextService.reflectionPlan(user, date) != null) != (request.planProgressScore() != null))
+            throw new BadRequestException("Include the plan score and rationale only when a plan applies to the selected date");
+        if (request.planProgressRationale() != null && request.planProgressRationale().length() > 400)
+            throw new BadRequestException("planProgressRationale must fit 400 characters in the Coach draft");
+        warningReviewService.validateDraft(user, request.warningReview());
     }
 
     public DashboardReflection save(User user, LocalDate reflectionDate, SaveReflectionRequest request) {
-        var violations = validator.validate(request);
-        if (!violations.isEmpty()) {
-            throw new BadRequestException(violations.stream()
-                .map(violation -> violation.getPropertyPath() + " " + violation.getMessage())
-                .sorted().collect(java.util.stream.Collectors.joining("; ")));
-        }
+        ReflectionDraftValidation.validate(validator, request);
         // Establish the owner lock before the first consistent read in this save transaction.
         warningReviewService.lockOwner(user);
         validateEligibleDate(user, reflectionDate);

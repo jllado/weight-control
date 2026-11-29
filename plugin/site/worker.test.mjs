@@ -98,7 +98,7 @@ const operations = [
     ['createSleep', 'POST', '/coach/sleeps', {}, sleep],
     ['updateSleep', 'PUT', '/coach/sleeps/7', { id: 7 }, sleep],
     ['getReflectionOverview', 'GET', '/reflections/overview?target=WEEKLY', { target: 'WEEKLY' }],
-    ['getReflectionContext', 'GET', '/reflections/' + date + '/context?target=DAILY', { date, target: 'DAILY' }],
+    ['getReflectionContext', 'POST', '/reflections/' + date + '/context?target=DAILY', { date }, {}],
     ['saveReflection', 'POST', '/reflections/' + date + '?target=DAILY', { date, target: 'DAILY' }, daily],
     ['getCoachWarnings', 'GET', '/coach/warnings?view=REVISIONS&id=42&page=0', { view: 'REVISIONS', id: 42, page: 0 }],
     ['saveCoachWarning', 'POST', '/coach/warnings', {}, warning]
@@ -152,7 +152,10 @@ test('the installed server advertises the coaching instructions and all 30 opera
     assert.ok(hostedGate.split('\n').includes('What did you miss about your usual routine, and what felt good to return to?'));
     assert.match(hostedGate, /your entire next message is one plain-text chat question\. Stop there and wait/);
     assert.match(hostedGate, /build a form or preselect an answer/);
-    assert.ok(canonical.includes('Both:TRAINING plan week+prior14d≤cutoff;dated plans'));
+    assert.match(canonical, /^Both:.*dated plan.*week\+prior14d≤cutoff/m);
+    assert.match(result.instructions, /Offer to save after validation succeeds/);
+    assert.match(result.instructions, /Keep tool arguments, schemas and validation steps private/);
+    assert.match(result.instructions, /After one confirmation, call `saveReflection` with the validated values/);
     assert.ok(canonical.includes('edit:full GET+v4'));
     assert.ok(canonical.includes('meal EDIT marker400→top-level nutrientSchemaVersion:4+same body'));
     assert.ok(canonical.includes('confirm full updateActivePlan(saunaSchemaVersion=1)'));
@@ -173,8 +176,9 @@ test('the installed server advertises the coaching instructions and all 30 opera
     assert.deepEqual(tools.map(t => t.name).sort(), operations.map(([name]) => name).sort());
     for (const [name, method] of operations) {
         const definition = tools.find(t => t.name === name);
-        assert.equal(definition.annotations.readOnlyHint, method === 'GET', name);
+        assert.equal(definition.annotations.readOnlyHint, method === 'GET' || name === 'getReflectionContext', name);
         if (name === 'getMeals') assert.equal(definition.annotations.destructiveHint, true);
+        if (name === 'getReflectionContext') assert.equal(definition.annotations.destructiveHint, false);
         assert.equal(definition.inputSchema.type, 'object', name);
         assert.doesNotMatch(JSON.stringify(definition.inputSchema), /#\/components\//, name);
     }
@@ -425,6 +429,8 @@ test('invalid identifiers, obsolete meal payloads and missing consent are reject
         ['getMeals', { draft: { ...draft, foods: [{ name: 'New food', quantity: 50 }] } }],
         ['createMeal', { ...meal, dishes: [{ ...dish, saltGrams: null }] }],
         ['deleteMeal', { id: 5, confirmed: false }],
+        ['getReflectionContext', { date, draft: weekly }],
+        ['saveReflection', { ...weekly, date }],
         ['saveReflection', { ...daily, date, confirmed: undefined }]
     ]) {
         assert.equal((await tool(name, args)).isError, true, name);
@@ -595,8 +601,9 @@ test('a free-text routine check-in uses the existing confirmed weekly reflection
     const draft = { ...weekly, routines };
     const endpoint = api + '/reflections/' + date;
     const upstream = t.mock.method(globalThis, 'fetch', async (url, init) => {
-        if (init.method === 'GET') {
-            assert.equal(String(url), endpoint + '/context?target=WEEKLY');
+        if (String(url) === endpoint + '/context?target=WEEKLY') {
+            assert.equal(init.method, 'POST');
+            assert.deepEqual(JSON.parse(init.body), {});
             return Response.json({ existingReflection: draft });
         }
         assert.equal(init.method, 'POST');
@@ -613,7 +620,46 @@ test('a free-text routine check-in uses the existing confirmed weekly reflection
     assert.equal(upstream.mock.callCount(), 2);
 });
 
+test('reflection validation returns actionable errors and requires an explicit success acknowledgment', async t => {
+    const upstream = t.mock.method(globalThis, 'fetch', () => Response.json({
+        message: 'Invalid reflection', errors: [{ field: 'nextActions[0]', message: 'must not be blank' }]
+    }, { status: 400 }));
+    const args = { date, draft: daily };
+    const invalid = await tool('getReflectionContext', args);
+    assert.equal(invalid.isError, true);
+    assert.match(invalid.content[0].text, /nextActions\[0\]/);
+    assert.match(invalid.content[0].text, /must not be blank/);
+    for (const response of [{ selectedDate: date }, { valid: false }, null]) {
+        upstream.mock.mockImplementation(() => Response.json(response));
+        assert.equal((await tool('getReflectionContext', args)).isError, true);
+    }
+    assert.equal(upstream.mock.callCount(), 4);
+});
+
 for (const target of ['DAILY', 'WEEKLY']) {
+    test(target + ' prepares the exact draft read-only before a single confirmed write', async t => {
+        const draft = target === 'DAILY' ? daily : weekly;
+        const other = target === 'DAILY' ? weekly : daily;
+        const route = { date, target };
+        const calls = [];
+        t.mock.method(globalThis, 'fetch', async (url, init) => {
+            calls.push([init.method, String(url), JSON.parse(init.body)]);
+            return Response.json(calls.length === 1 ? { valid: true } : draft);
+        });
+        for (const wrong of [other, { ...draft, confirmed: false }, { ...draft, confirmed: undefined }, { ...draft, date }, { ...draft, target }]) {
+            assert.equal((await tool('getReflectionContext', { ...route, draft: wrong })).isError, true);
+        }
+        assert.equal((await tool('saveReflection', { ...route, ...other })).isError, true);
+        const prepared = await tool('getReflectionContext', { ...route, draft });
+        assert.deepEqual(prepared.content, [{ type: 'text', text: JSON.stringify({ valid: true }) }]);
+        assert.equal(prepared.isError, false);
+        assert.equal((await tool('saveReflection', { ...route, ...draft })).isError, false);
+        assert.deepEqual(calls, [
+            ['POST', api + '/reflections/' + date + '/context?target=' + target, { draft }],
+            ['POST', api + '/reflections/' + date + '?target=' + target, draft]
+        ]);
+    });
+
     test(target + ' reflection context returns its exact write shape and field limits next to unchanged read data', async t => {
         const data = target === 'WEEKLY' ? { summary: { workoutTargets: { schedule: {
             credited: [{ scheduledDate: from, recordedDate: date, position: 1, name: 'Ride', completionPercent: 75 }],

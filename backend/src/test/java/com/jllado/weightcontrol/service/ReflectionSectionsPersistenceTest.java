@@ -3,6 +3,13 @@ package com.jllado.weightcontrol.service;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.jllado.weightcontrol.api.ChatGptReflectionActionController;
+import com.jllado.weightcontrol.api.dto.ReflectionTarget;
+import com.jllado.weightcontrol.api.dto.WeeklyReflectionDtos.SaveWeeklyReflectionRequest;
+import com.jllado.weightcontrol.api.dto.WeeklyReflectionDtos.WeeklyReflectionContextResponse;
+import com.jllado.weightcontrol.api.dto.WeeklyReflectionDtos.WeeklyReflectionSection;
+import com.jllado.weightcontrol.security.CurrentUserService;
 import com.jllado.weightcontrol.api.dto.CoachDtos.ReflectionsContext;
 import com.jllado.weightcontrol.api.dto.CoachDtos.WarningView;
 import com.jllado.weightcontrol.api.dto.CoachDtos.ResolveWarningRequest;
@@ -65,6 +72,9 @@ class ReflectionSectionsPersistenceTest {
     }
 
     @Autowired WeeklyReflectionService weeklyReflections;
+    @Autowired WeeklySummaryService weeklySummaryService;
+    @Autowired com.jllado.weightcontrol.repository.WorkoutRepository workouts;
+    @Autowired com.jllado.weightcontrol.repository.SleepRepository sleeps;
     @Autowired com.jllado.weightcontrol.repository.SavedWeeklySummaryRepository weeklySummaries;
     @Autowired com.jllado.weightcontrol.repository.WeeklyReflectionRepository weeklyRecords;
     @Autowired DashboardReflectionService reflections;
@@ -83,6 +93,123 @@ class ReflectionSectionsPersistenceTest {
     @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
     @Autowired GptActionNotificationService actionNotifications;
     @Autowired InAppNotificationRepository notifications;
+
+    @Test
+    void previewsDatedMobilityAndSleepWarningThenReadsBackOneAtomicSave() {
+        var selected = LocalDate.of(2026, 11, 28);
+        var today = LocalDate.now(DateTimes.USER_ZONE);
+        var owner = user("reflection-preflight-" + UUID.randomUUID() + "@example.com", selected);
+        snapshots.getOrBuild(owner, selected.minusDays(1));
+        var workout = new com.jllado.weightcontrol.domain.Workout();
+        workout.setUser(owner);
+        workout.setWorkoutDate(selected);
+        workout.setNote("Mobility session");
+        workout.setDurationMinutes(20);
+        workouts.saveAndFlush(workout);
+        var sleep = new com.jllado.weightcontrol.domain.Sleep();
+        sleep.setUser(owner);
+        sleep.setSleepDate(selected);
+        sleep.setTotalSleepDuration(5 * 3600);
+        sleeps.saveAndFlush(sleep);
+
+        var coach = coach(owner);
+        var evidence = coach.getDailyContext(selected);
+        assertEquals("Mobility session", evidence.at("/workouts/days/0/note").asText());
+        assertEquals(18000, evidence.at("/sleeps/0/totalSleepSeconds").asInt());
+        assertTrue(evidence.path("existingReflection").isNull());
+        assertEquals(0, jdbc.queryForObject("select count(*) from daily_statuses where user_id=? and status_date=?",
+            Integer.class, owner.getId(), selected));
+
+        var proposed = new NewWarningReview(UUID.randomUUID(), CoachWarningType.SLEEP_DISRUPTION, today.minusDays(6),
+            assessment(today, WarningDirection.UNCHANGED));
+        var review = new WarningReviewEnvelope(today, List.of(), List.of(proposed));
+        var request = new SaveReflectionRequest("Mobility recorded", "Mobility was recorded during the selected day.", null, null,
+            List.of("Completed mobility"), List.of("Short sleep"), List.of("Review recorded sleep"),
+            new ReflectionSection("Meal records unavailable.", "Record meals."),
+            new ReflectionSection("Recorded a mobility session.", "Keep recording sessions."), review, true);
+        ObjectNode draft = json.valueToTree(request);
+        draft.remove(List.of("planProgressScore", "planProgressRationale"));
+        String body = json.createObjectNode().set("draft", draft).toString();
+        for (String field : List.of("title", "summary", "positiveSignals", "watchouts", "nextActions")) {
+            ObjectNode invalid = draft.deepCopy();
+            if (draft.get(field).isArray()) invalid.putArray(field).add("word ".repeat(16).strip());
+            else invalid.put(field, "word ".repeat(field.equals("title") ? 7 : 26).strip());
+            assertThrows(BadRequestException.class, () -> coach.reviewContext(selected, ReflectionTarget.DAILY,
+                json.createObjectNode().set("draft", invalid).toString()));
+        }
+        var missingCoverage = draft.deepCopy();
+        ((ObjectNode) missingCoverage.at("/warningReview/newWarnings/0/assessment/metricsReview/metrics/0")).remove("coveredDays");
+        assertTrue(assertThrows(BadRequestException.class, () -> coach.reviewContext(selected, ReflectionTarget.DAILY,
+            json.createObjectNode().set("draft", missingCoverage).toString())).getMessage().contains("coveredDays"));
+        var rated = draft.deepCopy().put("planProgressScore", 7).put("planProgressRationale", "A plan was followed.");
+        assertThrows(BadRequestException.class, () -> coach.reviewContext(selected, ReflectionTarget.DAILY,
+            json.createObjectNode().set("draft", rated).toString()));
+
+        assertEquals(new ReflectionDraftResult(true), coach.reviewContext(selected, ReflectionTarget.DAILY, body));
+        assertTrue(warnings.overview(owner).active().isEmpty());
+        assertTrue(reflections.find(owner, selected).isEmpty());
+        assertTrue(notifications.findByUserAndTypeAndDismissedAtIsNull(owner, InAppNotificationType.GPT_ACTION).isEmpty());
+        var saved = coach.saveDailyReflection(selected, request);
+        var read = coach.getDailyContext(selected).path("existingReflection");
+        assertEquals(saved.workouts().summary(), read.at("/workouts/summary").asText());
+        assertEquals("SLEEP_DISRUPTION", read.at("/warningReview/items/0/type").asText());
+        var warningId = read.at("/warningReview/items/0/id").asLong();
+        assertEquals(1, warnings.revisions(owner, warningId, 0).items().size());
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,
+            () -> coach.reviewContext(selected, ReflectionTarget.DAILY, body));
+        assertEquals(read, coach.getDailyContext(selected).path("existingReflection"));
+        assertEquals(1, notifications.findByUserAndTypeAndDismissedAtIsNull(owner, InAppNotificationType.GPT_ACTION).size());
+        assertEquals(1, warnings.revisions(owner, warningId, 0).items().size());
+        assertEquals(0, jdbc.queryForObject("select count(*) from daily_statuses where user_id=? and status_date=?",
+            Integer.class, owner.getId(), selected));
+        snapshots.getOrBuild(owner, selected);
+        assertEquals(read, coach.getDailyContext(selected).path("existingReflection"));
+        var materialized = (ObjectNode) coach.getDailyContext(selected);
+        materialized.putNull("existingReflection");
+        assertEquals(evidence, materialized);
+    }
+
+    @Test
+    void weeklyPreviewAndIndependentReadbackIncludeTheResolvedWarningAfterItLeavesActive() {
+        var today = LocalDate.now(DateTimes.USER_ZONE);
+        var end = LocalDate.of(2026, 11, 27);
+        var owner = user("weekly-preflight-" + UUID.randomUUID() + "@example.com", end);
+        var coach = coach(owner);
+        var warning = warnings.create(owner, new CreateWarningRequest(UUID.randomUUID(), CoachWarningType.SLEEP_DISRUPTION,
+            new WarningContent("Sleep varies.", "Earlier nights were short.", "Record sleep.", today.minusDays(14), today,
+                WarningMetricFixtures.review(today, false))));
+        var review = new WarningReviewEnvelope(today, List.of(new ExistingWarningReview(warning.id(), warning.version(),
+            assessment(today, WarningDirection.RESOLVED))), List.of());
+        var section = new WeeklyReflectionSection("Reviewed the saved records.", "Continue tracking.");
+        var request = new SaveWeeklyReflectionRequest(true, "Weekly review", "Reviewed the closed week.",
+            section, section, section, section, section, section, List.of("Continue tracking"), review);
+        ObjectNode draft = json.valueToTree(request);
+        String body = json.createObjectNode().set("draft", draft).toString();
+        assertThrows(BadRequestException.class, () -> coach.reviewContext(end, ReflectionTarget.WEEKLY, body));
+        weeklySummaryService.createForFriday(owner, end, end.plusDays(1));
+        ObjectNode tooMany = draft.deepCopy();
+        tooMany.putArray("nextWeekActions").add("One").add("Two").add("Three").add("Four");
+        assertThrows(BadRequestException.class, () -> coach.reviewContext(end, ReflectionTarget.WEEKLY,
+            json.createObjectNode().set("draft", tooMany).toString()));
+        assertEquals(new ReflectionDraftResult(true), coach.reviewContext(end, ReflectionTarget.WEEKLY, body));
+        assertEquals(0, warnings.overview(owner).active().getFirst().version());
+        assertNull(coach.getWeeklyContext(end).existingReflection());
+        assertTrue(notifications.findByUserAndTypeAndDismissedAtIsNull(owner, InAppNotificationType.GPT_ACTION).isEmpty());
+
+        var saved = coach.saveWeeklyReflection(end, request);
+        var read = (WeeklyReflectionContextResponse) coach.reviewContext(end, ReflectionTarget.WEEKLY, "{}");
+        assertEquals(saved.warningReview(), read.existingReflection().warningReview());
+        assertEquals(CoachWarningStatus.RESOLVED, read.existingReflection().warningReview().items().getFirst().status());
+        assertTrue(warnings.overview(owner).active().isEmpty());
+        assertEquals(2, warnings.revisions(owner, warning.id(), 0).items().size());
+        assertEquals(1, notifications.findByUserAndTypeAndDismissedAtIsNull(owner, InAppNotificationType.GPT_ACTION).size());
+    }
+
+    private ChatGptReflectionActionController coach(User owner) {
+        var current = org.mockito.Mockito.mock(CurrentUserService.class);
+        org.mockito.Mockito.when(current.requireUser()).thenReturn(owner);
+        return new ChatGptReflectionActionController(reflections, current, actionNotifications, weeklyReflections, json);
+    }
 
     @Test
     void oneConfirmationSavesBothWarningsAndWeightResolvesOnlyAfterEveryReasonClears() {
@@ -120,9 +247,16 @@ class ReflectionSectionsPersistenceTest {
         assertEquals(weight.assessment().evidence(), warnings.current(owner, weightId).progress().evidence());
         assertNull(warnings.read(owner, WarningView.REVISIONS, weightId, 0).weightProposal());
         var previous = warnings.read(owner, WarningView.ACTIVE, null, 0);
-        weigh(owner, today, 65);
         var oldRequest = confirmed(section, new WarningReviewEnvelope(today,
             List.of(previous.bloodPressureProposal().existingReview(), previous.weightProposal().existingReview()), List.of()));
+        ObjectNode draft = json.valueToTree(oldRequest);
+        draft.remove(List.of("planProgressScore", "planProgressRationale"));
+        String body = json.createObjectNode().set("draft", draft).toString();
+        var coach = coach(owner);
+        assertEquals(new ReflectionDraftResult(true), coach.reviewContext(selected, ReflectionTarget.DAILY, body));
+        weigh(owner, today, 65);
+        assertEquals(409, assertThrows(org.springframework.web.server.ResponseStatusException.class,
+            () -> coach.reviewContext(selected, ReflectionTarget.DAILY, body)).getStatusCode().value());
         assertEquals(409, assertThrows(org.springframework.web.server.ResponseStatusException.class,
             () -> reflections.save(owner, selected, oldRequest)).getStatusCode().value());
         assertEquals(0, warnings.current(owner, weightId).version());

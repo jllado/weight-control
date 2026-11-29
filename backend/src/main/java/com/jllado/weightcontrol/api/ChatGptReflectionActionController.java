@@ -1,6 +1,20 @@
 package com.jllado.weightcontrol.api;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.JsonMappingException;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.cfg.CoercionAction;
+import com.fasterxml.jackson.databind.cfg.CoercionInputShape;
+import com.fasterxml.jackson.databind.type.LogicalType;
+import com.fasterxml.jackson.databind.deser.std.StdDelegatingDeserializer;
+import com.fasterxml.jackson.databind.module.SimpleModule;
+import com.fasterxml.jackson.databind.util.StdConverter;
+import com.jllado.weightcontrol.api.dto.ReflectionTarget;
+import com.jllado.weightcontrol.api.dto.ReflectionDtos.ReflectionDraftResult;
+import com.jllado.weightcontrol.domain.WarningMetric;
 import com.jllado.weightcontrol.api.dto.ReflectionDtos.ReflectionOverviewResponse;
 import com.jllado.weightcontrol.api.dto.ReflectionDtos.ReflectionResponse;
 import com.jllado.weightcontrol.api.dto.ReflectionDtos.SaveReflectionRequest;
@@ -29,6 +43,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.bind.annotation.ResponseStatus;
 
@@ -36,6 +51,12 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 @RequestMapping("/api/chatgpt-actions/reflections")
 public class ChatGptReflectionActionController {
 
+    // An absent coverage count must not become zero through primitive DTO deserialization.
+    private interface DraftMetric {
+        @JsonProperty(required = true) int coveredDays();
+    }
+
+    private final ObjectMapper draftMapper;
     private final DashboardReflectionService reflectionService;
     private final CurrentUserService currentUserService;
     private final GptActionNotificationService actionNotifications;
@@ -45,8 +66,23 @@ public class ChatGptReflectionActionController {
         DashboardReflectionService reflectionService,
         CurrentUserService currentUserService,
         GptActionNotificationService actionNotifications,
-        WeeklyReflectionService weeklyReflectionService
+        WeeklyReflectionService weeklyReflectionService,
+        ObjectMapper mapper
     ) {
+        var dates = new SimpleModule().addDeserializer(LocalDate.class,
+            new StdDelegatingDeserializer<>(new StdConverter<String, LocalDate>() {
+                @Override public LocalDate convert(String input) { return LocalDate.parse(input); }
+            }));
+        this.draftMapper = mapper.copy().registerModule(dates).addMixIn(WarningMetric.class, DraftMetric.class)
+            .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES,
+                DeserializationFeature.FAIL_ON_NUMBERS_FOR_ENUMS, DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS,
+                DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY, DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+            .disable(DeserializationFeature.ACCEPT_FLOAT_AS_INT);
+        for (var type : List.of(LogicalType.Integer, LogicalType.Float, LogicalType.Boolean))
+            draftMapper.coercionConfigFor(type).setCoercion(CoercionInputShape.String, CoercionAction.Fail);
+        var text = draftMapper.coercionConfigFor(LogicalType.Textual);
+        for (var shape : List.of(CoercionInputShape.Integer, CoercionInputShape.Float, CoercionInputShape.Boolean))
+            text.setCoercion(shape, CoercionAction.Fail);
         this.reflectionService = reflectionService;
         this.currentUserService = currentUserService;
         this.actionNotifications = actionNotifications;
@@ -105,6 +141,47 @@ public class ChatGptReflectionActionController {
         @PathVariable @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date
     ) {
         return weeklyReflectionService.getContext(currentUserService.requireUser(), date);
+    }
+
+    @PostMapping("/{date}/context")
+    public Object reviewContext(
+        @PathVariable @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
+        @RequestParam(defaultValue = "DAILY") ReflectionTarget target,
+        @RequestBody(required = false) String request
+    ) {
+        JsonNode body;
+        try {
+            body = request == null ? draftMapper.createObjectNode() : draftMapper.readTree(request);
+        } catch (JsonProcessingException ex) {
+            throw new BadRequestException("Invalid reflection context request");
+        }
+        if (body.isObject() && body.isEmpty())
+            return target == ReflectionTarget.WEEKLY ? getWeeklyContext(date) : getDailyContext(date);
+        if (!body.isObject() || body.size() != 1 || !body.path("draft").isObject())
+            throw new BadRequestException("Provide one draft object or omit the body to read reflection context");
+        var draft = body.get("draft");
+        var user = currentUserService.requireUser();
+        if (target == ReflectionTarget.WEEKLY) {
+            weeklyReflectionService.validateDraft(user, date, readDraft(draft, SaveWeeklyReflectionRequest.class));
+        } else {
+            for (String field : List.of("planProgressScore", "planProgressRationale")) {
+                if (draft.path(field).isNull()) throw new BadRequestException("Omit " + field + " when no plan applies");
+            }
+            reflectionService.validateDraft(user, date, readDraft(draft, SaveReflectionRequest.class));
+        }
+        return new ReflectionDraftResult(true);
+    }
+
+    private <T> T readDraft(JsonNode draft, Class<T> type) {
+        try {
+            return draftMapper.treeToValue(draft, type);
+        } catch (JsonMappingException ex) {
+            var field = ex.getPath().stream().map(part -> part.getFieldName() != null
+                ? part.getFieldName() : "[" + part.getIndex() + "]").collect(Collectors.joining("."));
+            throw new BadRequestException("Invalid reflection draft field: " + field);
+        } catch (JsonProcessingException ex) {
+            throw new BadRequestException("Invalid reflection draft");
+        }
     }
 
     @PostMapping(value = "/{date}", params = "!target")

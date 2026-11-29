@@ -1,5 +1,7 @@
 # Weight Control lessons
 
+- A confirmed reflection can stall when the Coach asks the user to validate its data or discovers a warning after asking to save. Check the dated workout and warning evidence first, validate the combined draft through the read-only reflection operation, and show its rating and warning effects in plain language. After consent, verify the saved period and its warning review before retrying an uncertain write. Test daily and weekly drafts, an empty active-warning list, a changed rating, and a lost save response through both Coach interfaces.
+
 - A rescheduled blood pressure reminder can still appear in the bell the day after its scheduled date. Use its pending notification ID for Snooze and Change time. Open the recording form with the actual measurement time and let the saved reading complete the routine. Verify next-day actions, cancellation, a failed save, and reopening the link after a successful save.
 
 - Prefer short button labels. Use a single verb when the dialog makes its meaning clear. For example, **Apply** saves a set edit and **Restart** saves it and restarts the preparation countdown. Check that both actions are easy to distinguish on a phone.

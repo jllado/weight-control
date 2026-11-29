@@ -561,10 +561,12 @@ test('weekly archive opens standalone summaries, copies selected evidence window
         expect(prompt).toContain(summary.snapshot.workoutTargets?.schedule ? 'Identify moved sessions and those still unrecorded at week end' : 'Leave moved or missed sessions unknown');
         expect(prompt).toContain('full period dates and reading count');
         expect(prompt).toMatch(/outcomes as readings with their measured dates/);
-        expect(prompt).toContain('review every current Coach warning using today');
-        expect(prompt).toContain('rolling window, current metric and goal');
-        expect(prompt).toContain('confirm the exact reflection and warningReview before saving them together');
-        expect(prompt).toContain('Make no writes before my confirmation.');
+        expect(prompt).toMatch(/today.s evidence.*active warning.*new warnings.*none are active/i);
+        expect(prompt).toMatch(/rolling window.*current metric.*goal/i);
+        expect(prompt).toMatch(/before showing.*complete draft.*warning review.*can be saved/i);
+        expect(prompt).toMatch(/confirm once.*save.*together/i);
+        expect(prompt).toMatch(/read back.*week.*warnings/i);
+        expect(prompt).not.toMatch(/warningReview|payload|JSON/);
         await coachPage.close();
         return prompt;
     };

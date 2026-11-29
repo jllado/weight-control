@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: Weight Control Coach Action
   description: Discovers and reads scoped Weight Control health data, retrieves selected progress photos, manages confirmed records and coaching plans, assesses workouts, and preserves the reflection workflow.
-  version: 1.12.0
+  version: 1.13.0
 servers:
   - url: https://weightcontrol.devjllado.com/api/chatgpt-actions
 paths:
@@ -819,10 +819,11 @@ paths:
                   - $ref: "#/components/schemas/ReflectionOverview"
                   - $ref: "#/components/schemas/WeeklyReflectionOverview"
   /reflections/{date}/context:
-    get:
+    post:
       operationId: getReflectionContext
-      summary: Get daily context or the immutable snapshot for a saved weekly reflection
-      description: Omit target or use DAILY for the existing dated context. Use WEEKLY with the saved period end to retrieve only an owned saved summary and its current reflection.
+      summary: Read reflection context or validate a prospective save
+      description: Without draft, read dated DAILY evidence or the saved WEEKLY snapshot and existingReflection. With draft, validate the exact prospective save body for that target, including warningReview and confirmed=true. This read-only check must succeed before asking for consent in plain language.
+      x-openai-isConsequential: false
       parameters:
         - name: date
           in: path
@@ -836,20 +837,65 @@ paths:
           required: false
           description: WEEKLY treats date as the saved period end; the default remains DAILY.
           schema: {type: string, enum: [DAILY, WEEKLY], default: DAILY}
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                draft:
+                  type: object
+                  description: Full prospective save body. Supply date in the path and target in the query. The proposed confirmation flag allows validation only.
+                  required: [confirmed, title, summary]
+                  properties: &reflectionSaveProperties
+                    title: {type: string, minLength: 1, maxLength: 80}
+                    summary: {type: string, minLength: 1, maxLength: 500, description: "DAILY maximum 200 characters; WEEKLY maximum 500 characters."}
+                    planProgressScore: {type: integer, minimum: 1, maximum: 10}
+                    planProgressRationale: {type: string, minLength: 1, maxLength: 500}
+                    meals: {$ref: "#/components/schemas/ReflectionWriteSection"}
+                    workouts: {$ref: "#/components/schemas/ReflectionWriteSection"}
+                    warningReview: {$ref: "#/components/schemas/WarningReviewEnvelope"}
+                    positiveSignals: {$ref: "#/components/schemas/InsightList"}
+                    watchouts: {$ref: "#/components/schemas/InsightList"}
+                    nextActions: {$ref: "#/components/schemas/DailyNextActionList"}
+                    confirmed: {type: boolean, enum: [true]}
+                    bodyComposition: {$ref: "#/components/schemas/WeeklyReflectionSection"}
+                    bloodPressure: {$ref: "#/components/schemas/WeeklyReflectionSection"}
+                    routines: {$ref: "#/components/schemas/WeeklyReflectionSection"}
+                    nutrition: {$ref: "#/components/schemas/WeeklyReflectionSection"}
+                    trainingRecovery: {$ref: "#/components/schemas/WeeklyReflectionSection"}
+                    goalProgress: {$ref: "#/components/schemas/WeeklyReflectionSection"}
+                    nextWeekActions:
+                      type: array
+                      minItems: 1
+                      maxItems: 5
+                      items: {type: string, minLength: 1, maxLength: 120}
+                  oneOf: &reflectionSaveBranches
+                    - $ref: "#/components/schemas/SaveReflection"
+                    - $ref: "#/components/schemas/SaveWeeklyReflection"
       responses:
         "200":
-          description: Structured reflection context
+          description: Context including any saved reflection, or successful read-only draft validation.
           content:
             application/json:
               schema:
                 oneOf:
                   - $ref: "#/components/schemas/ReflectionContext"
                   - $ref: "#/components/schemas/WeeklyReflectionContext"
+                  - $ref: "#/components/schemas/ReflectionDraftValidation"
+        "400":
+          description: Invalid draft. Correct and revalidate before presenting the proposal.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReflectionValidationResponse"
   /reflections/{date}:
     post:
       operationId: saveReflection
-      summary: Save a daily reflection or a confirmed weekly reflection
-      description: DAILY and WEEKLY require current warningReview. DAILY summary ≤200, rationale ≤500, findings ≤120, next action ≤200; confirmed:true is required for WEEKLY or any supplied trend proposal, otherwise optional for DAILY. Validation failure requires correction and fresh confirmation.
+      summary: Save the approved daily or weekly reflection
+      description: After consent, save the validated DAILY or WEEKLY body once with current warningReview and confirmed=true. DAILY summary ≤200, rationale ≤500, findings ≤120, next action ≤200. Revalidate repairs. Ask again only if the approved meaning changes. Verify existingReflection and its warningReview.
       x-openai-isConsequential: true
       parameters:
         - name: date
@@ -871,32 +917,8 @@ paths:
             schema:
               type: object
               required: [title, summary]
-              properties:
-                title: {type: string, minLength: 1, maxLength: 80}
-                summary: {type: string, minLength: 1, maxLength: 500, description: "DAILY maximum 200 characters; WEEKLY maximum 500 characters."}
-                planProgressScore: {type: integer, minimum: 1, maximum: 10}
-                planProgressRationale: {type: string, minLength: 1, maxLength: 500}
-                meals: {$ref: "#/components/schemas/ReflectionWriteSection"}
-                workouts: {$ref: "#/components/schemas/ReflectionWriteSection"}
-                warningReview: {$ref: "#/components/schemas/WarningReviewEnvelope"}
-                positiveSignals: {$ref: "#/components/schemas/InsightList"}
-                watchouts: {$ref: "#/components/schemas/InsightList"}
-                nextActions: {$ref: "#/components/schemas/DailyNextActionList"}
-                confirmed: {type: boolean, enum: [true]}
-                bodyComposition: {$ref: "#/components/schemas/WeeklyReflectionSection"}
-                bloodPressure: {$ref: "#/components/schemas/WeeklyReflectionSection"}
-                routines: {$ref: "#/components/schemas/WeeklyReflectionSection"}
-                nutrition: {$ref: "#/components/schemas/WeeklyReflectionSection"}
-                trainingRecovery: {$ref: "#/components/schemas/WeeklyReflectionSection"}
-                goalProgress: {$ref: "#/components/schemas/WeeklyReflectionSection"}
-                nextWeekActions:
-                  type: array
-                  minItems: 1
-                  maxItems: 5
-                  items: {type: string, minLength: 1, maxLength: 120}
-              oneOf:
-                - $ref: "#/components/schemas/SaveReflection"
-                - $ref: "#/components/schemas/SaveWeeklyReflection"
+              properties: *reflectionSaveProperties
+              oneOf: *reflectionSaveBranches
       responses:
         "200":
           description: Saved reflection
@@ -907,7 +929,7 @@ paths:
                   - $ref: "#/components/schemas/Reflection"
                   - $ref: "#/components/schemas/WeeklyReflection"
         "400":
-          description: Invalid reflection; field validation lists paths and constraints, while semantic warning-review errors return an actionable message with an empty errors array. Correct and reconfirm changed text.
+          description: Invalid reflection; field validation lists paths and constraints, while semantic warning-review errors return an actionable message with an empty errors array. Revalidate repairs and reconfirm material changes.
           content:
             application/json:
               schema:
@@ -3383,6 +3405,12 @@ components:
             properties:
               field: {type: string, example: "nextActions[0]"}
               message: {type: string, example: "size must be between 0 and 200"}
+    ReflectionDraftValidation:
+      type: object
+      additionalProperties: false
+      required: [valid]
+      properties:
+        valid: {type: boolean, const: true}
     SaveReflection:
       type: object
       additionalProperties: false
@@ -3400,7 +3428,7 @@ components:
         confirmed:
           type: boolean
           enum: [true]
-          description: Send true after exact user confirmation; omission remains compatible with older DAILY clients.
+          description: Set true in a prospective draft. Submit the save only after approval of the reflection and warning changes. Older DAILY callers may omit this field.
         title:
           type: string
           minLength: 1
@@ -3587,6 +3615,11 @@ components:
         - weekProgress
         - baselineWeeks
       properties:
+        existingReflection:
+          description: Saved reflection for this date, including its immutable warning review when available.
+          oneOf:
+            - $ref: "#/components/schemas/Reflection"
+            - type: "null"
         weeklyRoutines:
           type: array
           description: Weekly evidence through the selected date, excluded from daily routine counts.
@@ -4960,7 +4993,7 @@ components:
         confirmed:
           type: boolean
           enum: [true]
-          description: Confirm the exact complete reflection proposal shown to the user immediately before saving.
+          description: Set true in a prospective draft. Submit the save only after approval of the reflection and warning changes.
         title: {type: string, minLength: 1, maxLength: 80}
         summary: {type: string, minLength: 1, maxLength: 500}
         bodyComposition: {$ref: "#/components/schemas/WeeklyReflectionSection"}
