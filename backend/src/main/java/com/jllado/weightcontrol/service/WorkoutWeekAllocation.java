@@ -97,7 +97,7 @@ public final class WorkoutWeekAllocation {
             matched.put(workout.getSessionReference(), new Match(slot.identity(), slot.displayName(), completion));
             if (completion != null && completion == 0) continue;
             occurrences.remove(slot);
-            credited.add(new CreditedSession(slot.date(), actual, slot.position(), slot.session().name(),
+            credited.add(new CreditedSession(slot.date(), actual, slot.position(), slot.displayName(),
                 completion == null ? null : (int) Math.round(completion * 100)));
         }
         var outstanding = occurrences.stream().map(Occurrence::identity).toList();

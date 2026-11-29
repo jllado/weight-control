@@ -296,7 +296,7 @@ class WorkoutAssessmentServiceTest {
         assertEquals(List.of(10), expected.getLast().saunaRoundsMinutes());
         assertTrue(expected.getLast().plannedTargets().isEmpty());
         assertSame(original, workout.getPlannedTargets().getFirst());
-        weekly.setDays(List.of(new WorkoutPlanDay(WORKOUT_DATE.getDayOfWeek(), true, "Rest", List.of())));
+        weekly.setDays(weeklyPlan(List.of()).getDays());
         assertTrue(service.getContext(user, WORKOUT_DATE, null).weeklyPlan().day().rest());
         assertEquals(List.of(original), context.workout().sessions().getFirst().plannedTargets());
     }
@@ -565,6 +565,16 @@ class WorkoutAssessmentServiceTest {
         weekly.setDays(java.util.Arrays.stream(java.time.DayOfWeek.values())
             .map(day -> new WorkoutPlanDay(day, day != WORKOUT_DATE.getDayOfWeek() || sessions.isEmpty(), day == WORKOUT_DATE.getDayOfWeek() ? sessions : List.of())).toList());
         return weekly;
+    }
+
+    @Test
+    void contextReportsTheShortConfiguredWeekEvenWithoutADatedPlan() {
+        givenCurrentContext();
+        user.getPlanningWeekChanges().add(new com.jllado.weightcontrol.domain.PlanningWeekChange(user, WORKOUT_DATE.plusDays(1)));
+        var period = service.getContext(user, WORKOUT_DATE, null).planningWeek();
+        assertEquals(LocalDate.of(2026, 8, 15), period.startDate());
+        assertEquals(WORKOUT_DATE, period.endDate());
+        assertTrue(period.creditedSessions().isEmpty());
     }
 
     private void givenCurrentContext() {

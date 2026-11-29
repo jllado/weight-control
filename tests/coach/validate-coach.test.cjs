@@ -325,8 +325,9 @@ test('weekly review v10 adds optional frozen rules, precise nutrition and dated 
     assert.deepEqual(models.WeeklyWorkoutTargets.properties.schedule.oneOf, [{$ref: '#/components/schemas/WeeklyWorkoutSchedule'}, {type: 'null'}]);
     const schedule = models.WeeklyWorkoutSchedule;
     assert.deepEqual(schedule.required, ['credited', 'outstanding', 'unavailableDates']);
-    assert.deepEqual(schedule.properties.credited.items.required, ['scheduledDate', 'recordedDate', 'position', 'name', 'completionPercent']);
-    assert.deepEqual(schedule.properties.credited.items.properties.completionPercent.type, ['integer', 'null']);
+    assert.equal(schedule.properties.credited.items.$ref, '#/components/schemas/CreditedWorkoutSession');
+    assert.deepEqual(models.CreditedWorkoutSession.required, ['scheduledDate', 'recordedDate', 'position', 'name', 'completionPercent']);
+    assert.deepEqual(models.CreditedWorkoutSession.properties.completionPercent.type, ['integer', 'null']);
     assert.deepEqual(schedule.properties.outstanding.items.required, ['scheduledDate', 'position', 'name']);
     assert.equal(schedule.properties.unavailableDates.items.format, 'date');
     const plan = models.WeeklyWorkoutTargetPeriod;
@@ -352,4 +353,16 @@ test('weekly review v10 adds optional frozen rules, precise nutrition and dated 
     assert.deepEqual(models.AverageSleep.properties.statusScore.type, ['integer', 'null']);
     assert.equal(models.AverageSleep.properties.statusScore.maximum, 4);
     assert.match(rules.properties.sleepStages.description, /Require saved statusScore/);
+});
+
+
+test('daily assessment identifies the dated planning period and the targets credited on the recorded date', () => {
+    const { components: { schemas } } = yaml.load(fs.readFileSync(path.resolve(__dirname, '../../docs/coach/coach-action.openapi.yaml'), 'utf8'));
+    assert.equal(schemas.WorkoutAssessmentContext.properties.planningWeek.$ref, '#/components/schemas/AssessmentPlanningWeek');
+    const week = schemas.AssessmentPlanningWeek;
+    assert.deepEqual(week.required, ['startDate', 'endDate', 'creditedSessions']);
+    assert.equal(week.properties.startDate.format, 'date');
+    assert.equal(week.properties.endDate.format, 'date');
+    assert.equal(week.properties.creditedSessions.items.$ref, schemas.WeeklyWorkoutSchedule.properties.credited.items.$ref);
+    assert.deepEqual(schemas.CreditedWorkoutSession.properties.name.type, ['string', 'null']);
 });

@@ -3,6 +3,7 @@ package com.jllado.weightcontrol.service;
 import com.jllado.weightcontrol.api.dto.CoachDtos;
 import com.jllado.weightcontrol.api.dto.CoachingPlanDtos.CoachingPlanResponse;
 import com.jllado.weightcontrol.api.dto.WorkoutAssessmentDtos.AssessmentWorkoutData;
+import com.jllado.weightcontrol.api.dto.WorkoutAssessmentDtos.AssessmentPlanningWeekData;
 import com.jllado.weightcontrol.domain.WorkoutPlan;
 import com.jllado.weightcontrol.repository.WorkoutPlanRepository;
 import com.jllado.weightcontrol.api.dto.WorkoutAssessmentDtos.SaveWorkoutAssessmentRequest;
@@ -83,9 +84,14 @@ public class WorkoutAssessmentService {
             .toList();
         var period = PlanningWeekService.period(user, workoutDate);
         var weeklyPlans = weeklyPlans(user, period);
+        var relevant = recordingsThroughDate(user, period, workoutDate, sessions, weeklyPlans);
+        var days = WeeklyWorkoutTargetService.days(period, weeklyPlans);
+        var credited = WorkoutWeekAllocation.allocate(days, relevant).schedule().credited().stream()
+            .filter(match -> match.recordedDate().equals(workoutDate)).toList();
         return new WorkoutAssessmentContextResponse(
             new AssessmentDayData(workoutDate, sessions.stream().map(AssessmentWorkoutData::from).toList()),
-            WorkoutPlanEvidenceResolver.resolve(workoutDate, weeklyPlans),
+            new AssessmentPlanningWeekData(period.start(), period.end(), credited),
+            days.stream().filter(day -> day.date().equals(workoutDate)).findFirst().orElseThrow().evidence(),
             plan.map(CoachingPlanResponse::from).orElse(null),
             healthConstraintRepository.findActiveOverlapping(user, workoutDate, workoutDate).stream()
                 .map(this::toHealthConstraintData)
@@ -93,7 +99,7 @@ public class WorkoutAssessmentService {
             comparableTraining,
             assessmentRepository.findByUserAndWorkoutDate(user, workoutDate).map(WorkoutAssessmentResponse::from).orElse(null),
             plan.map(CoachingPlan::getUpdatedAt).orElse(null),
-            contextToken(user, period, workoutDate, sessions, weeklyPlans)
+            contextToken(period, relevant, weeklyPlans)
         );
     }
 
@@ -110,7 +116,9 @@ public class WorkoutAssessmentService {
         List<Workout> sessions = requireDay(user, workoutDate, sessionReference);
         var planUpdatedAt = datedGoal(user, workoutDate).map(CoachingPlan::getUpdatedAt).orElse(null);
         var period = PlanningWeekService.period(user, workoutDate);
-        if (!request.workoutContextToken().equals(contextToken(user, period, workoutDate, sessions, weeklyPlans(user, period)))
+        var weeklyPlans = weeklyPlans(user, period);
+        var relevant = recordingsThroughDate(user, period, workoutDate, sessions, weeklyPlans);
+        if (!request.workoutContextToken().equals(contextToken(period, relevant, weeklyPlans))
             || !java.util.Objects.equals(request.planUpdatedAt(), planUpdatedAt)) {
             throw new BadRequestException("Workout assessment context is stale; reload it before reading the assessment");
         }
@@ -239,11 +247,16 @@ public class WorkoutAssessmentService {
             period.end().plusDays(1).atStartOfDay(DateTimes.USER_ZONE).toInstant());
     }
 
-    private String contextToken(User user, PlanningWeekService.Period period, LocalDate date, List<Workout> sessions, List<WorkoutPlan> plans) {
-        if (plans.isEmpty()) return contextToken(sessions);
+    private List<Workout> recordingsThroughDate(User user, PlanningWeekService.Period period, LocalDate date,
+                                                 List<Workout> sessions, List<WorkoutPlan> plans) {
+        if (plans.isEmpty() || date.equals(period.start())) return sessions;
         var relevant = new java.util.ArrayList<>(sessions);
-        if (date.isAfter(period.start())) relevant.addAll(workoutRepository.findByUserAndWorkoutDateBetweenOrderByWorkoutDateAsc(
-            user, period.start(), date.minusDays(1)));
+        relevant.addAll(workoutRepository.findByUserAndWorkoutDateBetweenOrderByWorkoutDateAsc(user, period.start(), date.minusDays(1)));
+        return relevant;
+    }
+
+    private String contextToken(PlanningWeekService.Period period, List<Workout> relevant, List<WorkoutPlan> plans) {
+        if (plans.isEmpty()) return contextToken(relevant);
         String snapshot = contextToken(relevant) + "|" + period.start() + "|" + period.end() + plans.stream().map(plan -> "|" + plan.getId() + ":" + plan.getUpdateToken()
             + ":" + plan.getUpdatedAt() + ":" + plan.getArchivedAt()).collect(Collectors.joining());
         return org.springframework.util.DigestUtils.md5DigestAsHex(snapshot.getBytes(java.nio.charset.StandardCharsets.UTF_8));

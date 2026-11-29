@@ -33,6 +33,8 @@ import com.jllado.weightcontrol.api.dto.WorkoutAssessmentDtos.AssessmentWeeklyPl
 import com.jllado.weightcontrol.api.dto.WorkoutAssessmentDtos.AssessmentPlannedDayData;
 import com.jllado.weightcontrol.api.dto.WorkoutAssessmentDtos.WorkoutAssessmentContextResponse;
 import com.jllado.weightcontrol.api.dto.WorkoutAssessmentDtos.AssessmentDayData;
+import com.jllado.weightcontrol.api.dto.WorkoutAssessmentDtos.AssessmentPlanningWeekData;
+import com.jllado.weightcontrol.service.WorkoutWeekAllocation.CreditedSession;
 import com.jllado.weightcontrol.domain.BackPainEpisode;
 import com.jllado.weightcontrol.domain.BackPainSeverity;
 import com.jllado.weightcontrol.domain.CoachingPlan;
@@ -1447,13 +1449,20 @@ class ChatGptCoachActionControllerTest {
         var version = Instant.parse("2026-08-19T10:00:00Z");
         var weekly = new AssessmentWeeklyPlanData("AVAILABLE", date.minusDays(3), date.plusDays(10), version,
             new AssessmentPlannedDayData(date.getDayOfWeek(), true, "Recovery", List.of()));
+        var period = new AssessmentPlanningWeekData(date.minusDays(5), date.plusDays(1),
+            List.of(new CreditedSession(date.minusDays(3), date, 1, "Push-up", 52)));
         var response = new WorkoutAssessmentContextResponse(
-            new AssessmentDayData(date, List.of()), weekly, null, List.of(), List.of(), null, version, "opaque-context");
+            new AssessmentDayData(date, List.of()), period, weekly, null, List.of(), List.of(), null, version, "opaque-context");
         when(currentUserService.requireUser()).thenReturn(user);
         when(workoutAssessmentService.getContext(user, date, null)).thenReturn(response);
         mockMvc.perform(get("/api/chatgpt-actions/coach/workouts/2026-08-20/assessment-context"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.weeklyPlan.evidenceStatus").value("AVAILABLE"))
+            .andExpect(jsonPath("$.planningWeek.startDate").value("2026-08-15"))
+            .andExpect(jsonPath("$.planningWeek.endDate").value("2026-08-21"))
+            .andExpect(jsonPath("$.planningWeek.creditedSessions[0].scheduledDate").value("2026-08-17"))
+            .andExpect(jsonPath("$.planningWeek.creditedSessions[0].recordedDate").value("2026-08-20"))
+            .andExpect(jsonPath("$.planningWeek.creditedSessions[0].name").value("Push-up"))
             .andExpect(jsonPath("$.weeklyPlan.day.rest").value(true))
             .andExpect(jsonPath("$.weeklyPlan.day.sessions").isEmpty())
             .andExpect(jsonPath("$.weeklyPlan.id").doesNotExist())
