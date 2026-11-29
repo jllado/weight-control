@@ -1,6 +1,8 @@
 package com.jllado.weightcontrol.repository;
 
+import com.jllado.weightcontrol.domain.DishUnit;
 import com.jllado.weightcontrol.domain.Meal;
+import com.jllado.weightcontrol.domain.MealDish;
 import com.jllado.weightcontrol.domain.MealType;
 import com.jllado.weightcontrol.domain.User;
 import java.time.LocalDate;
@@ -12,6 +14,14 @@ public interface MealRepository extends JpaRepository<Meal, Long> {
 
     @org.springframework.data.jpa.repository.EntityGraph(attributePaths = "dishes")
     List<Meal> findByUserOrderByMealDateDescIdAsc(User user);
+
+    @org.springframework.data.jpa.repository.Query(value = """
+        SELECT d.* FROM meal_dishes d JOIN meals m ON m.id = d.meal_id
+        WHERE m.user_id = :#{#user.id}
+          AND LOWER(TRIM(d.name)) COLLATE utf8mb4_bin = :normalizedName AND d.unit = :#{#unit.name()}
+        ORDER BY m.meal_date DESC, m.id DESC, d.position DESC
+        """, nativeQuery = true)
+    List<MealDish> findDishEvidence(User user, String normalizedName, DishUnit unit);
 
     record Timing(long id, LocalDate mealDate, java.time.LocalTime mealTime, Integer durationMinutes, MealType mealType) {
         public java.time.LocalDateTime start() { return mealDate.atTime(mealTime); }

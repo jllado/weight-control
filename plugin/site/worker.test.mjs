@@ -234,6 +234,30 @@ test('meal preparation forwards the corrected aggregate once and saves only the 
     assert.deepEqual(JSON.parse(discarded.content[0].text), { discarded: true });
 });
 
+test('recipe nutrition forwards ingredient details for matching against the saved recipe', async t => {
+    const nutrition = { name: 'Cereal', catalogName: 'Cereal', unit: 'GRAM', quantity: 60, fruit: false,
+        addToCatalog: false, reference: { alaMilligrams: 12 }, alaSource: 'Fixture label', alaEstimated: false };
+    const corrected = structuredClone(draft);
+    corrected.recipes[0].ingredientTotals[0].nutrition = nutrition;
+    const upstream = t.mock.method(globalThis, 'fetch', (_url, init) => {
+        assert.deepEqual(JSON.parse(init.body), { draft: corrected });
+        return Response.json(preview);
+    });
+    const result = await tool('getMeals', { draft: corrected });
+    assert.equal(result.isError, false, result.content[0].text);
+    assert.deepEqual(JSON.parse(result.content[0].text), preview);
+
+    nutrition.quantity = 40;
+    upstream.mock.mockImplementation((_url, init) => {
+        assert.deepEqual(JSON.parse(init.body), { draft: corrected });
+        return Response.json({ message: 'Cereal: ingredient quantity must match the total across all selected servings' }, { status: 400 });
+    });
+    const rejected = await tool('getMeals', { draft: corrected });
+    assert.equal(rejected.isError, true);
+    assert.match(rejected.content[0].text, /400.*Cereal: ingredient quantity must match/);
+    assert.equal(upstream.mock.callCount(), 2);
+});
+
 test('meal review distinguishes a validated preview, discard acknowledgment, and list', async t => {
     const upstream = t.mock.method(globalThis, 'fetch');
     for (const [request, invalid] of [
@@ -297,8 +321,9 @@ test('invalid identifiers, obsolete meal payloads and missing consent are reject
         ['getMeals', { from, draft }], ['getMeals', { draft, requestKey: previewId }],
         ['getMeals', { draft, discardPreviewId: previewId }], ['getMeals', { requestKey: previewId, discardPreviewId: previewId }],
         ['getMeals', { draft: { ...draft, recipes: [] } }],
-        ['getMeals', { draft: { ...draft, recipes: [{ name: 'Yogurt bowl', servings: 2,
-            ingredientTotals: [{ ingredientName: 'Cereal', nutrition: { quantity: 60 } }] }] } }],
+        ...[{ addToCatalog: true }, { unknownIngredientField: 'Cereal' }].map(nutrition => ['getMeals', {
+            draft: { ...draft, recipes: [{ name: 'Yogurt bowl', servings: 2, ingredientTotals: [{ ingredientName: 'Cereal', nutrition }] }] }
+        }]),
         ['getMeals', { draft: { ...draft, foods: [{ name: 'New food', quantity: 50 }] } }],
         ['createMeal', { ...meal, dishes: [{ ...dish, saltGrams: null }] }],
         ['deleteMeal', { id: 5, confirmed: false }],

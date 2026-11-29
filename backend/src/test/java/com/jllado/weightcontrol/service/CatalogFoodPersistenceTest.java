@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.jllado.weightcontrol.api.dto.DishRecipeDtos.RecipeRequest;
 import com.jllado.weightcontrol.api.dto.MealDtos.*;
 import com.jllado.weightcontrol.domain.*;
+import com.jllado.weightcontrol.repository.MealRepository;
 import com.jllado.weightcontrol.repository.UserRepository;
 import jakarta.validation.Validator;
 import java.math.BigDecimal;
@@ -33,6 +34,7 @@ class CatalogFoodPersistenceTest {
     @Autowired CatalogFoodService service;
     @Autowired HealthDataContextService context;
     @Autowired MealService meals;
+    @Autowired MealRepository mealRepository;
     @Autowired DishRecipeService recipes;
     @Autowired UserRepository users;
     @Autowired JdbcTemplate jdbc;
@@ -721,11 +723,32 @@ class CatalogFoodPersistenceTest {
         assertTrue(List.of(350, 351).contains(service.findAll(owner).getFirst().calories()));
     }
 
+    @Test void loggedDishEvidenceMatchesOnlyTheOwnersExactNormalizedNameAndUnitNewestFirst() {
+        var owner = user("dish-evidence-owner");
+        var other = user("dish-evidence-other");
+        var date = LocalDate.of(2026, 8, 12);
+        var cafe = food("Café", 100, DishUnit.GRAM, 100);
+        var first = meals.create(owner, meal(cafe));
+        var second = meals.create(owner, meal(date, cafe, food("CAFÉ", 125, DishUnit.GRAM, 125)));
+        var older = meals.create(owner, meal(date.minusDays(1), cafe));
+        jdbc.update("UPDATE meal_dishes SET name = '  cAfÉ  ' WHERE id = ?", older.getDishes().getFirst().getId());
+        meals.create(other, meal(cafe));
+        meals.create(owner, meal(food("Café", 1, DishUnit.UNIT, 100)));
+        meals.create(owner, meal(food("Cafe", 100, DishUnit.GRAM, 100)));
+        var deleted = meals.create(owner, meal(cafe));
+        meals.delete(owner, deleted.getId());
+
+        var evidence = mealRepository.findDishEvidence(owner, "café", DishUnit.GRAM);
+        assertEquals(List.of(second.getDishes().get(1).getId(), second.getDishes().getFirst().getId(),
+            first.getDishes().getFirst().getId(), older.getDishes().getFirst().getId()), evidence.stream().map(MealDish::getId).toList());
+    }
+
     private User user(String name) { var user = new User(); user.setEmail(name + "@example.com"); return users.save(user); }
     private MealDishRequest food(String name, int quantity, DishUnit unit, int calories) {
         return new MealDishRequest(name, calories, new BigDecimal("8"), new BigDecimal("34"), new BigDecimal("4"), BigDecimal.valueOf(quantity), unit, null, false, java.math.BigDecimal.ZERO, java.math.BigDecimal.ONE, java.math.BigDecimal.TEN, "Test composition", false);
     }
-    private MealRequest meal(MealDishRequest food) { return new MealRequest(LocalDate.of(2026, 8, 12), MealType.SNACK, 0, null, null, null, null, null, List.of(food), null); }
+    private MealRequest meal(MealDishRequest food) { return meal(LocalDate.of(2026, 8, 12), food); }
+    private MealRequest meal(LocalDate date, MealDishRequest... foods) { return new MealRequest(date, MealType.SNACK, 0, null, null, null, null, null, List.of(foods), null); }
     private CoachMealRequest coach(MealDishRequest food) {
         var proposed = new CoachMealDishRequest(food.name(), food.calories(), food.proteinGrams(), food.carbohydrateGrams(), food.fatGrams(),
             food.quantity(), food.unit(), food.reference(), true, null, food.vitaminDMicrograms(), food.omega3Milligrams(),

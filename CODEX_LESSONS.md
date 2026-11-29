@@ -1,5 +1,7 @@
 # Weight Control lessons
 
+- For a saved recipe with incomplete nutrient references, check the owner’s same-name, same-unit catalog and logged food references. Compare their composition at the recipe’s reference quantity before filling a gap. Preserve the saved figures and their source labels when a draft repeats them. Verify that the published coach can prepare a corrected serving from an older recipe in one conversation turn and can discard that exact preview.
+
 - Use the weekly routine’s dated planning periods to assess missed weigh-ins. The legacy reminder weekday seeds a notification and can disagree with the actual tracking period. Count completed opportunities from the tracking start, keep actual imported readings, and verify a shortened transition week and a reminder change against Home.
 
 - When a Coach warning uses the Home blood pressure trend, calculate the selected day and its calendar-month window in Europe/Madrid on both surfaces. A browser west of UTC previously dropped the selected day’s readings and showed NORMAL while Coach saw ELEVATED. Compare the displayed averages and stage in a Pacific browser at month end and across both Madrid clock changes.
