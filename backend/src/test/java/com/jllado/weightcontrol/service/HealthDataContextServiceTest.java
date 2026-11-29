@@ -574,7 +574,17 @@ class HealthDataContextServiceTest {
         assertFalse(json.contains("photoFrontPath"));
         assertFalse(json.contains("\"id\""));
         verifyNoInteractions(mealService, fastingPeriodService);
-        verifyNoInteractions(weightRepository, bloodPressureRepository, lipidPanelRepository, moodRepository, sleepRepository, workoutRepository);
+        verify(workoutRepository).findTimingForCheckins(user, today, today, today.atStartOfDay(DateTimes.USER_ZONE).toInstant());
+        verifyNoInteractions(weightRepository, bloodPressureRepository, lipidPanelRepository, moodRepository, sleepRepository);
+    }
+
+    @Test
+    void healthEventsWithoutBackCheckinsDoesNotFetchWorkoutTiming() {
+        var owner = user();
+        var date = LocalDate.of(2025, 8, 20);
+        var response = service.getHealthContext(owner, date, date, Set.of(CoachDomain.HEALTH_EVENTS), OffsetDateTime.parse("2025-08-21T08:00+02:00"));
+        assertTrue(((HealthEventsContext) response.data().get(CoachDomain.HEALTH_EVENTS)).backPainEpisodes().isEmpty());
+        verifyNoInteractions(workoutRepository);
     }
 
     @Test
@@ -900,6 +910,7 @@ class HealthDataContextServiceTest {
         episode.setId(10L);
         episode.setUser(user());
         episode.setEpisodeDate(date);
+        episode.setCreatedAt(date.atTime(9, 30).atZone(DateTimes.USER_ZONE).toInstant());
         episode.setEpisodeTime(LocalTime.of(9, 30));
         episode.setPeriod(MoodPeriod.MORNING);
         episode.setRegion(BackRegion.LOWER);

@@ -658,11 +658,15 @@ public class HealthDataContextService {
             .findByUserAndSicknessDateBetweenOrderBySicknessDateAsc(user, from, to).stream()
             .map(this::toSicknessData)
             .toList();
-        List<CoachDtos.BackPainEpisodeData> backPainEpisodes = backPainEpisodeRepository
-            .findByUserAndEpisodeDateBetweenOrderByEpisodeDateAscEpisodeTimeAscIdAsc(user, from, to).stream()
-            .map(this::toBackPainEpisodeData)
-            .toList();
-        return new CoachDtos.HealthEventsContext(sicknesses, backPainEpisodes);
+        var episodes = backPainEpisodeRepository.findByUserAndEpisodeDateBetweenOrderByEpisodeDateAscEpisodeTimeAscIdAsc(user, from, to);
+        if (episodes.isEmpty()) return new CoachDtos.HealthEventsContext(sicknesses, List.of());
+        var first = episodes.getFirst().getEpisodeDate();
+        var last = episodes.getLast().getEpisodeDate();
+        var workouts = workoutRepository.findTimingForCheckins(user, first, last, first.atStartOfDay(DateTimes.USER_ZONE).toInstant());
+        var byDate = episodes.stream().map(BackPainEpisode::getEpisodeDate).distinct().collect(Collectors.toMap(Function.identity(),
+            date -> workouts.stream().filter(session -> session.touchesDate(date)).toList()));
+        var checkins = episodes.stream().map(episode -> toBackPainEpisodeData(episode, byDate.get(episode.getEpisodeDate()))).toList();
+        return new CoachDtos.HealthEventsContext(sicknesses, checkins);
     }
 
     private CoachDtos.HealthConstraintsContext healthConstraintsContext(User user, LocalDate from, LocalDate to) {
@@ -1151,7 +1155,9 @@ public class HealthDataContextService {
         );
     }
 
-    private CoachDtos.BackPainEpisodeData toBackPainEpisodeData(BackPainEpisode episode) {
+    private CoachDtos.BackPainEpisodeData toBackPainEpisodeData(BackPainEpisode episode, List<BackPainWorkoutSession> workouts) {
+        var loggedAt = episode.getCreatedAt();
+        boolean backdated = !episode.getEpisodeDate().equals(loggedAt.atZone(DateTimes.USER_ZONE).toLocalDate());
         return new CoachDtos.BackPainEpisodeData(
             episode.getEpisodeDate(),
             episode.getEpisodeTime(),
@@ -1159,7 +1165,10 @@ public class HealthDataContextService {
             episode.getRegion(),
             episode.getSide(),
             episode.getSeverity(),
-            episode.getNote()
+            episode.getNote(),
+            loggedAt,
+            backdated,
+            workouts.stream().map(session -> session.at(loggedAt, backdated)).toList()
         );
     }
 

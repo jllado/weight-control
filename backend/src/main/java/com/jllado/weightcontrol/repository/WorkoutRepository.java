@@ -2,6 +2,8 @@ package com.jllado.weightcontrol.repository;
 
 import com.jllado.weightcontrol.domain.User;
 import com.jllado.weightcontrol.domain.Workout;
+import com.jllado.weightcontrol.service.BackPainWorkoutSession;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
@@ -23,6 +25,14 @@ public interface WorkoutRepository extends JpaRepository<Workout, Long> {
     @EntityGraph(attributePaths = {"lines", "lines.exercise"})
     @Query("select w from Workout w where w.user = :user and w.id in :ids order by w.workoutDate desc, case when w.startTime is null then 1 else 0 end, w.startTime, w.createdAt, w.id")
     List<Workout> findSessionsByIds(User user, List<Long> ids);
+
+    @Query("""
+        select new com.jllado.weightcontrol.service.BackPainWorkoutSession(w.workoutDate, w.sessionReference, w.startTime, w.endTime)
+        from Workout w where w.user = :user
+          and (w.workoutDate between :from and :to or (w.workoutDate < :from and w.endTime >= :firstMidnight))
+        order by w.workoutDate, case when w.startTime is null then 1 else 0 end, w.startTime, w.createdAt, w.id
+        """)
+    List<BackPainWorkoutSession> findTimingForCheckins(User user, LocalDate from, LocalDate to, Instant firstMidnight);
 
     Optional<Workout> findFirstByUserOrderByWorkoutDateAsc(User user);
 

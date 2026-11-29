@@ -22,7 +22,7 @@ paths:
     get:
       operationId: getHealthContext
       summary: Get a minimal domain-scoped health context
-      description: Returns only requested domains for an inclusive range up to 90 days. For oversized refreshes, request one domain per call and reuse the same from/to cutoff. Today is allowed even when the dashboard day is incomplete.
+      description: Read requested domains for ≤90 inclusive days, including incomplete today. If oversized, split by domain with the same dates. For pain around workouts, read HEALTH_EVENTS loggedAt and workoutTiming. Report logging order per session, including between sessions. Backdated or untimed means unknown.
       parameters:
         - name: from
           in: query
@@ -3229,6 +3229,36 @@ components:
           type:
             - string
             - "null"
+        loggedAt:
+          type: string
+          format: date-time
+          description: Original check-in logging instant. It does not establish symptom onset.
+        backdated:
+          type: boolean
+          description: True when logged for a different Madrid calendar date. Session order is then UNKNOWN.
+        workoutTiming:
+          type: array
+          description: Logging order against each workout dated on or spanning the episode date. An empty list means no such session. AFTER one session and BEFORE another means logged between them.
+          items:
+            type: object
+            additionalProperties: false
+            required: [sessionReference, startTime, endTime, relation]
+            properties:
+              sessionReference:
+                type: string
+                description: Opaque reference matching the recorded workout session in TRAINING.
+              startTime:
+                type: [string, "null"]
+                format: date-time
+                description: Recorded workout start instant when resolvable.
+              endTime:
+                type: [string, "null"]
+                format: date-time
+                description: Recorded workout end instant when available.
+              relation:
+                type: string
+                enum: [BEFORE, DURING, AFTER, UNKNOWN]
+                description: When the check-in was logged relative to this workout. DURING includes both endpoints. Backdated entries and missing or unreliable boundaries give UNKNOWN. This is not evidence of onset or causation.
     DecisionsContext:
       type: object
       additionalProperties: false

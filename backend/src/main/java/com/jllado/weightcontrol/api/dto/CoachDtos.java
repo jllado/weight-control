@@ -449,9 +449,16 @@ public final class CoachDtos {
         BackRegion region,
         BackSide side,
         BackPainSeverity severity,
-        String note
+        String note,
+        Instant loggedAt,
+        boolean backdated,
+        List<BackPainWorkoutTiming> workoutTiming
     ) {
     }
+
+    public enum LoggingRelation { BEFORE, DURING, AFTER, UNKNOWN }
+
+    public record BackPainWorkoutTiming(String sessionReference, Instant startTime, Instant endTime, LoggingRelation relation) {}
 
     public record DecisionsContext(List<DecisionData> outcomes, DecisionRangeSummary summary) {
     }

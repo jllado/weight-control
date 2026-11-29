@@ -366,3 +366,25 @@ test('daily assessment identifies the dated planning period and the targets cred
     assert.equal(week.properties.creditedSessions.items.$ref, schemas.WeeklyWorkoutSchedule.properties.credited.items.$ref);
     assert.deepEqual(schemas.CreditedWorkoutSession.properties.name.type, ['string', 'null']);
 });
+
+test('HEALTH_EVENTS exposes back-pain logging evidence separately from editable health entries', () => {
+    const {components, paths} = yaml.load(fs.readFileSync(path.resolve(__dirname, '../../docs/coach/coach-action.openapi.yaml'), 'utf8'));
+    const {BackPainEpisode, HealthEventsContext} = components.schemas;
+    assert.equal(HealthEventsContext.properties.backPainEpisodes.items.$ref, '#/components/schemas/BackPainEpisode');
+    const {loggedAt, backdated, workoutTiming} = BackPainEpisode.properties;
+    assert.equal(loggedAt.format, 'date-time');
+    assert.equal(backdated.type, 'boolean');
+    assert.equal(workoutTiming.type, 'array');
+    const timing = workoutTiming.items;
+    assert.deepEqual(timing.required, ['sessionReference', 'startTime', 'endTime', 'relation']);
+    assert.equal(timing.properties.sessionReference.type, 'string');
+    for (const boundary of ['startTime', 'endTime']) {
+        assert.deepEqual(timing.properties[boundary].type, ['string', 'null']);
+        assert.equal(timing.properties[boundary].format, 'date-time');
+    }
+    assert.deepEqual(timing.properties.relation.enum, ['BEFORE', 'DURING', 'AFTER', 'UNKNOWN']);
+    assert.match(paths['/coach/context'].get.description, /HEALTH_EVENTS loggedAt and workoutTiming/);
+    for (const name of ['BackPainEpisodeEntry', 'CoachBackPainEpisodeWrite', 'CoachBackPainEpisodeUpdateWrite']) {
+        for (const field of ['loggedAt', 'backdated', 'workoutTiming']) assert.ok(!components.schemas[name].properties[field]);
+    }
+});
