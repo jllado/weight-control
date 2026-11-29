@@ -7,6 +7,7 @@ import com.jllado.weightcontrol.domain.RoutineCadence;
 import com.jllado.weightcontrol.domain.RoutineAutomaticEvidence;
 import com.jllado.weightcontrol.domain.RoutineCheckin;
 import com.jllado.weightcontrol.domain.User;
+import com.jllado.weightcontrol.domain.WorkoutLine;
 import com.jllado.weightcontrol.repository.FastingPeriodRepository;
 import com.jllado.weightcontrol.repository.MealRepository;
 import com.jllado.weightcontrol.repository.RoutineAutomaticEvidenceRepository;
@@ -169,12 +170,21 @@ public class RoutineAutomationService {
                         .mapToLong(segment -> segment.getDurationSeconds()).sum() > 2400)
                     .forEach(workout -> expected.put(new Source(WORKOUT, workout.getId().toString()), workout.getWorkoutDate()));
                 case SITTING_RISING_WORKOUT -> workouts.stream()
-                    .filter(workout -> workout.getLines().stream().anyMatch(line -> line.getExercise().getName().trim().equalsIgnoreCase("Sitting-Rising")))
+                    .filter(workout -> workout.getLines().stream().anyMatch(RoutineAutomationService::completedSittingRising))
                     .filter(workout -> !workout.getWorkoutDate().isBefore(startDate))
                     .forEach(workout -> expected.put(new Source(WORKOUT, workout.getId().toString()), workout.getWorkoutDate()));
             }
             reconcile(routine, expected, measurementTimes);
         }
+    }
+
+    private static boolean completedSittingRising(WorkoutLine line) {
+        var exercise = line.getExercise();
+        String name = exercise.getName().trim();
+        boolean matches = "floor-sit-to-stand-without-hands".equals(exercise.getBuiltInImageKey())
+            || name.equalsIgnoreCase("Floor sit-to-stand without hands")
+            || name.equalsIgnoreCase("Sitting-Rising");
+        return matches && line.getSegments().stream().anyMatch(segment -> !segment.isSkipped());
     }
 
     private void backdateMeasurementStart(Routine routine, List<LocalDate> dates) {

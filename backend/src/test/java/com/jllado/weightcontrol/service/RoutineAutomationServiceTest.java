@@ -126,13 +126,26 @@ class RoutineAutomationServiceTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"Sitting-Rising,true", "' sitting-rising ',true", "SITTING-RISING,true", "Sitting Rising,false", "Sitting-Rising test,false", "Squat,false"})
-    void sittingRisingUsesExactExerciseNameWithoutRequiringBuiltInIdentity(String name, boolean qualifies) {
+    @CsvSource({
+        "Sitting-Rising,,false,true", "' sitting-rising ',,false,true", "SITTING-RISING,,false,true",
+        "Renamed mobility,floor-sit-to-stand-without-hands,false,true",
+        "'  FLOOR SIT-TO-STAND WITHOUT HANDS ',,false,true",
+        "Sitting-Rising,,true,false", "Floor sit-to-stand without hands,floor-sit-to-stand-without-hands,true,false",
+        "Sitting Rising,,false,false", "Sitting-Rising test,,false,false",
+        "Floor sit-to-stand with hands,,false,false", "Floor sit-to-stand without hands assistance,,false,false", "Squat,,false,false"
+    })
+    void sittingRisingRequiresAPerformedSetOfTheCatalogExerciseOrExactLegacyName(String name, String key,
+                                                                                 boolean skipped, boolean qualifies) {
         User user = user();
         prepareRule(user, "SITTING_RISING_WORKOUT");
-        Workout workout = new Workout(); workout.setId(20L); workout.setWorkoutDate(LocalDate.of(2026, 9, 28));
-        WorkoutLine line = line(ExerciseType.TRAINING, ExerciseTrackingMode.REPS, null);
-        line.getExercise().setName(name); workout.setLines(List.of(line));
+        Workout workout = new Workout(); workout.setId(20L); workout.setWorkoutDate(LocalDate.of(2026, 11, 28));
+        WorkoutLine line = line(ExerciseType.WARM_UP, ExerciseTrackingMode.REPS, key);
+        line.getExercise().setName(name);
+        var set = new WorkoutSegment();
+        set.setSkipped(skipped);
+        if (!skipped) set.setRepetitions(1);
+        line.setSegments(List.of(set));
+        workout.setLines(List.of(line));
         when(workoutRepository.findByUserOrderByWorkoutDateDesc(user)).thenReturn(List.of(workout));
 
         service.reconcile(user);
@@ -165,6 +178,7 @@ class RoutineAutomationServiceTest {
         when(mealRepository.findByUserOrderByMealDateDescIdAsc(user)).thenReturn(List.of(meal));
         Workout workout = new Workout(); workout.setId(20L); workout.setWorkoutDate(date); workout.setStartTime(java.time.LocalTime.of(20, 0));
         WorkoutLine sitting = line(ExerciseType.TRAINING, ExerciseTrackingMode.REPS, null); sitting.getExercise().setName("Sitting-Rising");
+        var set = new WorkoutSegment(); set.setRepetitions(1); sitting.setSegments(List.of(set));
         workout.setLines(List.of(sitting, line(ExerciseType.STRETCHING, ExerciseTrackingMode.SECONDS, null)));
         when(workoutRepository.findByUserOrderByWorkoutDateDesc(user)).thenReturn(List.of(workout));
         Sleep sleep = sleep("2025-12-30T22:00:00+01:00", "2025-12-31T06:00:00+01:00");

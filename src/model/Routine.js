@@ -339,7 +339,7 @@ export const RoutineAutomaticTriggerDescriptions = {
     KIWI_MEAL: 'a meal containing Kiwi',
     WAKE_BEFORE_7: 'a sleep entry ending before 07:00 (Europe/Madrid)',
     NIGHT_STRETCHING_WORKOUT: 'a workout with stretching and a recorded start after 19:00 (Europe/Madrid)',
-    SITTING_RISING_WORKOUT: 'a workout with an exercise named Sitting-Rising',
+    SITTING_RISING_WORKOUT: 'a completed set of Floor sit-to-stand without hands or Sitting-Rising',
     OUTDOOR_WALK_OVER_40_MINUTES: 'a saved workout with more than 40 minutes of outdoor walking',
     WEIGHT_MEASUREMENT: 'a weight measurement',
     BLOOD_PRESSURE_MEASUREMENT: 'a blood pressure measurement'
