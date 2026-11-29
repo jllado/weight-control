@@ -1,3 +1,5 @@
+import dayjs from 'dayjs';
+
 const madridDateTimeFormatter = new Intl.DateTimeFormat('en-GB', {
     timeZone: 'Europe/Madrid', year: 'numeric', month: '2-digit', day: '2-digit',
     hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
@@ -30,9 +32,14 @@ export function formatMadridWorkoutEnd(instant, workoutDate) {
     if (!instant) return null;
     const {year, month, day, hour, minute} = dateTimeParts(instant);
     const endDate = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-    const sourceDate = workoutDate instanceof Date
-        ? `${workoutDate.getFullYear()}-${String(workoutDate.getMonth() + 1).padStart(2, '0')}-${String(workoutDate.getDate()).padStart(2, '0')}`
-        : String(workoutDate).slice(0, 10);
+    const sourceDate = dayjs(workoutDate).format('YYYY-MM-DD');
     const time = `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
     return endDate === sourceDate ? time : `${String(day).padStart(2, '0')}/${String(month).padStart(2, '0')}/${year} ${time}`;
+}
+
+export function formatForecastDuration(seconds) {
+    const minutes = Math.ceil(seconds / 60);
+    if (minutes < 60) return `${minutes} min`;
+    const hours = Math.floor(minutes / 60);
+    return minutes % 60 ? `${hours} h ${minutes % 60} min` : `${hours} h`;
 }

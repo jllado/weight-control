@@ -143,10 +143,12 @@ export function setPreparationPaused(preparation, paused, now) {
     preparation.pausedRemainingMilliseconds = paused ? remaining : null;
 }
 
+const preparationSeconds = 5;
+
 export function beginGuidedPreparation(draft, now, {resumeAfterEdit} = {}) {
     const paused = resumeAfterEdit === undefined && draft.timer && !draft.timer.runningPhase;
     draft.exerciseTimer.startedAt = null;
-    draft.preparation = {endsAt: paused ? null : now + 5000, pausedRemainingMilliseconds: paused ? 5000 : null};
+    draft.preparation = {endsAt: paused ? null : now + preparationSeconds * 1000, pausedRemainingMilliseconds: paused ? preparationSeconds * 1000 : null};
     if (resumeAfterEdit === false) draft.preparation.keepExercisePaused = true;
 }
 
@@ -168,12 +170,26 @@ function workoutSetSeconds(line, target, estimate) {
     return estimatedSetSeconds(line, target, estimate);
 }
 
+export function guidedStepTransition(workout, step, nextStep, defaultRestSeconds) {
+    if (!nextStep) return {restSeconds: 0, preparationSeconds: 0, betweenRounds: false};
+    const line = workout.lines[step.lineIndex];
+    const nextLine = workout.lines[nextStep.lineIndex];
+    const sameSuperset = line.supersetGroupId && line.supersetGroupId === nextLine.supersetGroupId;
+    const betweenRounds = !!sameSuperset && step.segmentIndex !== nextStep.segmentIndex;
+    const configuredRest = line.restSeconds ?? (defaultsToNoRest(line.exerciseType) ? 0 : defaultRestSeconds);
+    return {
+        restSeconds: sameSuperset ? (betweenRounds ? 60 : 0) : configuredRest,
+        preparationSeconds: sameGuidedExercise(line, nextLine) ? 0 : preparationSeconds,
+        betweenRounds
+    };
+}
+
 function workoutDurationSeconds(workout, steps, defaultRestSeconds, setSeconds) {
-    let total = workout.saunaSession && !workout.endTime ? workout.saunaRoundsMinutes.reduce((sum, minutes) => sum + minutes * 60, 0) : 0;
+    let total = workout.saunaSession ? workout.saunaRoundsMinutes.reduce((sum, minutes) => sum + minutes * 60, 0) : 0;
     for (const [index, step] of steps.entries()) {
         const line = workout.lines[step.lineIndex];
-        total += setSeconds(line, step);
-        if (index < steps.length - 1) total += line.restSeconds ?? (defaultsToNoRest(line.exerciseType) ? 0 : defaultRestSeconds);
+        const transition = guidedStepTransition(workout, step, steps[index + 1], defaultRestSeconds);
+        total += setSeconds(line, step) + transition.restSeconds + transition.preparationSeconds;
     }
     return total;
 }
@@ -184,10 +200,15 @@ export function plannedWorkoutDurationSeconds(session, exerciseCatalog, defaultR
         workoutSetSeconds(line, line.segments[step.segmentIndex], estimates.get(line.exerciseId)));
 }
 
+export function guidedWorkoutFinished(draft, unfinished) {
+    return !!draft.workout.endTime && !unfinished.length && !draft.preparedRest && !draft.restTimer;
+}
+
 export function remainingGuidedWorkoutSeconds(draft, now = Date.now()) {
     const steps = guidedWorkoutSteps(draft.workout);
     const current = steps[draft.currentStep ?? 0];
     const unfinished = unfinishedGuidedSteps(draft, steps);
+    if (guidedWorkoutFinished(draft, unfinished)) return 0;
     // Edits can move the current set behind other unfinished work. It still executes first.
     const ordered = unfinished.indexOf(current) > 0 ? [current, ...unfinished.filter(step => step !== current)] : unfinished;
     const defaultRest = draft.defaultRestSeconds ?? 60;
@@ -203,9 +224,12 @@ export function remainingGuidedWorkoutSeconds(draft, now = Date.now()) {
         return Math.max(0, seconds - elapsed / 1000);
     });
     const rest = draft.restTimer;
-    if (rest) return work + Math.max(0, rest.paused ? rest.pausedRemainingMilliseconds : rest.endsAt - now) / 1000;
-    return work + (draft.preparedRest ? draft.preparedRest.durationSeconds ?? defaultRest : 0)
-        + (draft.preparation ? preparationMilliseconds(draft.preparation, now) / 1000 : 0);
+    const restRemaining = rest ? Math.max(0, rest.paused ? rest.pausedRemainingMilliseconds : rest.endsAt - now) / 1000
+        : draft.preparedRest ? draft.preparedRest.durationSeconds ?? defaultRest : 0;
+    // A post-set rest belongs to the completed step; its incoming preparation is outside the unfinished sequence.
+    const preparationRemaining = draft.preparation ? preparationMilliseconds(draft.preparation, now) / 1000
+        : current && needsPreparationAfterRest(draft, draft.workout.lines[current.lineIndex]) ? preparationSeconds : 0;
+    return work + restRemaining + preparationRemaining;
 }
 
 export function guidedWorkoutProgressLabel(draft) {
