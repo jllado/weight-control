@@ -65,7 +65,7 @@ export default {
     exerciseProgress() { return guidedWorkoutExerciseProgress(this.guidedWorkoutState.draft); },
     guidedTimer() { return this.guidedWorkoutState.draft?.timer; },
     timerStatus() {
-      if (this.preparationActive) return this.guidedTimer && !this.guidedTimer.runningPhase ? 'Preparation paused' : 'Get ready';
+      if (this.preparationActive) return this.guidedWorkoutState.draft.preparation.endsAt == null ? 'Preparation paused' : 'Get ready';
       if (this.currentStep) return !this.guidedTimer ? 'Untimed' : this.guidedTimer.runningPhase ? 'Running' : 'Paused';
       if (this.restActive) return this.restTimer.paused ? 'Rest paused' : 'Resting';
       if (this.restPrepared) return 'Rest pending';
@@ -220,6 +220,7 @@ export default {
       }
       if (guidedWorkoutState.draft) {
         ensureGuidedDraftIdentity(guidedWorkoutState.draft);
+        this.finishSetEdit();
         finishGuidedPreparation(guidedWorkoutState.draft, Date.now());
         guidedWorkoutState.draft.defaultRestSeconds ??= this.defaultRestDuration;
         if (guidedWorkoutState.draft.preparedRest) guidedWorkoutState.draft.preparedRest.durationSeconds ??= this.defaultRestDuration;
@@ -247,6 +248,11 @@ export default {
       return workout;
     },
     openEdit() {
+      const timer = this.guidedWorkoutState.draft.exerciseTimer;
+      this.now = Date.now();
+      timer.resumeAfterEdit = timer.startedAt != null;
+      this.pauseExerciseTimer(this.now);
+      saveGuidedWorkoutDraft();
       this.editSegment = {...this.currentSegment};
       this.editLine = {calories: this.currentLine.calories, averageHeartRate: this.currentLine.averageHeartRate};
       this.editError = '';
@@ -316,15 +322,28 @@ export default {
       if (this.currentDurationBased && (!Number.isInteger(segment.guidedMinutes) || segment.guidedMinutes < 0 || !Number.isInteger(segment.guidedSeconds) || segment.guidedSeconds < 0 || segment.guidedSeconds > 59 || segment.guidedMinutes * 60 + segment.guidedSeconds <= 0)) return 'Enter the completed duration using whole minutes and seconds.';
       return '';
     },
-    applyEdit() {
+    finishSetEdit(restart = false) {
+      const draft = this.guidedWorkoutState.draft;
+      const timer = draft.exerciseTimer;
+      if (timer.resumeAfterEdit === undefined) return;
+      this.now = Date.now();
+      if (restart) {
+        beginGuidedPreparation(draft, this.now, {resumeAfterEdit: timer.resumeAfterEdit});
+      } else if (timer.resumeAfterEdit) {
+        timer.startedAt = this.now;
+      }
+      delete timer.resumeAfterEdit;
+      this.editDialog = false;
+      saveGuidedWorkoutDraft();
+    },
+    applyEdit(restart = false) {
       this.editError = this.segmentError(this.editSegment);
       if (this.editError) return false;
       if (this.currentDurationBased) this.editSegment.durationSeconds = this.editSegment.guidedMinutes * 60 + this.editSegment.guidedSeconds;
       Object.assign(this.currentSegment, this.editSegment);
       if (this.currentLine.trackingMode === 'CARDIO') Object.assign(this.currentLine, this.editLine);
-      this.editDialog = false;
       this.saveError = '';
-      saveGuidedWorkoutDraft();
+      this.finishSetEdit(restart);
       return true;
     },
     describeSegment(segment) {
@@ -606,7 +625,7 @@ export default {
       if (this.handingOff) { this.manualTransfer = null; this.handingOff = false; }
       this.openGeneration += 1;
       this.opening = false;
-      this.editDialog = false;
+      if (this.editDialog) this.finishSetEdit();
       this.editWorkoutDialog = false;
       this.restDialog = false;
       if (guidedWorkoutState.editor === this.editor && guidedWorkoutState.draft) { saveGuidedWorkoutDraft(); this.minimized = true; }

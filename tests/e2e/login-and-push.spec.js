@@ -13337,6 +13337,9 @@ test('guided workout edits weight for timed strength sets while preserving plann
         await expect(timedEdit.getByRole('button', {name: 'Apply', exact: true})).toBeVisible();
         expect(await timedEdit.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+        for (const label of ['Apply', 'Restart', 'Cancel']) {
+            await expectWholeWords(timedEdit.getByRole('button', {name: label, exact: true}).locator('.p-button-label'));
+        }
         await timedEdit.screenshot({animations: 'disabled', path: testInfo.outputPath(`guided-weight-edit-${width}.png`)});
     }
     await weight.fill('12.5');
@@ -17835,6 +17838,102 @@ test('exercise estimates follow supersets and exclude skipped or unlogged sets w
 });
 
 
+async function startTwelveSecondGuidedSet(page) {
+    await estimatedWorkoutPlan(page, exercises => [estimatedLine(exercises[3], [{durationSeconds: 30, weight: 5}])], new Date('2026-09-27T12:00:00Z'));
+    await page.clock.pauseAt(new Date('2026-09-27T12:00:10Z'));
+    const guided = await startEstimatedPlan(page);
+    const elapsed = guided.getByRole('timer', {name: 'Set elapsed time', exact: true});
+    await page.clock.runFor(12000);
+    await expect(elapsed).toHaveText('00:00:12');
+    return {guided, elapsed};
+}
+
+for (const action of ['Apply', 'Restart with countdown', 'Restart with Start now', 'Cancel']) {
+    test(`guided Edit set preserves active elapsed time through ${action}`, async ({page}) => {
+        const {guided, elapsed} = await startTwelveSecondGuidedSet(page);
+        const edit = await openGuidedSetEdit(page, guided);
+        await page.clock.runFor(8000);
+        await expect(elapsed).toHaveText('00:00:12');
+        const seconds = edit.getByLabel('Seconds', {exact: true});
+        await seconds.fill(action === 'Cancel' ? '0' : '37');
+        const restart = action.startsWith('Restart');
+        if (action === 'Cancel') {
+            for (const invalidAction of ['Apply', 'Restart']) {
+                await edit.getByRole('button', {name: invalidAction, exact: true}).click();
+                await expect(edit.getByRole('alert')).toContainText('completed duration');
+                await expect(seconds).toBeFocused();
+                await page.clock.runFor(2000);
+                await expect(elapsed).toHaveText('00:00:12');
+                await expect(preparationDialog(page)).toHaveCount(0);
+            }
+        }
+        await edit.getByRole('button', {name: restart ? 'Restart' : action, exact: true}).click();
+        if (restart) {
+            await expect(preparationTimer(page)).toHaveText('5');
+            await page.clock.runFor(2000);
+            await expect(preparationTimer(page)).toHaveText('3');
+            await expect(elapsed).toHaveText('00:00:12');
+            if (action === 'Restart with Start now') await preparationDialog(page).getByRole('button', {name: 'Start now', exact: true}).click();
+            else await page.clock.runFor(3000);
+        } else await expect(preparationDialog(page)).toHaveCount(0);
+        await page.clock.runFor(3000);
+        await expect(edit).toBeHidden();
+        await expect(preparationDialog(page)).toBeHidden();
+        await expect(elapsed).toHaveText('00:00:15');
+        const actualSeconds = action === 'Cancel' ? 30 : 37;
+        await expect(guided.locator('.guided-card')).toContainText(`0 min ${actualSeconds} sec · 5 kg`);
+        await completeGuidedSetWithoutRest(page, guided, {clockPaused: true});
+        await guided.getByRole('button', {name: 'Review', exact: true}).click();
+        const saving = page.waitForResponse(response => response.url().endsWith('/api/workouts') && response.request().method() === 'POST');
+        await guided.getByRole('button', {name: 'Save workout', exact: true}).click();
+        const {result: {lines, plannedTargets}} = await (await saving).json();
+        expect(lines[0]).toMatchObject({exerciseDurationSeconds: 15, sets: [{durationSeconds: actualSeconds}]});
+        expect(plannedTargets[0].segments[0].durationSeconds).toBe(30);
+    });
+}
+
+test('guided Edit set keeps an already paused set paused through Apply, Cancel and Restart', async ({page}) => {
+    const {guided, elapsed} = await startTwelveSecondGuidedSet(page);
+    await guided.getByRole('button', {name: 'Pause', exact: true}).click();
+    for (const action of ['Apply', 'Cancel', 'Restart']) {
+        const edit = await openGuidedSetEdit(page, guided);
+        await edit.getByRole('button', {name: action, exact: true}).click();
+        if (action === 'Restart') {
+            await expect(preparationTimer(page)).toHaveText('5');
+            await page.clock.runFor(2000);
+            await expect(preparationTimer(page)).toHaveText('3');
+            await expect(guided.locator('.guided-timer')).toContainText('Get ready');
+            await page.clock.runFor(3000);
+        }
+        await page.clock.runFor(3000);
+        await expect(preparationDialog(page)).toBeHidden();
+        await expect(elapsed).toHaveText('00:00:12');
+        await expect(guided.getByRole('button', {name: 'Resume', exact: true})).toBeVisible();
+    }
+    await guided.getByRole('button', {name: 'Resume', exact: true}).click();
+    await page.clock.runFor(2000);
+    await expect(elapsed).toHaveText('00:00:14');
+});
+
+test('guided Edit set discards an open edit after reload and resumes its previous elapsed time', async ({page}) => {
+    await page.route(url => url.pathname.startsWith('/workouts'), route => route.request().resourceType() === 'document'
+        ? route.fulfill({path: path.resolve(__dirname, '../../dist/index.html')}) : route.fallback());
+    const {guided, elapsed} = await startTwelveSecondGuidedSet(page);
+    const edit = await openGuidedSetEdit(page, guided);
+    await edit.getByLabel('Seconds', {exact: true}).fill('37');
+    await page.clock.runFor(7000);
+    await page.reload();
+    const resume = page.getByRole('button', {name: 'Resume guided workout', exact: true});
+    await expect(resume).toBeVisible();
+    await page.clock.runFor(4000);
+    await resume.click();
+    await expect(edit).toHaveCount(0);
+    await expect(guided.locator('.guided-card')).toContainText('0 min 30 sec · 5 kg');
+    await expect(elapsed).toHaveText('00:00:12');
+    await page.clock.runFor(3000);
+    await expect(elapsed).toHaveText('00:00:15');
+});
+
 test('guided page keeps active set time separate through Edit rest pause and repeated sets', async ({page}) => {
     await estimatedWorkoutPlan(page, exercises => [estimatedLine(exercises[0], [{repetitions: 10, weight: 20}, {repetitions: 8, weight: 20}])]);
     await startEstimatedPlan(page);
@@ -17854,7 +17953,7 @@ test('guided page keeps active set time separate through Edit rest pause and rep
     await page.clock.fastForward(3000);
     await edit.getByRole('button', {name: 'Cancel', exact: true}).click();
     await expect(guided.locator('.guided-card')).toContainText('10 reps · 20 kg');
-    await expect(elapsed).toContainText(/00:00:0[89]/);
+    await expect(elapsed).toContainText(/00:00:0[56]/);
     await openGuidedRest(page, guided);
     const rest = page.getByRole('dialog', {name: /^(Rest|Rest after this set\?|Rest after this workout\?)$/});
     await expect(rest.getByLabel('Rest duration (seconds)', {exact: true})).toHaveValue('60');
