@@ -514,6 +514,25 @@ test('backend validation and conflict messages are actionable and omit server in
     }
 });
 
+test('daily assessment preserves the owner’s planning dates, credited targets and missing evidence', async t => {
+    const workoutDate = '2026-11-27';
+    const assessment = { goalAlignmentScore: 10, estimatedTrainingDemandScore: 4, goalSnapshot: 'Recorded goal' };
+    const base = { currentAssessment: assessment, weeklyPlan: { startDate: '2026-10-05', reviewDate: '2026-12-07' } };
+    const planningWeek = { startDate: '2026-11-21', endDate: workoutDate, creditedSessions: [
+        { scheduledDate: '2026-11-23', recordedDate: workoutDate, position: 1, name: 'Walking', completionPercent: 100 }
+    ] };
+    const upstream = t.mock.method(globalThis, 'fetch');
+    for (const context of [{ ...base, planningWeek }, { ...base, planningWeek: { ...planningWeek, creditedSessions: [] } }, base]) {
+        upstream.mock.mockImplementation(url => {
+            assert.equal(String(url), api + '/coach/workouts/' + workoutDate + '/assessment-context');
+            return Response.json(context);
+        });
+        const result = await tool('getWorkoutAssessmentContext', { workoutDate });
+        assert.equal(result.isError, false);
+        assert.deepEqual(JSON.parse(result.content[0].text), context);
+    }
+});
+
 for (const target of ['DAILY', 'WEEKLY']) {
     test(target + ' reflection context returns its exact write shape and field limits next to unchanged read data', async t => {
         const data = target === 'WEEKLY' ? { summary: { workoutTargets: { schedule: {

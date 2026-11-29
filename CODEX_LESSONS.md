@@ -1,6 +1,6 @@
 # Weight Control lessons
 
-- Score workout execution against a single outstanding session in the owner’s dated planning week. A Friday recording can fulfill Wednesday’s targets. Verify the match by saved session identity, completion and separate training demand. After an edit, deletion or backdated entry, verify that the same occurrence earns credit once and that the closed weekly reflection retains the original schedule evidence.
+- Score workout execution against a single outstanding session in the owner’s dated planning week. A Friday recording can fulfill Wednesday’s targets. Verify the match by saved session identity, completion and separate training demand. Give the Coach the configured period bounds and the credited occurrence for that recording. Check its reply against a Saturday–Friday week and a short transition week. After an edit, deletion or backdated entry, verify that the same occurrence earns credit once and that the closed weekly reflection retains the original schedule evidence.
 
 - A private GPT can lose the server-issued meal reference between showing a preview and receiving consent. Recover the unique pending record using its visible date, meal type, time and calories, then compare its portions before acting. Verify recovery on the next conversation turn and cover ambiguous, expired and already-used previews.
 

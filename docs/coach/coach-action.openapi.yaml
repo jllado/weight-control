@@ -624,7 +624,7 @@ paths:
     get:
       operationId: getWorkoutAssessmentContext
       summary: Get the evidence required to assess one workout
-      description: Read the saved day assessment, actual sessions, dated plan, constraints and prior training. weeklyPlan.day is the original schedule. A session can fulfill one outstanding target in its planning week without a timing penalty. Use currentAssessment for alignment and demand. No account/database IDs.
+      description: Read currentAssessment for execution and demand. Use planningWeek.startDate/endDate for actual boundaries and creditedSessions for this date’s targets. Never infer weeks from weekdays or plan start/review dates. weeklyPlan.day is the original schedule. Timing belongs in the weekly review.
       parameters:
         - name: workoutDate
           in: path
@@ -4005,6 +4005,8 @@ components:
             - type: "null"
         weeklyPlan:
           $ref: "#/components/schemas/AssessmentWeeklyPlan"
+        planningWeek:
+          $ref: "#/components/schemas/AssessmentPlanningWeek"
         activeConstraints:
           type: array
           items:
@@ -4024,6 +4026,18 @@ components:
           format: date-time
         workoutContextToken:
           type: string
+    AssessmentPlanningWeek:
+      type: object
+      additionalProperties: false
+      required: [startDate, endDate, creditedSessions]
+      description: Owner’s actual inclusive planning period for the recorded date, including shortened transition weeks. Read its bounds directly. If unavailable, report the dates as unknown.
+      properties:
+        startDate: {type: string, format: date}
+        endDate: {type: string, format: date}
+        creditedSessions:
+          type: array
+          description: Only sessions credited for this recorded date. Each carries its original scheduled date and position. An empty list cannot establish a missed week.
+          items: {$ref: "#/components/schemas/CreditedWorkoutSession"}
     AssessmentWeeklyPlan:
       type: object
       additionalProperties: false
@@ -5063,6 +5077,16 @@ components:
           oneOf:
             - $ref: "#/components/schemas/WeeklyWorkoutSchedule"
             - type: "null"
+    CreditedWorkoutSession:
+      type: object
+      additionalProperties: false
+      required: [scheduledDate, recordedDate, position, name, completionPercent]
+      properties:
+        scheduledDate: {type: string, format: date}
+        recordedDate: {type: string, format: date}
+        position: {type: integer, minimum: 1, description: Original session position within the scheduled date.}
+        name: {type: [string, "null"], description: Saved session name or an exercise or sauna label. May be null in a frozen report.}
+        completionPercent: {type: [integer, "null"], minimum: 0, maximum: 100, description: Rounded completion of quantitative targets. Null when there are none.}
     WeeklyWorkoutSchedule:
       type: object
       additionalProperties: false
@@ -5071,16 +5095,7 @@ components:
         credited:
           type: array
           description: Each recorded session and planned occurrence can appear once. Equal dates mean as scheduled, different dates mean moved. Compare completion separately.
-          items:
-            type: object
-            additionalProperties: false
-            required: [scheduledDate, recordedDate, position, name, completionPercent]
-            properties:
-              scheduledDate: {type: string, format: date}
-              recordedDate: {type: string, format: date}
-              position: {type: integer, minimum: 1, description: Original session position within the scheduled date.}
-              name: {type: [string, "null"]}
-              completionPercent: {type: [integer, "null"], minimum: 0, maximum: 100, description: Rounded completion of quantitative targets. Null when there are none.}
+          items: {$ref: "#/components/schemas/CreditedWorkoutSession"}
         outstanding:
           type: array
           description: Known planned occurrences with no credited recording at week end. An unrecorded occurrence does not prove inactivity.

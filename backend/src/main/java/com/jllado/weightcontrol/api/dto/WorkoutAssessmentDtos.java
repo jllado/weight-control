@@ -9,6 +9,7 @@ import com.jllado.weightcontrol.domain.Workout;
 import com.jllado.weightcontrol.domain.WorkoutAssessment;
 import com.jllado.weightcontrol.domain.WorkoutLine;
 import com.jllado.weightcontrol.domain.WorkoutSegment;
+import com.jllado.weightcontrol.service.WorkoutWeekAllocation.CreditedSession;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -73,6 +74,7 @@ public final class WorkoutAssessmentDtos {
 
     public record WorkoutAssessmentContextResponse(
         AssessmentDayData workout,
+        AssessmentPlanningWeekData planningWeek,
         AssessmentWeeklyPlanData weeklyPlan,
         CoachingPlanResponse activePlan,
         List<HealthConstraintData> activeConstraints,
@@ -82,6 +84,8 @@ public final class WorkoutAssessmentDtos {
         String workoutContextToken
     ) {
     }
+
+    public record AssessmentPlanningWeekData(LocalDate startDate, LocalDate endDate, List<CreditedSession> creditedSessions) {}
 
     public record AssessmentWeeklyPlanData(String evidenceStatus, LocalDate startDate, LocalDate reviewDate,
         Instant updatedAt, AssessmentPlannedDayData day) {}

@@ -444,10 +444,15 @@ class WorkoutTimingPersistenceTest {
         service.create(owner, record.apply(friday));
         var original = ratings.findByUserAndWorkoutDate(owner, friday).orElseThrow();
         assertEquals(10, original.getGoalAlignmentScore());
+        var period = assessments.getContext(owner, friday, null).planningWeek();
+        assertEquals(friday.minusDays(6), period.startDate());
+        assertEquals(friday, period.endDate());
+        assertEquals(List.of(new WorkoutWeekAllocation.CreditedSession(monday, friday, 1, "Monday core", 100)), period.creditedSessions());
         var stale = dailyRatingRequest(owner, friday);
         var thursday = service.create(owner, record.apply(friday.minusDays(1)));
         assertEquals(10, ratings.findByUserAndWorkoutDate(owner, friday.minusDays(1)).orElseThrow().getGoalAlignmentScore());
         assertNotEquals(10, ratings.findByUserAndWorkoutDate(owner, friday).orElseThrow().getGoalAlignmentScore());
+        assertTrue(assessments.getContext(owner, friday, null).planningWeek().creditedSessions().isEmpty());
         assertThrows(BadRequestException.class, () -> assessments.save(owner, friday, null, stale));
         service.update(owner, thursday.getId(), record.apply(friday.plusDays(1)));
         assertEquals(10, assessments.getContext(owner, friday, null).currentAssessment().goalAlignmentScore());
