@@ -558,6 +558,9 @@ test('weekly archive opens standalone summaries, copies selected evidence window
         await expect.poll(() => page.evaluate(() => navigator.clipboard.readText()))
             .toContain(`summary ending ${summary.fridayDate} (${summary.periodStart} to ${summary.fridayDate})`);
         const prompt = await page.evaluate(() => navigator.clipboard.readText());
+        expect(prompt).toContain('reply only with the question in plain text and wait');
+        expect(prompt).toContain('Use the exact wording even for an earlier week.');
+        expect(prompt).toContain('ask only about the unanswered part');
         expect(prompt).toContain('How did your usual routine feel this week: manageable, a stretch, or too much?');
         expect(prompt).toContain('one of the choices or my own words');
         expect(prompt).toContain('If I tell you I chose and took a lighter week, ask instead');
