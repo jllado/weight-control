@@ -48,7 +48,7 @@ The archive shows the latest preview and paginated weeks; opening a week display
 
 The private GPT schema keeps 30 Actions by extending getReflectionOverview, getReflectionContext and saveReflection with the optional target. Publish schema and instructions only after deploying backend support, then verify weekly read/save behavior in a fresh private-GPT conversation using an existing saved period. Follow the [live acceptance policy](coach-gpt.md#live-acceptance-policy); repository tests and schema validation do not establish live GPT acceptance.
 
-When drafting a weekly reflection, [ask how the usual routine felt](coach-gpt.md#weekly-reflection-acceptance). Use the owner’s words in Routines. After a lighter week they chose and took, ask what they missed and what felt good to return to. The existing preview and confirmation cover this text.
+When drafting a weekly reflection, send [the routine question](coach-gpt.md#weekly-reflection-acceptance) verbatim as the entire plain-text message and wait for the answer or a skip. Keep “this week” for historical dates. Use the owner’s words in Routines. After a lighter week they chose and took, ask what they missed and what felt good to return to. The existing preview and confirmation cover this text.
 
 ## Weekly review and shared nutrient assessments
 
