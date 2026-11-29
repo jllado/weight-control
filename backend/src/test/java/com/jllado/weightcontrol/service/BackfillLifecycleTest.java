@@ -1,5 +1,6 @@
 package com.jllado.weightcontrol.service;
 
+import com.jllado.weightcontrol.domain.AccessRole;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.jllado.weightcontrol.WeightControlBackendApplication;
@@ -38,6 +39,7 @@ class BackfillLifecycleTest {
                 assertNotNull(normal.getBean(PersonalRecordStartupRebuild.class));
                 assertTrue(normal.containsBean("coachAuthAlertWorker"));
                 var owner = new User();
+                owner.setAccessRole(AccessRole.OWNER);
                 owner.setEmail("backfill-owner@example.com");
                 owner = normal.getBean(UserRepository.class).save(owner);
                 var friday = LocalDate.now(DateTimes.USER_ZONE).with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY)).minusDays(3);

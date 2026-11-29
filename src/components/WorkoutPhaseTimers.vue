@@ -1,32 +1,32 @@
 <template>
-  <section aria-label="Workout timers" class="workout-timers">
+  <section :aria-label="$t('Workout timers')" class="workout-timers">
     <div class="timer-header">
-      <button type="button" class="timer-toggle p-link" :aria-expanded="!collapsed" aria-controls="workout-timer-controls" :aria-label="`${collapsed ? 'Expand' : 'Collapse'} workout timers`" @click="collapsed = !collapsed">
+      <button type="button" class="timer-toggle p-link" :aria-expanded="!collapsed" aria-controls="workout-timer-controls" :aria-label="$t('{0} workout timers', collapsed ? 'Expand' : 'Collapse')" @click="collapsed = !collapsed">
         <i :class="collapsed ? 'pi pi-chevron-right' : 'pi pi-chevron-down'" aria-hidden="true"></i>
-        <strong>Workout timers</strong>
+        <strong>{{ $t('Workout timers') }}</strong>
       </button>
       <div v-if="draft && collapsed" class="timer-summary">
-        <span><span class="elapsed">{{ total }}</span> · {{ running ? `${activePhase.label} · Running` : 'Stopped' }}</span>
-        <Button v-if="running" label="Stop" icon="pi pi-stop" :aria-label="`Stop ${activePhase.label.toLowerCase()}`" @click="$emit('stop')" />
+        <span><span class="elapsed">{{ total }}</span> · {{ running ? $t('{0} · Running', activePhase.label) : $t('Stopped') }}</span>
+        <Button v-if="running" :label="$t('Stop')" icon="pi pi-stop" :aria-label="$t('Stop {0}', activePhase.label.toLowerCase())" @click="$emit('stop')" />
       </div>
     </div>
     <div v-show="!collapsed" id="workout-timer-controls" class="timer-content">
       <div class="timer-controls">
         <div class="timer-phase">
-          <label for="workout-timer-phase">Phase</label>
-          <Dropdown inputId="workout-timer-phase" aria-label="Phase" :modelValue="activePhase.key" :options="phases" optionLabel="label" optionValue="key" @update:modelValue="selectPhase" />
+          <label for="workout-timer-phase">{{ $t('Phase') }}</label>
+          <Dropdown inputId="workout-timer-phase" :aria-label="$t('Phase')" :modelValue="activePhase.key" :options="phases" optionLabel="label" optionValue="key" @update:modelValue="selectPhase" />
         </div>
         <div class="timer-clock">
-          <span class="phase-elapsed elapsed" :aria-label="`${activePhase.label} elapsed time`">{{ elapsed(activePhase.key) }}</span>
-          <small>Total: <span class="elapsed">{{ total }}</span> · {{ running ? 'Running' : 'Stopped' }}</small>
+          <span class="phase-elapsed elapsed" :aria-label="$t('{0} elapsed time', activePhase.label)">{{ elapsed(activePhase.key) }}</span>
+          <small>{{ $t('Total:') }} <span class="elapsed">{{ total }}</span> · {{ running ? $t('Running') : $t('Stopped') }}</small>
         </div>
-        <Button v-if="running" label="Stop" icon="pi pi-stop" :aria-label="`Stop ${activePhase.label.toLowerCase()}`" @click="$emit('stop')" />
-        <Button v-else label="Start" icon="pi pi-play" class="p-button-outlined" :aria-label="`Start ${activePhase.label.toLowerCase()}`" @click="$emit('start', selectedPhase)" />
+        <Button v-if="running" :label="$t('Stop')" icon="pi pi-stop" :aria-label="$t('Stop {0}', activePhase.label.toLowerCase())" @click="$emit('stop')" />
+        <Button v-else :label="$t('Start')" icon="pi pi-play" class="p-button-outlined" :aria-label="$t('Start {0}', activePhase.label.toLowerCase())" @click="$emit('start', selectedPhase)" />
       </div>
-      <p class="timer-help">Includes rest.</p>
+      <p class="timer-help">{{ $t('Includes rest.') }}</p>
       <details class="timer-details">
-        <summary>Timer details</summary>
-        <p>Stored in this browser only. Clearing browser storage removes the draft. Saved phases round up to whole minutes.</p>
+        <summary>{{ $t('Timer details') }}</summary>
+        <p>{{ $t('Stored in this browser only. Clearing browser storage removes the draft. Saved phases round up to whole minutes.') }}</p>
       </details>
     </div>
   </section>

@@ -147,6 +147,28 @@ class WeeklySummaryMailSenderTest {
         }
     }
 
+    @Test
+    void rendersBothPartsAndSubjectInTheAccountLanguageAndPreservesJournalText() throws Exception {
+        var owner = user();
+        owner.setLanguage("es");
+        var transport = mock(JavaMailSender.class);
+        var message = new MimeMessage(Session.getInstance(new Properties()));
+        when(transport.createMimeMessage()).thenReturn(message);
+        var reflection = weeklyReflection(LocalDate.of(2026, 10, 23));
+        reflection.setTitle("Average sleep");
+        reflection.setSummary("My original reflection about Average sleep.");
+        new WeeklySummaryMailSender(transport, templateEngine(), new WeeklySummaryEmailViewFactory(), properties())
+            .send(owner, WeeklySummaryEmailFixtures.populated(), reflection, LocalDate.of(2026, 10, 25));
+        message.saveChanges();
+        assertTrue(message.getSubject().startsWith("Tu resumen semanal de Weight Control"));
+        for (String body : List.of(htmlContent(message), plainText(message))) {
+            for (String translated : List.of("Cumplimiento de rutinas", "Sueño medio", "Proteínas", "octubre",
+                    "Reflexión semanal", "My original reflection about Average sleep.")) assertTrue(body.contains(translated), translated);
+            assertFalse(body.contains("Not available"));
+        }
+        assertTrue(htmlContent(message).contains("lang=\"es\""));
+    }
+
     private MimeMessage renderWorkoutEmail(WeeklySummarySnapshot snapshot) throws Exception {
         return renderWorkoutEmail(snapshot, null);
     }

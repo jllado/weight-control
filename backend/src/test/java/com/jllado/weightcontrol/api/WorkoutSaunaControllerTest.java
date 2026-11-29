@@ -40,7 +40,7 @@ class WorkoutSaunaControllerTest {
     @Test void noEligibleSourceReturnsNoContentWithoutMutationEffects() throws Exception {
         User owner = new User(); owner.setId(1L);
         when(currentUser.requireUser()).thenReturn(owner);
-        mvc.perform(get("/api/workouts/sauna/latest").param("through", "2026-11-07").with(user("owner")))
+        mvc.perform(get("/api/workouts/sauna/latest").param("through", "2026-11-07").with(user("owner").roles("OWNER")))
             .andExpect(status().isNoContent()).andExpect(content().string(""));
         verifyNoInteractions(mutations, records, trainingBalance);
     }
@@ -60,7 +60,7 @@ class WorkoutSaunaControllerTest {
         WorkoutSegment seconds = new WorkoutSegment();seconds.setWorkoutLine(hold);seconds.setPosition(0);seconds.setDurationSeconds(93);seconds.setWeight(new BigDecimal("12.35"));hold.getSegments().add(seconds);
         source.getLines().addAll(List.of(breath,hold));
         when(currentUser.requireUser()).thenReturn(owner);when(workouts.findLatestSauna(owner,through)).thenReturn(Optional.of(source));
-        mvc.perform(get("/api/workouts/sauna/latest").param("through",through.toString()).with(user("owner")))
+        mvc.perform(get("/api/workouts/sauna/latest").param("through",through.toString()).with(user("owner").roles("OWNER")))
             .andExpect(status().isOk()).andExpect(jsonPath("$.saunaRoundsMinutes[0]").value(15)).andExpect(jsonPath("$.saunaRoundsMinutes[1]").value(8))
             .andExpect(jsonPath("$.lines[0].stretchingUnit").value("BREATHS")).andExpect(jsonPath("$.lines[0].sets[0].breaths").value(2))
             .andExpect(jsonPath("$.lines[1].sets[0].durationSeconds").value(93)).andExpect(jsonPath("$.lines[1].sets[0].weight").value(12.35))
@@ -78,8 +78,8 @@ class WorkoutSaunaControllerTest {
     }
 
     @Test void cutoffIsRequiredAndMustBeAnIsoDate() throws Exception {
-        mvc.perform(get("/api/workouts/sauna/latest").with(user("owner"))).andExpect(status().isBadRequest());
-        mvc.perform(get("/api/workouts/sauna/latest").param("through", "not-a-date").with(user("owner")))
+        mvc.perform(get("/api/workouts/sauna/latest").with(user("owner").roles("OWNER"))).andExpect(status().isBadRequest());
+        mvc.perform(get("/api/workouts/sauna/latest").param("through", "not-a-date").with(user("owner").roles("OWNER")))
             .andExpect(status().isBadRequest());
         verifyNoInteractions(workouts, mutations);
     }

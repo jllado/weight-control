@@ -5,6 +5,8 @@
 </template>
 
 <script>
+import {t as i18nText} from '../i18n/language.js';
+
 import WorkoutForm from "@/components/WorkoutForm.vue";
 
 export default {
@@ -26,7 +28,7 @@ export default {
       return this.workout ? 'pi pi-pencil' : 'pi pi-plus';
     },
     button_label() {
-      return this.label || (this.workout ? 'Edit' : 'New');
+      return this.label || (this.workout ? i18nText('Edit') : i18nText('New'));
     }
   },
   data() {

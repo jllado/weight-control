@@ -1,23 +1,25 @@
 <template>
   <div class="duration-picker p-inputwrapper" :class="{'p-inputwrapper-filled': modelValue !== null, 'p-inputwrapper-focus': visible}">
     <button :id="inputId" ref="trigger" type="button" class="p-inputtext duration-trigger" :class="{'p-filled': modelValue !== null}" :aria-labelledby="labelledby" aria-haspopup="dialog" :aria-expanded="visible" @click="visible = true">{{ modelValue === null ? '\u00a0' : modelValue }}<i class="pi pi-clock" aria-hidden="true" /></button>
-    <Dialog v-model:visible="visible" header="Meal duration" modal appendTo="body" :style="{width: '18rem', maxWidth: 'calc(100vw - 2rem)'}" @show="open" @hide="$refs.trigger.focus()">
-      <p class="duration-hint">Scroll to choose minutes.</p>
+    <Dialog v-model:visible="visible" :header="$t('Meal duration')" modal appendTo="body" :style="{width: '18rem', maxWidth: 'calc(100vw - 2rem)'}" @show="open" @hide="$refs.trigger.focus()">
+      <p class="duration-hint">{{ $t('Scroll to choose minutes.') }}</p>
       <div class="duration-wheel-frame">
-        <div ref="wheel" class="duration-wheel" role="listbox" aria-label="Duration in minutes" tabindex="0" autofocus :aria-activedescendant="`${inputId}-option-${selectedIndex}`" @scroll="onScroll" @keydown="onKeydown">
+        <div ref="wheel" class="duration-wheel" role="listbox" :aria-label="$t('Duration in minutes')" tabindex="0" autofocus :aria-activedescendant="`${inputId}-option-${selectedIndex}`" @scroll="onScroll" @keydown="onKeydown">
           <div v-for="(option, index) in options" :id="`${inputId}-option-${index}`" :key="option.value" class="duration-option" :class="{'duration-selected': index === selectedIndex}" role="option" :aria-selected="index === selectedIndex" @click="select(index)">{{ option.label }}</div>
         </div>
         <div class="duration-wheel-selection" aria-hidden="true" />
       </div>
       <template #footer>
-        <div class="action-group"><Button label="Clear" class="p-button-text" @click="apply(null)" />
-        <Button label="Done" icon="pi pi-check" @click="apply(options[selectedIndex].value)" />
+        <div class="action-group"><Button :label="$t('Clear')" class="p-button-text" @click="apply(null)" />
+        <Button :label="$t('Done')" icon="pi pi-check" @click="apply(options[selectedIndex].value)" />
       </div></template>
     </Dialog>
   </div>
 </template>
 
 <script>
+import {t as i18nText} from '../i18n/language.js';
+
 export default {
   props: {
     modelValue: {type: Number, default: null},
@@ -30,7 +32,7 @@ export default {
     options() {
       const values = Array.from({length: 24}, (_, index) => (index + 1) * 5);
       if (this.modelValue !== null && !values.includes(this.modelValue)) values.push(this.modelValue);
-      return [{label: 'Not set', value: null}, ...values.sort((left, right) => left - right).map(value => ({label: String(value), value}))];
+      return [{label: i18nText('Not set'), value: null}, ...values.sort((left, right) => left - right).map(value => ({label: String(value), value}))];
     }
   },
   methods: {

@@ -1,5 +1,6 @@
 package com.jllado.weightcontrol.service;
 
+import com.jllado.weightcontrol.domain.AccessRole;
 import com.jllado.weightcontrol.config.AppProperties;
 import com.jllado.weightcontrol.domain.User;
 import com.jllado.weightcontrol.repository.SavedWeeklySummaryRepository;
@@ -46,7 +47,7 @@ public class WeeklySummaryBackfillRunner implements ApplicationRunner {
         if (!Arrays.asList("dry-run", "apply").contains(mode)) {
             throw new IllegalArgumentException("app.weekly-summary.backfill.mode must be dry-run or apply");
         }
-        User owner = userRepository.findByEmail(properties.weeklySummary().ownerEmail())
+        User owner = userRepository.findByEmailAndAccessRoleAndAccessRevokedFalse(properties.weeklySummary().ownerEmail(), AccessRole.OWNER)
             .orElseThrow(() -> new IllegalStateException("Weekly summary owner not found"));
         System.out.printf("Weekly summary backfill owner: %s%n", owner.getEmail());
         String action = arguments.containsOption("app.weekly-summary.backfill.action")

@@ -2,20 +2,20 @@
   <div>
     <DataTable :value="entries" :loading="loading" :paginator="true" :rows="10" v-model:first="first" class="decision-history"
                paginatorTemplate="CurrentPageReport FirstPageLink PrevPageLink PageLinks NextPageLink LastPageLink"
-               currentPageReportTemplate="{first} to {last} of {totalRecords}">
-      <template #header><strong>Wins and misses</strong></template>
-      <template #empty>No wins or misses recorded.</template>
-      <Column header="Date" class="decision-date"><template #body="{data}">{{ data.dateFormat }}</template></Column>
-      <Column header="Outcome" class="decision-outcome"><template #body="{data}"><Tag :value="data.outcome" :severity="data.outcome === 'WIN' ? 'success' : 'danger'" /></template></Column>
-      <Column header="Reason"><template #body="{data}"><span class="decision-reason">{{ data.reason || 'No reason' }}</span></template></Column>
-      <Column header="Actions" class="decision-actions"><template #body="{data}">
+               :currentPageReportTemplate="$t('{first} to {last} of {totalRecords}')">
+      <template #header><strong>{{ $t('Wins and misses') }}</strong></template>
+      <template #empty>{{ $t('No wins or misses recorded.') }}</template>
+      <Column :header="$t('Date')" class="decision-date"><template #body="{data}">{{ data.dateFormat }}</template></Column>
+      <Column :header="$t('Outcome')" class="decision-outcome"><template #body="{data}"><Tag :value="data.outcome" :severity="data.outcome === 'WIN' ? 'success' : 'danger'" /></template></Column>
+      <Column :header="$t('Reason')"><template #body="{data}"><span class="decision-reason">{{ data.reason || $t('No reason') }}</span></template></Column>
+      <Column :header="$t('Actions')" class="decision-actions"><template #body="{data}">
         <div class="action-group action-group--compact">
-          <CompactAction icon="pi pi-pencil" :disabled="deleting || loading" :aria-label="`Edit reason for ${data.outcome} on ${data.dateFormat}`" @click="entry = data" />
-          <CompactAction icon="pi pi-trash" :disabled="deleting || loading" :aria-label="`Delete ${data.outcome} on ${data.dateFormat}`" :action="() => remove(data)" busyLabel="Deleting…" destructive />
+          <CompactAction icon="pi pi-pencil" :disabled="deleting || loading" :aria-label="$t('Edit reason for {0} on {1}', data.outcome, data.dateFormat)" @click="entry = data" />
+          <CompactAction icon="pi pi-trash" :disabled="deleting || loading" :aria-label="$t('Delete {0} on {1}', data.outcome, data.dateFormat)" :action="() => remove(data)" :busyLabel="$t('Deleting…')" destructive />
         </div>
       </template></Column>
     </DataTable>
-    <div v-if="error" class="history-error" role="alert"><span>{{ error }}</span><Button label="Retry" class="p-button-outlined" :disabled="deleting || loading" @click="load_entries" /></div>
+    <div v-if="error" class="history-error" role="alert"><span>{{ error }}</span><Button :label="$t('Retry')" class="p-button-outlined" :disabled="deleting || loading" @click="load_entries" /></div>
     <DecisionOutcomeForm v-if="entry" :entry="entry" @onClose="entry = null" @onSave="load_entries" />
   </div>
 </template>

@@ -18,7 +18,7 @@ public class UrgePauseScheduler {
     @Scheduled(fixedDelay = 15000)
     public void sendReminders() {
         OffsetDateTime now = OffsetDateTime.now(DateTimes.USER_ZONE);
-        repository.findByStatusAndNotifiedAtIsNullAndEndsAtLessThanEqual(UrgePause.Status.ACTIVE, now)
+        repository.findDueOwnerPauses(UrgePause.Status.ACTIVE, now)
             .forEach(pause -> service.notifyDue(pause.getId(), now));
     }
 }

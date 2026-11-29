@@ -1,20 +1,20 @@
 <template>
-  <section class="sauna-rounds" aria-label="Sauna rounds">
-    <h3>{{ title }}</h3>
+  <section class="sauna-rounds" :aria-label="$t('Sauna rounds')">
+    <h3>{{ title ?? $t('Sauna rounds') }}</h3>
     <div v-for="(minutes, index) in modelValue" :key="index" class="sauna-round">
-      <label :for="`${idPrefix}-${index}`">Round {{ index + 1 }} (min)<small v-if="plannedRounds?.[index]"> · Planned {{ plannedRounds[index] }} min</small></label>
-      <InputNumber :inputId="`${idPrefix}-${index}`" :inputProps="{'aria-invalid': index === invalidRoundIndex, 'aria-describedby': index === invalidRoundIndex ? errorId : null}" :modelValue="minutes" :min="1" :useGrouping="false" @update:modelValue="updateRound(index, $event)" />
-      <CompactAction icon="pi pi-trash" :aria-label="`Remove sauna round ${index + 1}`" destructive @click="removeRound(index)" />
+      <label :for="`${idPrefix}-${index}`">{{ $t('Round') }} {{ index + 1 }} {{ $t('(min)') }}<small v-if="plannedRounds?.[index]"> {{ $t('· Planned') }} {{ plannedRounds[index] }} min</small></label>
+      <InputNumber :locale="$displayLocale()" :inputId="`${idPrefix}-${index}`" :inputProps="{'aria-invalid': index === invalidRoundIndex, 'aria-describedby': index === invalidRoundIndex ? errorId : null}" :modelValue="minutes" :min="1" :useGrouping="false" @update:modelValue="updateRound(index, $event)" />
+      <CompactAction icon="pi pi-trash" :aria-label="$t('Remove sauna round {0}', index + 1)" destructive @click="removeRound(index)" />
       <span v-if="validationError && index === invalidRoundIndex" :id="errorId" class="error sauna-round-error" data-workout-error :data-error-target="`${idPrefix}-${index}`">{{ validationError }}</span>
     </div>
-    <Button label="Add round" icon="pi pi-plus" class="p-button-outlined p-button-sm" @click="$emit('update:modelValue', [...modelValue, null])" />
+    <Button :label="$t('Add round')" icon="pi pi-plus" class="p-button-outlined p-button-sm" @click="$emit('update:modelValue', [...modelValue, null])" />
   </section>
 </template>
 
 <script>
 export default {
   name: 'SaunaRoundsEditor',
-  props: {modelValue: {type: Array, required: true}, plannedRounds: Array, idPrefix: {type: String, required: true}, title: {type: String, default: 'Sauna rounds'}, invalidRoundIndex: Number, errorId: String, validationError: String},
+  props: {modelValue: {type: Array, required: true}, plannedRounds: Array, idPrefix: {type: String, required: true}, title: String, invalidRoundIndex: Number, errorId: String, validationError: String},
   emits: ['update:modelValue'],
   methods: {
     updateRound(index, minutes) { this.$emit('update:modelValue', this.modelValue.map((value, position) => position === index ? minutes : value)); },

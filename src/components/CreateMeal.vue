@@ -4,6 +4,8 @@
 </template>
 
 <script>
+import {t as i18nText} from '../i18n/language.js';
+
 import dayjs from 'dayjs';
 
 export default {
@@ -27,7 +29,7 @@ export default {
       return this.meal ? 'pi pi-pencil' : 'pi pi-plus';
     },
     button_label() {
-      return this.meal ? 'Edit' : 'New';
+      return this.meal ? i18nText('Edit') : i18nText('New');
     }
   },
   methods: {

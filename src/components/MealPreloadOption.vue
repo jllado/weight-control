@@ -1,8 +1,9 @@
 <template>
-  <div class="meal-preload-option"><strong>{{ option.title }}</strong><div><small>{{ option.dateFormat }}</small><span>{{ option.calories.toLocaleString('en-US') }} kcal</span></div></div>
+  <div class="meal-preload-option"><strong>{{ option.title }}</strong><div><small>{{ option.dateFormat }}</small><span>{{ displayNumber(option.calories) }} kcal</span></div></div>
 </template>
 <script>
-export default {props: {option: {type: Object, required: true}}};
+import {displayNumber} from '../i18n/format.js';
+export default {methods: {displayNumber}, props: {option: {type: Object, required: true}}};
 </script>
 <style scoped>
 .meal-preload-option { display: flex; flex-direction: column; gap: .35rem; white-space: normal; overflow-wrap: anywhere; min-width: 0; width: 100%; }

@@ -1,9 +1,12 @@
 /* eslint-env serviceworker */
 
-const reminderActions = [
-    {action: 'snooze', title: 'Snooze 15 min'},
-    {action: 'dismiss', title: 'Dismiss'}
-];
+function reminderActions(language) {
+    const spanish = language === 'es';
+    return [
+        {action: 'snooze', title: spanish ? 'Posponer 15 min' : 'Snooze 15 min'},
+        {action: 'dismiss', title: spanish ? 'Descartar' : 'Dismiss'}
+    ];
+}
 
 self.addEventListener('push', event => {
     const payload = event.data.json();
@@ -11,7 +14,7 @@ self.addEventListener('push', event => {
         body: payload.body,
         icon: '/android-chrome-192x192.png',
         tag: payload.tag,
-        actions: payload.snoozeUrl ? reminderActions : [],
+        actions: payload.snoozeUrl ? reminderActions(payload.language) : [],
         data: {
             url: payload.url,
             snoozeUrl: payload.snoozeUrl,

@@ -3686,6 +3686,12 @@ test('routine pushes replace earlier reminders for the same routine and expose d
         tag: 'routine-reminder-1',
         data: {url: '/?routineReminderId=1&routineReminderDate=2026-08-14&routineReminderScheduleId=11', dismissUrl: '/api/notifications/81/dismiss', notificationId: 81}
     });
+
+    await dispatchWorkerEvent(worker.listeners.push, {data: {json: () => ({...routinePayload, language: 'es'})}});
+    expect(plain(worker.notifications[2].options.actions)).toEqual([
+        {action: 'snooze', title: 'Posponer 15 min'},
+        {action: 'dismiss', title: 'Descartar'}
+    ]);
 });
 
 test('notification reconciliation closes only handled app notifications', async ({request}) => {

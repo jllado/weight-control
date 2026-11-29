@@ -19,6 +19,7 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.authority.AuthorityUtils;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.expression.WebExpressionAuthorizationManager;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
@@ -50,12 +51,16 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers("/error").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/version").permitAll()
-                .requestMatchers("/api/auth/google", "/api/auth/logout").permitAll()
-                .requestMatchers(HttpMethod.GET, "/api/chatgpt-files/progress-photos/**").permitAll()
+                .requestMatchers(HttpMethod.POST, "/api/auth/google", "/api/auth/logout").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/chatgpt-files/progress-photos/**")
+                    .access(new WebExpressionAuthorizationManager("!hasRole('TESTER')"))
                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                 .requestMatchers("/api/chatgpt-actions/**").hasRole("CHATGPT_ACTION")
                 .requestMatchers(HttpMethod.POST, "/api/push/release-notification").hasRole("PUSH_RELEASE")
-                .anyRequest().authenticated()
+                .requestMatchers(HttpMethod.GET, "/api/auth/me").hasAnyRole("OWNER", "TESTER")
+                .requestMatchers(HttpMethod.PATCH, "/api/account/preferences").hasAnyRole("OWNER", "TESTER")
+                .requestMatchers("/api/beta/**").hasRole("TESTER")
+                .anyRequest().hasRole("OWNER")
             )
             .addFilterBefore(chatGptActionAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
             .addFilterBefore(pushReleaseAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
@@ -68,7 +73,7 @@ public class SecurityConfig {
     CorsConfigurationSource corsConfigurationSource(AppProperties properties) {
         CorsConfiguration configuration = new CorsConfiguration();
         configuration.setAllowedOrigins(properties.cors().allowedOrigins());
-        configuration.setAllowedMethods(Arrays.asList("GET", "POST", "PUT", "DELETE", "OPTIONS"));
+        configuration.setAllowedMethods(Arrays.asList("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         configuration.setAllowedHeaders(Arrays.asList("Content-Type", "Authorization"));
         configuration.setAllowCredentials(true);
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();

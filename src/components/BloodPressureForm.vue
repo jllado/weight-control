@@ -1,39 +1,41 @@
 <template>
-  <Dialog id="blood-pressure-form" appendTo="body" header="Blood Pressure" v-model:visible="display_modal" :closeOnEscape="false" :closable="false" :modal="true" data-toggle="validator" ref="form">
+  <Dialog id="blood-pressure-form" appendTo="body" :header="$t('Blood Pressure')" v-model:visible="display_modal" :closeOnEscape="false" :closable="false" :modal="true" data-toggle="validator" ref="form">
     <SaveFields :saving="saving">
     <br>
     <div v-if="!fixed_date" class="p-flex-row p-pb-5">
         <span class="p-float-label">
             <Calendar v-model="vv.date.$model" dateFormat="dd/mm/yy" appendTo="body" :showTime="true" />
-            <label>Date</label>
+            <label>{{ $t('Date') }}</label>
         </span>
       <span class="error">{{ vv.date?.$errors[0]?.$message }}</span>
     </div>
     <div class="p-flex-row p-pb-5">
         <span class="p-float-label">
-            <InputNumber id="upper" v-model="vv.upper.$model" mode="decimal" :minFractionDigits="0" :maxFractionDigits="0" />
-            <label for="upper">Upper</label>
+            <InputNumber :locale="$displayLocale()" id="upper" v-model="vv.upper.$model" mode="decimal" :minFractionDigits="0" :maxFractionDigits="0" />
+            <label for="upper">{{ $t('Upper') }}</label>
             mm Hg
         </span>
       <span class="error">{{ vv.upper?.$errors[0]?.$message }}</span>
     </div>
     <div class="p-flex-row p-pb-5">
         <span class="p-float-label">
-            <InputNumber id="lower" v-model="vv.lower.$model" mode="decimal" :minFractionDigits="0" :maxFractionDigits="0" />
-            <label for="lower">Lower</label>
+            <InputNumber :locale="$displayLocale()" id="lower" v-model="vv.lower.$model" mode="decimal" :minFractionDigits="0" :maxFractionDigits="0" />
+            <label for="lower">{{ $t('Lower') }}</label>
             mm Hg
         </span>
       <span class="error">{{ vv.lower?.$errors[0]?.$message }}</span>
     </div>
     </SaveFields>
     <template #footer>
-      <div class="action-group"><Button :label="saving ? 'Saving…' : 'Save'" :loading="saving" :aria-busy="saving" icon="pi pi-check" @click="save" :disabled="saving" />
-      <Button label="Cancel" :disabled="saving" icon="pi pi-times" @click="close_modal" class="p-button-secondary" />
+      <div class="action-group"><Button :label="saving ? $t('Saving…') : $t('Save')" :loading="saving" :aria-busy="saving" icon="pi pi-check" @click="save" :disabled="saving" />
+      <Button :label="$t('Cancel')" :disabled="saving" icon="pi pi-times" @click="close_modal" class="p-button-secondary" />
     </div></template>
   </Dialog>
 </template>
 
 <script>
+import {t as i18nText} from '../i18n/language.js';
+
 import service from '../services/BloodPressureService';
 import { reactive, toRef } from "vue";
 import { useVuelidate } from "@vuelidate/core";
@@ -121,7 +123,7 @@ export default {
         await service.save(build_blood_pressure(this.vv, blood_pressure_id, user))
             .then(() => {
               this.$emit('onSave');
-              this.$toast.add({severity:'success', summary: 'Blood Pressure saved', life: 3000});
+              this.$toast.add({severity:'success', summary: i18nText('Blood Pressure saved'), life: 3000});
               this.close_modal();
             })
             .catch(e => {
@@ -147,7 +149,7 @@ export default {
     },
     handle_error(e) {
       this.$log.error(e);
-      this.$toast.add({severity:'error', summary: 'Failed', detail: e, life: 3000});
+      this.$toast.add({severity:'error', summary: i18nText('Failed'), detail: e, life: 3000});
     }
   }
 }

@@ -10,7 +10,9 @@ export const createState = () => {
         token: undefined,
         user: {
             mail: undefined,
-            profile: null
+            profile: null,
+            role: null,
+            onboardingComplete: false
         },
         authenticated: false,
         deferredInstallPrompt: undefined,

@@ -1,5 +1,8 @@
 package com.jllado.weightcontrol.security;
 
+import com.jllado.weightcontrol.domain.AccessRole;
+import com.jllado.weightcontrol.repository.UserRepository;
+import io.jsonwebtoken.JwtException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.Cookie;
@@ -20,8 +23,10 @@ public class SessionAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtSessionService jwtSessionService;
     private final SessionCookieService sessionCookieService;
+    private final UserRepository users;
 
-    public SessionAuthenticationFilter(JwtSessionService jwtSessionService, SessionCookieService sessionCookieService) {
+    public SessionAuthenticationFilter(JwtSessionService jwtSessionService, SessionCookieService sessionCookieService, UserRepository users) {
+        this.users = users;
         this.jwtSessionService = jwtSessionService;
         this.sessionCookieService = sessionCookieService;
     }
@@ -31,37 +36,40 @@ public class SessionAuthenticationFilter extends OncePerRequestFilter {
         String token = extractToken(request);
 
         if (token != null) {
-            try {
-                AuthenticatedSession authenticatedSession = jwtSessionService.parse(token);
-                AuthenticatedUser authenticatedUser = authenticatedSession.user();
-                UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(
-                    authenticatedUser,
-                    null,
-                    AuthorityUtils.createAuthorityList("ROLE_USER")
-                );
-                SecurityContextHolder.getContext().setAuthentication(authentication);
-                if (isRenewableBrowserRequest(request)) {
-                    String refreshedToken = jwtSessionService.createToken(authenticatedUser);
-                    sessionCookieService.writeSessionCookie(response, refreshedToken);
-                }
-            } catch (RuntimeException ignored) {
-                SecurityContextHolder.clearContext();
+            AuthenticatedUser principal = parseSession(token);
+            if (principal != null) {
+                users.sessionRole(principal.getUserId(), principal.getEmail(), principal.getSessionVersion())
+                    .ifPresent(role -> authenticate(principal, role, request, response));
             }
         }
 
         filterChain.doFilter(request, response);
     }
 
-    private boolean isRenewableBrowserRequest(HttpServletRequest request) {
+    private AuthenticatedUser parseSession(String token) {
+        try {
+            return jwtSessionService.parse(token).user();
+        } catch (JwtException | IllegalArgumentException e) {
+            return null;
+        }
+    }
+
+    private void authenticate(AuthenticatedUser principal, AccessRole role, HttpServletRequest request, HttpServletResponse response) {
+        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
+            principal, null, AuthorityUtils.createAuthorityList("ROLE_" + role.name())
+        ));
         String path = request.getRequestURI();
-        return !request.getMethod().equals("OPTIONS")
-            && path.startsWith("/api/")
-            && !path.equals("/api/auth/google")
-            && !path.equals("/api/auth/logout")
-            && !path.equals("/api/version")
-            && !path.startsWith("/api/chatgpt-actions/")
-            && !path.equals("/api/push/release-notification")
-            && !path.startsWith("/api/chatgpt-files/progress-photos");
+        boolean closingAccount = path.equals("/api/beta/account") && request.getMethod().equals("DELETE");
+        if (path.startsWith("/api/") && !closingAccount && !path.equals("/api/auth/logout") && !path.startsWith("/api/chatgpt-files/")) {
+            sessionCookieService.writeSessionCookie(response, jwtSessionService.createToken(principal));
+        }
+    }
+
+    @Override
+    protected boolean shouldNotFilter(HttpServletRequest request) {
+        String path = request.getRequestURI();
+        return request.getMethod().equals("OPTIONS") || path.equals("/api/auth/google") || path.equals("/api/version")
+            || path.startsWith("/api/chatgpt-actions/") || path.equals("/api/push/release-notification");
     }
 
     private String extractToken(HttpServletRequest request) {

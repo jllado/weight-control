@@ -9,7 +9,7 @@
     <CountBadge v-if="notifications.length" :value="notifications.length" />
     <OverlayPanel ref="panel" class="notification-panel" @show="positionPanel" @hide="stopPositioning">
       <div class="notification-panel-header">
-        <strong>Pending notifications</strong>
+        <strong>{{ $t('Pending notifications') }}</strong>
         <div class="notification-panel-actions">
           <span>{{ notifications.length }}</span>
           <button
@@ -19,7 +19,7 @@
               :disabled="dismissAllLoading || dismissingId !== null"
               :aria-busy="dismissAllLoading"
               @click="dismissAll">
-            {{ dismissAllLoading ? 'Dismissing…' : 'Dismiss all' }}
+            {{ dismissAllLoading ? $t('Dismissing…') : $t('Dismiss all') }}
           </button>
         </div>
       </div>
@@ -41,26 +41,23 @@
           <Button
               icon="pi pi-times"
               class="p-button-rounded p-button-text p-button-secondary notification-dismiss"
-              :aria-label="`Dismiss ${notification.title}`"
+              :aria-label="$t('Dismiss {0}', notification.title)"
               :loading="dismissingId === notification.id"
               :disabled="(dismissingId === notification.id) || (dismissAllLoading || dismissingId !== null)"
               @click="dismiss(notification, $event.currentTarget.closest('.notification-item'))" />
         </div>
       </div>
-      <p v-else class="notification-empty">No pending notifications.</p>
+      <p v-else class="notification-empty">{{ $t('No pending notifications.') }}</p>
     </OverlayPanel>
   </div>
 </template>
 
 <script>
+import {madridDateTime} from '../i18n/format.js';
+import {displayLanguage, t as i18nText} from '../i18n/language.js';
+
 import notificationService, {onNotificationsChanged, reconcileMobileNotifications} from '../services/InAppNotificationService';
 import CountBadge from './CountBadge.vue';
-
-const timeFormatter = new Intl.DateTimeFormat('en-GB', {
-  timeZone: 'Europe/Madrid',
-  hour: '2-digit',
-  minute: '2-digit'
-});
 
 export default {
   name: 'NotificationBell',
@@ -79,11 +76,15 @@ export default {
       unsubscribe: null
     };
   },
+  watch: {
+    accountLanguage() { this.refresh(); }
+  },
   computed: {
+    accountLanguage() { return displayLanguage.value; },
     bellLabel() {
       return this.notifications.length === 1
-          ? '1 pending notification'
-          : `${this.notifications.length} pending notifications`;
+          ? i18nText('1 pending notification')
+          : i18nText('{0} pending notifications', this.notifications.length);
     }
   },
   mounted() {
@@ -227,7 +228,7 @@ export default {
         ], 200);
         if (this.unmounted) return;
         this.$log.error(e);
-        this.$toast.add({severity: 'error', summary: 'Notification dismissal failed', detail: e, life: 3000});
+        this.$toast.add({severity: 'error', summary: i18nText('Notification dismissal failed'), detail: e, life: 3000});
       } finally {
         this.dismissalAnimation?.cancel();
         this.dismissalAnimation = null;
@@ -241,16 +242,16 @@ export default {
         await notificationService.dismissAll();
         this.notifications = [];
         this.$refs.panel.hide();
-        this.$toast.add({severity: 'success', summary: 'Notifications dismissed', life: 3000});
+        this.$toast.add({severity: 'success', summary: i18nText('Notifications dismissed'), life: 3000});
       } catch (e) {
         this.$log.error(e);
-        this.$toast.add({severity: 'error', summary: 'Notification dismissal failed', detail: e, life: 3000});
+        this.$toast.add({severity: 'error', summary: i18nText('Notification dismissal failed'), detail: e, life: 3000});
       } finally {
         this.dismissAllLoading = false;
       }
     },
     formatTime(value) {
-      return timeFormatter.format(new Date(value));
+      return madridDateTime(value, {hour: '2-digit', minute: '2-digit'});
     }
   }
 };

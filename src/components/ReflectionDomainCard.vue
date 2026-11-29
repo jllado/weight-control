@@ -2,7 +2,7 @@
   <section class="domain-card" :aria-label="title">
     <h3>{{ title }}</h3>
     <p>{{ section.summary }}</p>
-    <p class="domain-next-action"><strong>Next action:</strong> {{ section.nextAction }}</p>
+    <p class="domain-next-action"><strong>{{ $t('Next action:') }}</strong> {{ section.nextAction }}</p>
   </section>
 </template>
 

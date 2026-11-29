@@ -1,8 +1,10 @@
+import {localizedDay} from '../i18n/format.js';
+import {displayLanguage, t as i18nText} from '../i18n/language.js';
 import dayjs from 'dayjs';
 import {appState} from '../state.js';
 
 export const weekdays = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'];
-export const dayLabel = day => day.charAt(0) + day.slice(1).toLowerCase();
+export const dayLabel = day => i18nText(day.charAt(0) + day.slice(1).toLowerCase());
 export const madridDate = (value = new Date()) => madridFormatter.format(value);
 const madridFormatter = new Intl.DateTimeFormat('en-CA', {timeZone: 'Europe/Madrid', year: 'numeric', month: '2-digit', day: '2-digit'});
 const iso = date => date.format('YYYY-MM-DD');
@@ -33,12 +35,12 @@ export function nextOccurrence(firstDay, today) {
     return iso(day.add((weekdays.indexOf(firstDay) - day.day() + 7) % 7 || 7, 'day'));
 }
 
-export function weekdayRange(start, end) {
-    return `${dayjs(start).format('dddd')}–${dayjs(end).format('dddd')}`;
+export function weekdayRange(start, end, language = displayLanguage.value) {
+    return `${dayjs(start).locale(language).format('dddd')}–${dayjs(end).locale(language).format('dddd')}`;
 }
 
 export function periodLabel(start, end) {
-    const first = dayjs(start);
-    const last = dayjs(end);
-    return `${last.diff(first, 'day') < 6 ? 'Short transition' : 'Planning week'} · ${first.format('ddd D MMM YYYY')} – ${last.format('ddd D MMM YYYY')}`;
+    const first = localizedDay(start);
+    const last = localizedDay(end);
+    return `${i18nText(last.diff(first, 'day') < 6 ? 'Short transition' : 'Planning week')} · ${first.format('ddd D MMM YYYY')} – ${last.format('ddd D MMM YYYY')}`;
 }

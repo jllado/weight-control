@@ -35,6 +35,7 @@ public class JwtSessionService {
         return Jwts.builder()
             .subject(Long.toString(user.getUserId()))
             .claim("email", user.getEmail())
+            .claim("sessionVersion", user.getSessionVersion())
             .issuedAt(Date.from(now))
             .expiration(Date.from(now.plus(properties.auth().jwtExpiration())))
             .signWith(secretKey)
@@ -44,8 +45,9 @@ public class JwtSessionService {
     public AuthenticatedSession parse(String token) {
         Claims claims = Jwts.parser().verifyWith(secretKey).clock(() -> Date.from(clock.instant())).build()
             .parseSignedClaims(token).getPayload();
+        Number version = claims.get("sessionVersion", Number.class);
         return new AuthenticatedSession(
-            new AuthenticatedUser(Long.parseLong(claims.getSubject()), claims.get("email", String.class)),
+            new AuthenticatedUser(Long.parseLong(claims.getSubject()), claims.get("email", String.class), version == null ? 0 : version.longValue()),
             claims.getExpiration().toInstant()
         );
     }

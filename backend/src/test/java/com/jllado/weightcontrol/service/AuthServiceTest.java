@@ -11,7 +11,7 @@ import static org.mockito.Mockito.when;
 import com.google.api.client.googleapis.auth.oauth2.GoogleIdToken;
 import com.google.api.client.googleapis.auth.oauth2.GoogleIdTokenVerifier;
 import com.google.api.client.json.webtoken.JsonWebSignature;
-import com.jllado.weightcontrol.config.AppProperties;
+import com.jllado.weightcontrol.domain.AccessRole;
 import com.jllado.weightcontrol.domain.User;
 import com.jllado.weightcontrol.repository.UserRepository;
 import com.jllado.weightcontrol.security.AuthenticatedUser;
@@ -21,7 +21,7 @@ import com.jllado.weightcontrol.util.DateTimes;
 import java.io.IOException;
 import java.security.GeneralSecurityException;
 import java.time.LocalDate;
-import java.util.Collections;
+import org.springframework.security.access.AccessDeniedException;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -51,29 +51,20 @@ class AuthServiceTest {
 
     @BeforeEach
     void setUp() {
-        AppProperties properties = new AppProperties(
-            new AppProperties.Auth("test-client-id", "test-jwt-secret-test-jwt-secret", 7, false),
-            new AppProperties.Cors(Collections.emptyList()),
-            null,
-            new AppProperties.ChatGptActions("", "test@example.com", "https://test.example", "test-file-signing-secret-32-bytes-long"),
-            new AppProperties.Push(false, "", "", "mailto:test@example.com", ""),
-            new AppProperties.WeeklySummary(false, "", "", "", "")
-        );
         service = new AuthService(userRepository, jwtSessionService, sessionCookieService, verifier, routineService);
     }
 
     @Test
-    void loginRejectsEmailOtherThanJlladoGmailCom() throws GeneralSecurityException, IOException {
+    void loginRejectsUninvitedEmail() throws GeneralSecurityException, IOException {
         MockHttpServletResponse response = new MockHttpServletResponse();
         when(verifier.verify("credential")).thenReturn(token("other@example.com", "google-sub", "Other User"));
 
-        BadRequestException exception = assertThrows(
-            BadRequestException.class,
-            () -> service.loginWithGoogle("credential", response)
+        assertThrows(
+            AccessDeniedException.class,
+            () -> service.loginWithGoogle("credential", null, response)
         );
 
-        assertEquals("Only jllado@gmail.com can log in", exception.getMessage());
-        verify(userRepository, never()).findByEmail(any());
+        verify(userRepository).findByEmailForUpdate("other@example.com");
         verify(userRepository, never()).save(any());
         verify(jwtSessionService, never()).createToken(any());
         assertNull(response.getHeader("Set-Cookie"));
@@ -90,11 +81,11 @@ class AuthServiceTest {
         savedUser.setDashboardAnchorDate(LocalDate.now(DateTimes.USER_ZONE));
 
         when(verifier.verify("credential")).thenReturn(token("jllado@gmail.com", "google-sub", "J Llado"));
-        when(userRepository.findByEmail("jllado@gmail.com")).thenReturn(Optional.empty());
+        when(userRepository.findByEmailForUpdate("jllado@gmail.com")).thenReturn(Optional.empty());
         when(userRepository.save(any(User.class))).thenReturn(savedUser);
         when(jwtSessionService.createToken(any(AuthenticatedUser.class))).thenReturn("jwt-token");
 
-        User user = service.loginWithGoogle("credential", response);
+        User user = service.loginWithGoogle("credential", null, response);
 
         assertEquals(savedUser, user);
         verify(routineService).initializeMeasurementRoutines(savedUser);
@@ -132,18 +123,18 @@ class AuthServiceTest {
         MockHttpServletResponse response = new MockHttpServletResponse();
         User existingUser = new User();
         existingUser.setId(7L);
+        existingUser.setAccessRole(AccessRole.OWNER);
         existingUser.setEmail("jllado@gmail.com");
         existingUser.setGoogleSub("stored-sub");
 
         when(verifier.verify("credential")).thenReturn(token("jllado@gmail.com", "other-sub", "J Llado"));
-        when(userRepository.findByEmail("jllado@gmail.com")).thenReturn(Optional.of(existingUser));
+        when(userRepository.findByEmailForUpdate("jllado@gmail.com")).thenReturn(Optional.of(existingUser));
 
-        BadRequestException exception = assertThrows(
-            BadRequestException.class,
-            () -> service.loginWithGoogle("credential", response)
+        assertThrows(
+            AccessDeniedException.class,
+            () -> service.loginWithGoogle("credential", null, response)
         );
 
-        assertEquals("Google account does not match imported user", exception.getMessage());
         verify(userRepository, never()).save(any());
         verify(jwtSessionService, never()).createToken(any());
     }
@@ -152,7 +143,7 @@ class AuthServiceTest {
     void logoutClearsSessionCookie() {
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        service.logout(response);
+        service.logout(null, response);
 
         verify(sessionCookieService).clearSessionCookie(response);
     }
@@ -160,6 +151,7 @@ class AuthServiceTest {
     private static GoogleIdToken token(String email, String subject, String name) {
         GoogleIdToken.Payload payload = new GoogleIdToken.Payload()
             .setEmail(email)
+            .setEmailVerified(true)
             .setSubject(subject)
             .set("name", name);
         return new GoogleIdToken(new JsonWebSignature.Header(), payload, new byte[0], new byte[0]);

@@ -1,13 +1,13 @@
 <template>
-  <section id="meal-form" class="meal-editor-form" aria-label="Meal">
+  <section id="meal-form" class="meal-editor-form" :aria-label="$t('Meal')">
     <SaveFields :saving="saving">
-    <h1 :tabindex="local_mode ? -1 : null">{{ meal ? 'Edit meal' : 'New meal' }}</h1>
+    <h1 :tabindex="local_mode ? -1 : null">{{ meal ? $t('Edit meal') : $t('New meal') }}</h1>
     <p v-if="fixed_date">{{ format_date(fform.date) }}</p>
     <br>
     <div v-if="!fixed_date" class="p-flex-row p-pb-5">
       <span class="p-float-label">
         <Calendar inputId="meal-date" v-model="vv.date.$model" dateFormat="dd/mm/yy" appendTo="body" :maxDate="max_date" />
-        <label for="meal-date">Date</label>
+        <label for="meal-date">{{ $t('Date') }}</label>
       </span>
       <span class="error">{{ vv.date?.$errors[0]?.$message }}</span>
     </div>
@@ -15,31 +15,31 @@
     <div v-else class="p-flex-row p-pb-5">
       <span class="p-float-label">
         <Dropdown inputId="meal-type" aria-labelledby="meal-type-label" :aria-describedby="save_attempted ? 'meal-type-error' : null" v-model="vv.mealType.$model" :options="available_meal_types" optionLabel="label" optionValue="value" appendTo="body" class="entry-dropdown" @change="apply_default_duration" />
-        <label id="meal-type-label" for="meal-type">Meal</label>
+        <label id="meal-type-label" for="meal-type">{{ $t('Meal') }}</label>
       </span>
       <span v-if="save_attempted" id="meal-type-error" class="error">{{ vv.mealType?.$errors[0]?.$message }}</span>
     </div>
     <div v-if="fixed_date && !meal && !fform.mealType" class="p-flex-row p-pb-5">
       <span class="p-float-label">
-        <Dropdown inputId="reuse-day" aria-labelledby="reuse-day-label" :modelValue="null" :options="previous_days" optionLabel="label" appendTo="body" :disabled="target_has_meals" placeholder="Choose a day" emptyMessage="No earlier days recorded." :panelStyle="{maxWidth: 'calc(100vw - 2rem)'}" @update:modelValue="select_day">
+        <Dropdown inputId="reuse-day" aria-labelledby="reuse-day-label" :modelValue="null" :options="previous_days" optionLabel="label" appendTo="body" :disabled="target_has_meals" :placeholder="$t('Choose a day')" :emptyMessage="$t('No earlier days recorded.')" :panelStyle="{maxWidth: 'calc(100vw - 2rem)'}" @update:modelValue="select_day">
           <template #option="{option}"><MealPreloadOption :option="option" /></template>
         </Dropdown>
-        <label id="reuse-day-label" for="reuse-day">Preload a previous day</label>
+        <label id="reuse-day-label" for="reuse-day">{{ $t('Preload a previous day') }}</label>
       </span>
-      <small v-if="target_has_meals">This day already has meals. Choose a meal type to add one meal.</small>
+      <small v-if="target_has_meals">{{ $t('This day already has meals. Choose a meal type to add one meal.') }}</small>
     </div>
     <div v-if="!meal && (!fixed_date || fform.mealType)" class="p-flex-row p-pb-5">
       <span class="p-float-label">
-        <Dropdown inputId="reuse-meal" aria-labelledby="reuse-meal-label" v-model="selected_meal" :options="previous_meals" optionLabel="label" appendTo="body" :disabled="!fform.mealType" placeholder="Start from scratch" emptyMessage="No earlier meals of this type." :panelStyle="{maxWidth: 'calc(100vw - 2rem)'}" @change="copy_previous_meal">
+        <Dropdown inputId="reuse-meal" aria-labelledby="reuse-meal-label" v-model="selected_meal" :options="previous_meals" optionLabel="label" appendTo="body" :disabled="!fform.mealType" :placeholder="$t('Start from scratch')" :emptyMessage="$t('No earlier meals of this type.')" :panelStyle="{maxWidth: 'calc(100vw - 2rem)'}" @change="copy_previous_meal">
           <template #option="{option}"><MealPreloadOption :option="option" /></template>
         </Dropdown>
-        <label id="reuse-meal-label" for="reuse-meal">Preload a previous meal</label>
+        <label id="reuse-meal-label" for="reuse-meal">{{ $t('Preload a previous meal') }}</label>
       </span>
-      <small v-if="!fform.mealType">Choose a meal type to see previous meals.</small>
+      <small v-if="!fform.mealType">{{ $t('Choose a meal type to see previous meals.') }}</small>
     </div>
     <template v-if="meal || !fixed_date || fform.mealType">
     <div v-if="!local_mode && !fform.dishes.length && calorie_shortcuts.length" class="p-flex-row p-pb-5">
-      <div class="meal-shortcut-label">Shortcuts</div>
+      <div class="meal-shortcut-label">{{ $t('Shortcuts') }}</div>
       <div class="meal-shortcut-buttons action-group">
         <Button v-for="shortcut in calorie_shortcuts" :key="shortcut.key" :label="shortcut.label" class="p-button-sm p-button-outlined" @click="apply_shortcut(shortcut.calories)" />
       </div>
@@ -48,66 +48,66 @@
       <div>
         <span class="p-float-label">
           <Calendar inputId="meal-time" v-model="vv.mealTime.$model" appendTo="body" :timeOnly="true" hourFormat="24" :stepMinute="5" showButtonBar />
-          <label for="meal-time">{{ has_ongoing_fast ? 'Start time' : 'Start time (optional)' }}</label>
+          <label for="meal-time">{{ has_ongoing_fast ? $t('Start time') : $t('Start time (optional)') }}</label>
         </span>
         <span class="error">{{ vv.mealTime?.$errors[0]?.$message }}</span>
       </div>
       <div>
         <span class="p-float-label">
           <MealDurationPicker inputId="meal-duration" labelledby="meal-duration-label" :modelValue="fform.durationMinutes" @update:modelValue="set_duration" />
-          <label id="meal-duration-label" for="meal-duration">Duration (minutes)</label>
+          <label id="meal-duration-label" for="meal-duration">{{ $t('Duration (minutes)') }}</label>
         </span>
         <span class="error">{{ vv.durationMinutes?.$errors[0]?.$message }}</span>
       </div>
     </div>
     <div v-if="!vv.dishes.$model.length" class="p-flex-row p-pb-5">
       <span class="p-float-label">
-        <InputNumber inputId="calories" v-model="vv.calories.$model" :min="0" />
-        <label for="calories">Calories</label>
+        <InputNumber :locale="$displayLocale()" inputId="calories" v-model="vv.calories.$model" :min="0" />
+        <label for="calories">{{ $t('Calories') }}</label>
       </span>
       <span class="error">{{ vv.calories?.$errors[0]?.$message }}</span>
     </div>
     <div v-if="!vv.dishes.$model.length" class="p-flex-row p-pb-5">
       <span class="p-float-label">
-        <InputNumber inputId="protein-grams" v-model="vv.proteinGrams.$model" mode="decimal" :min="0" :maxFractionDigits="2" />
-        <label for="protein-grams">Protein (g)</label>
+        <InputNumber :locale="$displayLocale()" inputId="protein-grams" v-model="vv.proteinGrams.$model" mode="decimal" :min="0" :maxFractionDigits="2" />
+        <label for="protein-grams">{{ $t('Protein (g)') }}</label>
       </span>
       <span class="error">{{ vv.proteinGrams?.$errors[0]?.$message }}</span>
     </div>
     <div v-if="!vv.dishes.$model.length" class="p-flex-row p-pb-5">
       <span class="p-float-label">
-        <InputNumber inputId="carbohydrate-grams" v-model="vv.carbohydrateGrams.$model" mode="decimal" :min="0" :maxFractionDigits="2" />
-        <label for="carbohydrate-grams">Carbohydrates (g)</label>
+        <InputNumber :locale="$displayLocale()" inputId="carbohydrate-grams" v-model="vv.carbohydrateGrams.$model" mode="decimal" :min="0" :maxFractionDigits="2" />
+        <label for="carbohydrate-grams">{{ $t('Carbohydrates (g)') }}</label>
       </span>
       <span class="error">{{ vv.carbohydrateGrams?.$errors[0]?.$message }}</span>
     </div>
     <div v-if="!vv.dishes.$model.length" class="p-flex-row p-pb-5">
       <span class="p-float-label">
-        <InputNumber inputId="fat-grams" v-model="vv.fatGrams.$model" mode="decimal" :min="0" :maxFractionDigits="2" />
-        <label for="fat-grams">Fat (g)</label>
+        <InputNumber :locale="$displayLocale()" inputId="fat-grams" v-model="vv.fatGrams.$model" mode="decimal" :min="0" :maxFractionDigits="2" />
+        <label for="fat-grams">{{ $t('Fat (g)') }}</label>
       </span>
       <span class="error">{{ vv.fatGrams?.$errors[0]?.$message }}</span>
     </div>
     <div class="meal-dishes p-flex-row p-pb-5">
       <div class="meal-dishes-header">
-        <strong>Foods (optional)</strong>
-        <Button label="Add food" icon="pi pi-plus" class="p-button-sm p-button-outlined" @click="add_dish" />
+        <strong>{{ $t('Foods (optional)') }}</strong>
+        <Button :label="$t('Add food')" icon="pi pi-plus" class="p-button-sm p-button-outlined" @click="add_dish" />
       </div>
       <FoodPicker class="meal-dish-reuse" :foods="catalog_foods" inputId="reuse-dish" @select="reuse_dish" />
-      <p v-if="food_error" role="alert">{{ food_error }} <Button label="Retry" class="p-button-text" @click="load_foods" /></p>
+      <p v-if="food_error" role="alert">{{ food_error }} <Button :label="$t('Retry')" class="p-button-text" @click="load_foods" /></p>
       <DishRecipePicker ref="recipePicker" class="meal-dish-reuse" @apply="fform.dishes.push(...$event)" />
-      <Button label="Save as dish" class="p-button-outlined" :disabled="local_mode || !selected_foods.length" @click="create_recipe" />
-      <p v-if="!fform.dishes.length">Add foods to calculate the meal total automatically.</p>
+      <Button :label="$t('Save as dish')" class="p-button-outlined" :disabled="local_mode || !selected_foods.length" @click="create_recipe" />
+      <p v-if="!fform.dishes.length">{{ $t('Add foods to calculate the meal total automatically.') }}</p>
       <div v-for="(dish, index) in fform.dishes" :key="dish.key" class="meal-dish-row">
         <Checkbox v-model="selected_foods" :value="dish.key" :inputId="`select-food-${index}`" :ariaLabel="`Select food ${index + 1}`" />
         <div class="meal-dish-summary"><label :for="`select-food-${index}`"><strong>{{ dish.name }}</strong></label><span>{{ quantity_label(dish) }} · {{ dish.calories }} kcal</span><small>{{ macro_summary(dish) }}</small></div>
-        <div class="meal-dish-actions action-group action-group--compact"><CompactAction icon="pi pi-pencil" :aria-label="`Edit food ${index + 1}`" @click="edit_dish(index)" /><CompactAction icon="pi pi-trash" :aria-label="`Remove food ${index + 1}`" @click="remove_dish(index)" destructive /></div>
+        <div class="meal-dish-actions action-group action-group--compact"><CompactAction icon="pi pi-pencil" :aria-label="$t('Edit food {0}', index + 1)" @click="edit_dish(index)" /><CompactAction icon="pi pi-trash" :aria-label="$t('Remove food {0}', index + 1)" @click="remove_dish(index)" destructive /></div>
       </div>
     </div>
     <div class="p-flex-row p-pb-5">
       <span class="p-float-label">
         <InputText id="meal-notes" v-model="vv.notes.$model" />
-        <label for="meal-notes">Notes (optional)</label>
+        <label for="meal-notes">{{ $t('Notes (optional)') }}</label>
       </span>
     </div>
     <p v-if="save_error" role="alert" class="error">{{ save_error }}</p>
@@ -116,11 +116,11 @@
     <footer class="meal-editor-footer">
       <div v-if="meal || !fixed_date || fform.mealType" role="status"><strong>{{ displayed_calories }} kcal</strong><div>{{ fform.dishes.length && nutrition_changed ? calculated_macro_summary : macro_summary(fform) }}</div></div>
       <div class="meal-dish-actions action-group">
-      <Button v-if="meal || !fixed_date || fform.mealType" :label="saving ? 'Saving…' : local_mode ? 'Apply' : 'Save'" icon="pi pi-check" :loading="saving" :disabled="saving || !!dish_draft" @click="save" :aria-busy="saving" />
-      <Button label="Cancel" icon="pi pi-times" :disabled="saving" @click="close_modal" class="p-button-secondary" />
+      <Button v-if="meal || !fixed_date || fform.mealType" :label="saving ? $t('Saving…') : local_mode ? $t('Apply') : $t('Save')" icon="pi pi-check" :loading="saving" :disabled="saving || !!dish_draft" @click="save" :aria-busy="saving" />
+      <Button :label="$t('Cancel')" icon="pi pi-times" :disabled="saving" @click="close_modal" class="p-button-secondary" />
       </div>
     </footer>
-    <Dialog v-if="recipe_draft" header="Save as dish" :visible="true" modal appendTo="body" :closable="false" :closeOnEscape="false" :style="{width: 'min(40rem, 95vw)'}">
+    <Dialog v-if="recipe_draft" :header="$t('Save as dish')" :visible="true" modal appendTo="body" :closable="false" :closeOnEscape="false" :style="{width: 'min(40rem, 95vw)'}">
       <DishRecipeForm :recipe="recipe_draft" independent @saved="recipe_saved" @close="recipe_draft = null" />
     </Dialog>
     <DishForm v-if="dish_draft" :dish="dish_draft" :preserve_snapshot="local_mode && dish_index !== null" @apply="apply_dish" @close="dish_draft = null" />
@@ -128,6 +128,9 @@
 </template>
 
 <script>
+import {displayNumber} from '../i18n/format.js';
+import {t as i18nText} from '../i18n/language.js';
+
 import service from '../services/MealService';
 import foodService from '../services/FoodService';
 import {reactive, toRef} from "vue";
@@ -237,7 +240,7 @@ export default {
         const dailyCalories = this.state.user.profile.calorieShortcuts[shortcut.key];
         const lunchCalories = Math.floor(dailyCalories / 2);
         const calories = this.vv.mealType.$model === MealType.LUNCH ? lunchCalories : dailyCalories - lunchCalories;
-        return {...shortcut, calories, label: `${shortcut.label} · ${calories.toLocaleString('en-US')} kcal`};
+        return {...shortcut, calories, label: i18nText('{0} · {1} kcal', shortcut.label, displayNumber(calories))};
       });
     }
     ,
@@ -260,8 +263,8 @@ export default {
     }
   },
   methods: {
-    select_day(day) { if (!this.dirty || window.confirm('Discard unsaved meal changes?')) this.$emit('copyDay', day); },
-    async load_foods() { this.food_error = ''; try { this.catalog_foods = await foodService.get_all(); } catch { this.food_error = 'Unable to load saved foods.'; } },
+    select_day(day) { if (!this.dirty || window.confirm(i18nText('Discard unsaved meal changes?'))) this.$emit('copyDay', day); },
+    async load_foods() { this.food_error = ''; try { this.catalog_foods = await foodService.get_all(); } catch { this.food_error = i18nText('Unable to load saved foods.'); } },
     quantity_label: quantityLabel,
     macro_summary: macroSummary,
     format_date(date) { return dayjs(date).format('DD/MM/YYYY'); },
@@ -326,7 +329,7 @@ export default {
       this.recipe_draft = null;
       this.selected_foods = [];
       this.$refs.recipePicker.load();
-      this.$toast.add({severity: 'success', summary: 'Dish saved', life: 3000});
+      this.$toast.add({severity: 'success', summary: i18nText('Dish saved'), life: 3000});
     },
     reuse_dish(value) {
       this.dish_index = null;
@@ -393,9 +396,9 @@ export default {
         this.saved_snapshot = submitted_snapshot;
         this.saving = false;
         this.$emit('onSave');
-        this.$toast.add({severity:'success', summary: 'Meal saved', life: 3000});
+        this.$toast.add({severity:'success', summary: i18nText('Meal saved'), life: 3000});
       } catch (e) {
-        this.save_error = 'Unable to save the meal. Your changes are still here. '+e.message;
+        this.save_error = i18nText('Unable to save the meal. Your changes are still here. ')+e.message;
       } finally {
         this.saving = false;
       }

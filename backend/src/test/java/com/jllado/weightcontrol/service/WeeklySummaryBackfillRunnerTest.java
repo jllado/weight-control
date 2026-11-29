@@ -1,5 +1,6 @@
 package com.jllado.weightcontrol.service;
 
+import com.jllado.weightcontrol.domain.AccessRole;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -30,7 +31,7 @@ class WeeklySummaryBackfillRunnerTest {
         SavedWeeklySummaryRepository summaries = mock(SavedWeeklySummaryRepository.class);
         UserRepository users = mock(UserRepository.class);
         LocalDate friday = LocalDate.of(2026, 8, 14);
-        when(users.findByEmail("owner@example.com")).thenReturn(Optional.of(owner));
+        when(users.findByEmailAndAccessRoleAndAccessRevokedFalse("owner@example.com", AccessRole.OWNER)).thenReturn(Optional.of(owner));
         when(service.earliestUnderlyingDate(owner)).thenReturn(Optional.of(LocalDate.of(2026, 8, 8)));
         when(service.latestClosedOutcomeWeekEnd(eq(owner), any())).thenReturn(friday);
         when(summaries.existsByUserAndFridayDate(owner, friday)).thenReturn(false);
@@ -51,7 +52,7 @@ class WeeklySummaryBackfillRunnerTest {
         UserRepository users = mock(UserRepository.class);
         LocalDate firstFriday = LocalDate.of(2026, 8, 14);
         LocalDate secondFriday = firstFriday.plusWeeks(1);
-        when(users.findByEmail("owner@example.com")).thenReturn(Optional.of(owner));
+        when(users.findByEmailAndAccessRoleAndAccessRevokedFalse("owner@example.com", AccessRole.OWNER)).thenReturn(Optional.of(owner));
         when(service.earliestUnderlyingDate(owner)).thenReturn(Optional.of(LocalDate.of(2026, 8, 8)));
         when(service.latestClosedOutcomeWeekEnd(eq(owner), any())).thenReturn(secondFriday);
         when(summaries.existsByUserAndFridayDate(owner, firstFriday)).thenReturn(false);
@@ -80,7 +81,7 @@ class WeeklySummaryBackfillRunnerTest {
         var service = mock(WeeklySummaryService.class);
         var summaries = mock(SavedWeeklySummaryRepository.class);
         var users = mock(UserRepository.class);
-        when(users.findByEmail("owner@example.com")).thenReturn(Optional.of(owner));
+        when(users.findByEmailAndAccessRoleAndAccessRevokedFalse("owner@example.com", AccessRole.OWNER)).thenReturn(Optional.of(owner));
         when(service.earliestUnderlyingDate(owner)).thenReturn(Optional.of(monday.minusDays(7)));
         when(service.latestClosedOutcomeWeekEnd(eq(owner), any())).thenReturn(monday.plusDays(6));
 
@@ -99,7 +100,7 @@ class WeeklySummaryBackfillRunnerTest {
         UserRepository users = mock(UserRepository.class);
         WeeklySessionCountRepairService repair = mock(WeeklySessionCountRepairService.class);
         LocalDate friday = LocalDate.of(2026, 10, 23);
-        when(users.findByEmail("owner@example.com")).thenReturn(Optional.of(owner));
+        when(users.findByEmailAndAccessRoleAndAccessRevokedFalse("owner@example.com", AccessRole.OWNER)).thenReturn(Optional.of(owner));
         when(repair.repair(owner, friday, false)).thenReturn(new WeeklySessionCountRepairService.RepairResult(true, List.of()));
         var runner = new WeeklySummaryBackfillRunner(service, summaries, users, properties(), repair, "dry-run");
 
@@ -116,7 +117,7 @@ class WeeklySummaryBackfillRunnerTest {
         SavedWeeklySummaryRepository summaries = mock(SavedWeeklySummaryRepository.class);
         UserRepository users = mock(UserRepository.class);
         WeeklySessionCountRepairService repair = mock(WeeklySessionCountRepairService.class);
-        when(users.findByEmail("owner@example.com")).thenReturn(Optional.of(owner()));
+        when(users.findByEmailAndAccessRoleAndAccessRevokedFalse("owner@example.com", AccessRole.OWNER)).thenReturn(Optional.of(owner()));
         var runner = new WeeklySummaryBackfillRunner(service, summaries, users, properties(), repair, "apply");
 
         assertThrows(IllegalArgumentException.class, () -> runner.run(new DefaultApplicationArguments(

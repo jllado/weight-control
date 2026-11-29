@@ -1,6 +1,6 @@
 <template>
   <div class="goal-plan-page">
-    <h1>Goal and plan</h1>
+    <h1>{{ $t('Goal and plan') }}</h1>
     <CoachingPlanSettings />
     <HealthConstraintSettings />
   </div>

@@ -1,62 +1,62 @@
 <template>
   <div>
     <TabView :lazy="true">
-      <TabPanel header="Manage">
+      <TabPanel :header="$t('Manage')">
         <DataTable :value="this.routines" :paginator="true" :rows="10" :loading="this.state.loading" responsiveLayout="scroll"
                    v-model:filters="filters" filterDisplay="row"
                    paginatorTemplate="CurrentPageReport FirstPageLink PrevPageLink PageLinks NextPageLink LastPageLink RowsPerPageDropdown"
-                   currentPageReportTemplate="{first} to {last} of {totalRecords}" >
+                   :currentPageReportTemplate="$t('{first} to {last} of {totalRecords}')" >
           <template #header>
             <div class="table-header">
-              Routines
-              <Button icon="pi pi-plus" label="New" @click="create" />
+              {{ $t('Routines') }}
+              <Button icon="pi pi-plus" :label="$t('New')" @click="create" />
             </div>
           </template>
-          <Column header="Start Date" headerStyle="width: 111px" >
+          <Column :header="$t('Start Date')" headerStyle="width: 111px" >
             <template #body="routine" >
               {{ routine.data.start_date_format }}
             </template>
           </Column>
-          <Column header="Routine" field="name" headerStyle="min-width: 250px" >
+          <Column :header="$t('Routine')" field="name" headerStyle="min-width: 250px" >
             <template #body="routine" >
               {{ routine.data.name }}
             </template>
             <template #filter="{ filterModel, filterCallback }">
-              <InputText v-model="filterModel.value" type="text" @input="filterCallback()" class="p-column-filter" placeholder="Search" />
+              <InputText v-model="filterModel.value" type="text" @input="filterCallback()" class="p-column-filter" :placeholder="$t('Search')" />
             </template>
           </Column>
-          <Column header="Cadence" field="cadence" :showFilterMenu="false" :pt="{headerFilterClearButton: {'aria-label': 'Clear cadence filter'}}">
-            <template #body="routine">{{ routine.data.isWeekly() ? 'Weekly' : 'Daily' }}</template>
+          <Column :header="$t('Cadence')" field="cadence" :showFilterMenu="false" :pt="{headerFilterClearButton: {'aria-label': 'Clear cadence filter'}}">
+            <template #body="routine">{{ routine.data.isWeekly() ? $t('Weekly') : $t('Daily') }}</template>
             <template #filter="{ filterModel, filterCallback }">
-              <Dropdown v-model="filterModel.value" @change="filterCallback()" :options="[{label: 'All', value: null}, {label: 'Daily', value: 'DAILY'}, {label: 'Weekly', value: 'WEEKLY'}]" optionLabel="label" optionValue="value" placeholder="All" aria-label="Filter by cadence" class="p-column-filter routine-cadence-filter" />
+              <Dropdown v-model="filterModel.value" @change="filterCallback()" :options="[{label: $t('All'), value: null}, {label: $t('Daily'), value: 'DAILY'}, {label: $t('Weekly'), value: 'WEEKLY'}]" optionLabel="label" optionValue="value" :placeholder="$t('All')" :aria-label="$t('Filter by cadence')" class="p-column-filter routine-cadence-filter" />
             </template>
           </Column>
-          <Column header="Type" headerStyle="width: 250px" >
+          <Column :header="$t('Type')" headerStyle="width: 250px" >
             <template #body="routine" >
               {{ routine.data.typeValues() }}
             </template>
           </Column>
-          <Column header="Reminder" headerStyle="width: 111px" >
+          <Column :header="$t('Reminder')" headerStyle="width: 111px" >
             <template #body="routine" >
               {{ format_reminder_times(routine.data.reminders) }}
             </template>
           </Column>
-          <Column header="Times" headerStyle="width: 111px" >
+          <Column :header="$t('Times')" headerStyle="width: 111px" >
             <template #body="routine" >
               {{ routine.data.completionCount() }}
             </template>
           </Column>
-          <Column header="Streak" headerStyle="width: 111px" >
+          <Column :header="$t('Streak')" headerStyle="width: 111px" >
             <template #body="routine" >
-              {{ routine.data.strike() }} {{ routine.data.isWeekly() ? 'weeks' : 'days' }}
+              {{ routine.data.strike() }} {{ routine.data.isWeekly() ? $t('weeks') : $t('days') }}
             </template>
           </Column>
-          <Column header="Best Streak" headerStyle="width: 111px" >
+          <Column :header="$t('Best Streak')" headerStyle="width: 111px" >
             <template #body="routine" >
-              {{ routine.data.bestStreak() }} {{ routine.data.isWeekly() ? 'weeks' : 'days' }}
+              {{ routine.data.bestStreak() }} {{ routine.data.isWeekly() ? $t('weeks') : $t('days') }}
             </template>
           </Column>
-          <Column header="Last Date" headerStyle="width: 111px" >
+          <Column :header="$t('Last Date')" headerStyle="width: 111px" >
             <template #body="routine" >
               {{ routine.data.last_time_date_format }}
             </template>
@@ -64,23 +64,23 @@
           <Column headerStyle="width: 100px" >
             <template #body="routine">
               <div class="action-group action-group--compact">
-                <CompactAction icon="pi pi-pencil" class="p-button-success" @click="edit(routine.data)" aria-label="Edit" />
-                <CompactAction icon="pi pi-trash" class="p-button-warning" :action="() => remove(routine.data)" busyLabel="Deleting…" aria-label="Delete" />
+                <CompactAction icon="pi pi-pencil" class="p-button-success" @click="edit(routine.data)" :aria-label="$t('Edit')" />
+                <CompactAction icon="pi pi-trash" class="p-button-warning" :action="() => remove(routine.data)" :busyLabel="$t('Deleting…')" :aria-label="$t('Delete')" />
               </div>
             </template>
           </Column>
         </DataTable>
       </TabPanel>
-      <TabPanel header="Analytics">
-        <div v-if="this.state.loading" class="routine-tab-message"><i class="pi pi-spin pi-spinner"></i> Loading routines...</div>
-        <div v-else-if="this.routines.length === 0" class="routine-tab-message">No routines yet. Create one in the Manage tab to start tracking progress.</div>
+      <TabPanel :header="$t('Analytics')">
+        <div v-if="this.state.loading" class="routine-tab-message"><i class="pi pi-spin pi-spinner"></i> {{ $t('Loading routines...') }}</div>
+        <div v-else-if="this.routines.length === 0" class="routine-tab-message">{{ $t('No routines yet. Create one in the Manage tab to start tracking progress.') }}</div>
         <div v-else class="routine-analytics-content">
           <Dropdown
               v-model="selected_routine_id"
               :options="get_routine_options()"
               optionLabel="label"
               optionValue="id"
-              placeholder="Select routine"
+              :placeholder="$t('Select routine')"
               filter
               class="routine-selector"
           />
@@ -88,69 +88,71 @@
         </div>
       </TabPanel>
     </TabView>
-    <Dialog id="routine-form" appendTo="body" header="Routine" v-model:visible="display_edit_modal" :closeOnEscape="false" :closable="false" :modal="true" data-toggle="validator" ref="form">
+    <Dialog id="routine-form" appendTo="body" :header="$t('Routine')" v-model:visible="display_edit_modal" :closeOnEscape="false" :closable="false" :modal="true" data-toggle="validator" ref="form">
     <SaveFields :saving="saving">
       <br>
       <div class="p-flex-row p-pb-5">
         <span class="p-float-label">
             <InputText id="routine" v-model="vv.name.$model" />
-            <label for="routine">Routine</label>
+            <label for="routine">{{ $t('Routine') }}</label>
         </span>
         <span class="error">{{ vv.name?.$errors[0]?.$message }}</span>
       </div>
       <div class="p-pb-5 routine-reminder-field">
-        <label id="routine-cadence-label" for="routine-cadence">Cadence</label>
-        <Dropdown inputId="routine-cadence" aria-labelledby="routine-cadence-label" v-model="fform.cadence" :options="[{label: 'Daily', value: 'DAILY'}, {label: 'Weekly', value: 'WEEKLY'}]" optionLabel="label" optionValue="value" :disabled="!!routine?.id" />
-        <small v-if="fform.cadence === 'WEEKLY'">Once per planning week, starting this week.</small>
-        <small v-if="routine?.id">Cadence is fixed when the routine is created.</small>
+        <label id="routine-cadence-label" for="routine-cadence">{{ $t('Cadence') }}</label>
+        <Dropdown inputId="routine-cadence" aria-labelledby="routine-cadence-label" v-model="fform.cadence" :options="[{label: $t('Daily'), value: 'DAILY'}, {label: $t('Weekly'), value: 'WEEKLY'}]" optionLabel="label" optionValue="value" :disabled="!!routine?.id" />
+        <small v-if="fform.cadence === 'WEEKLY'">{{ $t('Once per planning week, starting this week.') }}</small>
+        <small v-if="routine?.id">{{ $t('Cadence is fixed when the routine is created.') }}</small>
       </div>
       <div class="p-flex-row p-pb-5">
-        <MultiSelect v-model="vv.types.$model" :options="types()" optionLabel="name" placeholder="Select types" class="w-full" />
+        <MultiSelect v-model="vv.types.$model" :options="types()" :optionLabel="type => $t(type.name)" :placeholder="$t('Select types')" class="w-full" />
         <span class="error">{{ vv.types?.$errors[0]?.$message }}</span>
       </div>
       <div v-if="automatic_completion_description" class="p-pb-5 routine-checkbox-setting">
-        <Checkbox inputId="routine-automatic-completion" aria-label="Complete automatically" :pt="{hiddenInput: {'aria-describedby': 'routine-automatic-description routine-automatic-preservation'}}" v-model="fform.automatic_completion_enabled" :binary="true" />
+        <Checkbox inputId="routine-automatic-completion" :aria-label="$t('Complete automatically')" :pt="{hiddenInput: {'aria-describedby': 'routine-automatic-description routine-automatic-preservation'}}" v-model="fform.automatic_completion_enabled" :binary="true" />
         <div>
-          <label for="routine-automatic-completion">Complete automatically</label>
-          <small id="routine-automatic-description">Completes once per {{ fform.cadence === 'WEEKLY' ? 'week' : 'day' }} when you log {{ automatic_completion_description }}.</small>
-          <small id="routine-automatic-preservation">Turning this off keeps existing check-ins.</small>
+          <label for="routine-automatic-completion">{{ $t('Complete automatically') }}</label>
+          <small id="routine-automatic-description">{{ $t('Completes once per') }} {{ fform.cadence === 'WEEKLY' ? $t('week') : $t('day') }} {{ $t('when you log') }} {{ automatic_completion_description }}.</small>
+          <small id="routine-automatic-preservation">{{ $t('Turning this off keeps existing check-ins.') }}</small>
         </div>
       </div>
       <div class="p-pb-5 routine-reminder-field">
-        <label>Reminders</label>
+        <label>{{ $t('Reminders') }}</label>
         <template v-if="fform.cadence === 'DAILY'">
         <div v-for="(reminderTime, index) in fform.reminder_times" :key="index" class="routine-reminder-row">
           <Calendar :id="`routine-reminder-time-${index}`" v-model="fform.reminder_times[index]" :timeOnly="true" hourFormat="24" :stepMinute="5" :manualInput="false" showIcon class="routine-reminder-input" />
-          <CompactAction icon="pi pi-trash" :aria-label="`Remove reminder ${index + 1}`" @click="remove_reminder_time(index)" destructive />
+          <CompactAction icon="pi pi-trash" :aria-label="$t('Remove reminder {0}', index + 1)" @click="remove_reminder_time(index)" destructive />
         </div>
         </template>
         <template v-else>
           <div v-for="(reminder, index) in fform.weekly_reminders" :key="index" class="routine-reminder-row">
-            <WeeklyReminderFields :idPrefix="`routine-weekly-${index}`" :label="`Reminder ${index + 1}`" v-model:day="reminder.day" v-model:time="reminder.time" />
-            <CompactAction icon="pi pi-trash" :aria-label="`Remove reminder ${index + 1}`" @click="fform.weekly_reminders.splice(index, 1)" destructive />
+            <WeeklyReminderFields :idPrefix="`routine-weekly-${index}`" :label="$t('Reminder {0}', index + 1)" v-model:day="reminder.day" v-model:time="reminder.time" />
+            <CompactAction icon="pi pi-trash" :aria-label="$t('Remove reminder {0}', index + 1)" @click="fform.weekly_reminders.splice(index, 1)" destructive />
           </div>
         </template>
-        <Button label="Add reminder" icon="pi pi-plus" class="p-button-outlined" @click="add_reminder_time" />
-        <span v-if="has_duplicate_reminder_times()" class="error">Each reminder must have a unique day and time.</span>
-        <small>Europe/Madrid time. Leave the list empty to disable this routine's reminders.</small>
+        <Button :label="$t('Add reminder')" icon="pi pi-plus" class="p-button-outlined" @click="add_reminder_time" />
+        <span v-if="has_duplicate_reminder_times()" class="error">{{ $t('Each reminder must have a unique day and time.') }}</span>
+        <small>{{ $t('Europe/Madrid time. Leave the list empty to disable this routine\'s reminders.') }}</small>
       </div>
       <div v-if="fform.cadence === 'DAILY'" class="p-pb-5 routine-checkbox-setting">
-        <Checkbox inputId="routine-personal-records" aria-label="Track streak milestones as personal records" v-model="fform.personal_records_enabled" :binary="true" />
+        <Checkbox inputId="routine-personal-records" :aria-label="$t('Track streak milestones as personal records')" v-model="fform.personal_records_enabled" :binary="true" />
         <div>
-          <label for="routine-personal-records">Track streak milestones as personal records</label>
-          <small>Shows 21-day and later streak milestones in Records and Coach context.</small>
+          <label for="routine-personal-records">{{ $t('Track streak milestones as personal records') }}</label>
+          <small>{{ $t('Shows 21-day and later streak milestones in Records and Coach context.') }}</small>
         </div>
       </div>
       </SaveFields>
     <template #footer>
-        <div class="action-group"><Button :label="saving ? 'Saving…' : 'Save'" :loading="saving" :aria-busy="saving" icon="pi pi-check" @click="save" :disabled="saving" />
-        <Button label="Cancel" :disabled="saving" icon="pi pi-times" @click="close_edit" class="p-button-secondary" />
+        <div class="action-group"><Button :label="saving ? $t('Saving…') : $t('Save')" :loading="saving" :aria-busy="saving" icon="pi pi-check" @click="save" :disabled="saving" />
+        <Button :label="$t('Cancel')" :disabled="saving" icon="pi pi-times" @click="close_edit" class="p-button-secondary" />
       </div></template>
     </Dialog>
   </div>
 </template>
 
 <script>
+import {t as i18nText} from '../i18n/language.js';
+
 import service from '../services/RoutineService';
 import { userState } from '../state';
 import Routine from "@/model/Routine";
@@ -167,7 +169,7 @@ export default {
   components: {RoutineAnalyticsCard, WeeklyReminderFields},
   computed: {
     automatic_completion_description() {
-      return RoutineAutomaticTriggerDescriptions[this.fform.automatic_trigger];
+      return i18nText(RoutineAutomaticTriggerDescriptions[this.fform.automatic_trigger]);
     },
     selected_routine() {
       return this.routines.find(routine => routine.id === this.selected_routine_id);
@@ -240,7 +242,7 @@ export default {
       }
     },
     async remove(routine) {
-      if (!confirm('Are you sure you want to delete this?')) {
+      if (!confirm(i18nText('Are you sure you want to delete this?'))) {
         return;
       }
       await service.delete(routine)
@@ -346,7 +348,7 @@ export default {
             : this.fform.reminder_times.map(time => ({time: this.serialize_reminder_time(time)}));
         await service.save(build_routine(this.vv, reminders, this.fform.cadence, this.fform.cadence === 'DAILY' && this.fform.personal_records_enabled, this.fform.automatic_trigger, this.fform.automatic_completion_enabled, user, routine_state))
             .then(async () => {
-              this.$toast.add({severity:'success', summary: 'Routine saved', life: 3000});
+              this.$toast.add({severity:'success', summary: i18nText('Routine saved'), life: 3000});
               this.close_edit();
               this.clear();
               await this.load_routines();
@@ -382,7 +384,7 @@ export default {
     },
     handle_error(e) {
       this.$log.error(e);
-      this.$toast.add({severity:'error', summary: 'Failed', detail: e, life: 3000});
+      this.$toast.add({severity:'error', summary: i18nText('Failed'), detail: e, life: 3000});
     }
   }
 }

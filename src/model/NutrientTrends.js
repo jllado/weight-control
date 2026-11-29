@@ -1,5 +1,8 @@
+
+import {displayLanguage, t as i18nText} from '../i18n/language.js';
 /* global BigInt */
 import dayjs from 'dayjs';
+import {displayNumber, localizedDay} from '../i18n/format.js';
 
 export function nutrientValue(item, field) {
     return field.kind === 'macro' ? item?.[field.key] : item?.nutrients?.[field.key];
@@ -42,15 +45,16 @@ const sumCents = (rows, field) => rows.reduce((sum, row) => sum + cents(nutrient
 function roundedCentsLabel(numerator, denominator) {
     const rounded = (numerator * 2n + denominator) / (denominator * 2n);
     const fraction = (rounded % 100n).toString().padStart(2, '0').replace(/0+$/, '');
-    return `${rounded / 100n}${fraction ? `.${fraction}` : ''}`;
+    const separator = displayLanguage.value === 'es' ? ',' : '.';
+    return `${rounded / 100n}${fraction ? separator + fraction : ''}`;
 }
 
 export function averageNutrientLabel(rows, field) {
-    return rows.length ? `${roundedCentsLabel(sumCents(rows, field), BigInt(rows.length))} ${field.unit}/day` : '—';
+    return rows.length ? i18nText('{0} {1}/day', roundedCentsLabel(sumCents(rows, field), BigInt(rows.length)), field.unit) : '—';
 }
 
 export function nutrientChangeLabel(currentRows, previousRows, field) {
-    if (!currentRows.length || !previousRows.length) return 'Prior 30d: no data';
+    if (!currentRows.length || !previousRows.length) return i18nText('Prior 30d: no data');
     const currentCount = BigInt(currentRows.length), previousCount = BigInt(previousRows.length);
     const difference = sumCents(currentRows, field) * previousCount - sumCents(previousRows, field) * currentCount;
     const label = roundedCentsLabel(difference < 0n ? -difference : difference, currentCount * previousCount);
@@ -59,7 +63,7 @@ export function nutrientChangeLabel(currentRows, previousRows, field) {
 
 export function nutrientMinimumStatus(rows, field, target) {
     const met = sumCents(rows, field) >= BigInt(rows.length) * cents(target);
-    return {label: met ? 'At or above current minimum' : 'Below current minimum', className: met ? 'target-met' : 'target-missed'};
+    return {label: met ? i18nText('At or above current minimum') : i18nText('Below current minimum'), className: met ? 'target-met' : 'target-missed'};
 }
 
 export function saturatedFatTrendStatus(rows, field, percent) {
@@ -68,12 +72,12 @@ export function saturatedFatTrendStatus(rows, field, percent) {
     if (!calories) return null;
     const withinLimit = sumCents(rows, field) * 9n <= calories * BigInt(percent);
     return {className: withinLimit ? 'target-met' : 'target-missed',
-        label: `${withinLimit ? 'At or below' : 'Above'} ${percent}% of calories from saturated fat`};
+        label: i18nText('{0} {1}% of calories from saturated fat', i18nText(withinLimit ? 'At or below' : 'Above'), displayNumber(percent))};
 }
 
 function nutrientMaximumStatus(rows, field, target) {
     const met = sumCents(rows, field) < BigInt(rows.length) * cents(target);
-    return {label: met ? `Below ${target} g` : `At or above ${target} g limit`, className: met ? 'target-met' : 'target-missed'};
+    return {label: met ? i18nText('Below {0} g', displayNumber(target)) : i18nText('At or above {0} g limit', displayNumber(target)), className: met ? 'target-met' : 'target-missed'};
 }
 
 export function omega3TrendStatus(rows, field, targets) {
@@ -90,9 +94,9 @@ const omegaFields = [
 ];
 
 function combinedOmegaStatus(statuses) {
-    if (statuses.includes('target-missed')) return {className: 'target-missed', label: 'Below goal'};
-    if (statuses.every(status => status === 'target-met')) return {className: 'target-met', label: 'Goal met'};
-    return {className: '', label: 'Assessment unavailable'};
+    if (statuses.includes('target-missed')) return {className: 'target-missed', label: i18nText('Below goal')};
+    if (statuses.every(status => status === 'target-met')) return {className: 'target-met', label: i18nText('Goal met')};
+    return {className: '', label: i18nText('Assessment unavailable')};
 }
 
 export function nutrientTargetStatus(rows, field, targets) {
@@ -100,7 +104,7 @@ export function nutrientTargetStatus(rows, field, targets) {
     const key = {vitaminDMicrograms: 'vitaminD', magnesiumMilligrams: 'magnesium', fiberGrams: 'fiber', saltGrams: 'salt'}[field.key];
     const target = targets[key];
     if (target?.value == null || !rows.length) return null;
-    if (key === 'vitaminD' && target.source !== 'PERSONAL') return {className: '', label: 'Reference only'};
+    if (key === 'vitaminD' && target.source !== 'PERSONAL') return {className: '', label: i18nText('Reference only')};
     return key === 'salt' ? nutrientMaximumStatus(rows, field, target.value) : nutrientMinimumStatus(rows, field, target.value);
 }
 
@@ -111,7 +115,7 @@ function dailyTargetStatus(summary, field, target, completed) {
     const coverage = nutrientCoverage({nutrients: summary}, field);
     const partial = !completed || summary.totalFoods === 0 || summary.mealsWithoutFoods > 0 || coverage?.foodsWithValues !== summary.totalFoods;
     return partial && status.className === (maximum ? 'target-met' : 'target-missed')
-        ? {className: '', label: maximum ? `Partial recorded total; below ${target} g is not yet established.` : 'Partial recorded total; the minimum is not yet established.'} : status;
+        ? {className: '', label: maximum ? i18nText('Partial recorded total; below {0} g is not yet established.', target) : i18nText('Partial recorded total; the minimum is not yet established.')} : status;
 }
 
 export function dailyNutrientStatus(summary, field, targets, completed = true) {
@@ -121,13 +125,13 @@ export function dailyNutrientStatus(summary, field, targets, completed = true) {
     }
     if (summary[field.key] == null) return null;
     const key = {vitaminDMicrograms: 'vitaminD', magnesiumMilligrams: 'magnesium', fiberGrams: 'fiber', saltGrams: 'salt'}[field.key];
-    if (key === 'vitaminD' && targets.vitaminD?.value != null && targets.vitaminD.source !== 'PERSONAL') return {className: '', label: 'Reference only'};
+    if (key === 'vitaminD' && targets.vitaminD?.value != null && targets.vitaminD.source !== 'PERSONAL') return {className: '', label: i18nText('Reference only')};
     return dailyTargetStatus(summary, field, targets[key]?.value, completed);
 }
 
 export function macroTargetStatus(rows, field, fatPercentage) {
-    if (rows.some(row => row.macroTargets?.[field.targetKey]?.value == null)) return {label: 'Current target unavailable', className: ''};
-    if (field.targetKey !== 'protein' && fatPercentage == null) return {label: 'Current target unavailable', className: ''};
+    if (rows.some(row => row.macroTargets?.[field.targetKey]?.value == null)) return {label: i18nText('Current target unavailable'), className: ''};
+    if (field.targetKey !== 'protein' && fatPercentage == null) return {label: i18nText('Current target unavailable'), className: ''};
     const actual = rows.reduce((sum, row) => sum + cents(row[field.key]), 0n);
     const protein = cents(rows[0].macroTargets.protein.value);
     const days = BigInt(rows.length);
@@ -140,8 +144,8 @@ export function macroTargetStatus(rows, field, fatPercentage) {
             : actual * 400n <= budget * (10000n - fatPercent) - days * protein * 400n;
     }
     const minimum = field.targetKey === 'protein';
-    return {label: met ? minimum ? 'At or above current minimum' : 'Within current ceiling'
-        : minimum ? 'Below current minimum' : 'Above current ceiling', className: met ? 'target-met' : 'target-missed'};
+    return {label: met ? minimum ? i18nText('At or above current minimum') : i18nText('Within current ceiling')
+        : minimum ? i18nText('Below current minimum') : i18nText('Above current ceiling'), className: met ? 'target-met' : 'target-missed'};
 }
 
 export function meanMacroTargetLabel(rows, field, fatPercentage) {
@@ -155,6 +159,22 @@ export function meanMacroTargetLabel(rows, field, fatPercentage) {
     const numerator = field.targetKey === 'fat' ? budget * fatPercent
         : budget * (10000n - fatPercent) - days * protein * 400n;
     return roundedCentsLabel(numerator, days * (field.targetKey === 'fat' ? 900n : 400n));
+}
+
+function coverageLabel(item, field) {
+    const nutrients = item.nutrients;
+    const coverage = nutrientCoverage(item, field);
+    return [
+        i18nText('{0}/{1} foods', coverage.foodsWithValues, nutrients.totalFoods),
+        nutrients.mealsWithoutFoods ? i18nText('{0} meal(s) without foods', nutrients.mealsWithoutFoods) : null,
+        coverage.estimatedFoods ? i18nText('includes estimates') : null
+    ].filter(Boolean).join('; ');
+}
+
+function recordedValue(item, field, targets) {
+    const value = displayNumber(nutrientValue(item, field), {useGrouping: false});
+    const estimate = nutrientCoverage(item, field)?.estimatedFoods ? i18nText(' (includes estimates)') : '';
+    return `${value} ${field.unit}${estimate}${chartStatusLabel(item, field, targets)}`;
 }
 
 export function nutrientChartData(summaries, from, to, field, targets = null) {
@@ -174,21 +194,21 @@ export function nutrientChartData(summaries, from, to, field, targets = null) {
     const datasets = [{label: `${field.label} (${field.unit})`, data, spanGaps: false, borderColor: '#3273b9', backgroundColor: '#3273b9', pointBackgroundColor: pointColors, pointBorderColor: pointColors, pointStyle, pointRadius: 4, tension: 0.25,
         pointLabels: labels.map(day => {
             const row = rows.get(day.format('YYYY-MM-DD'));
-            return row && isNutrientCovered(row, field) ? `${nutrientValue(row, field)} ${field.unit}${nutrientCoverage(row, field)?.estimatedFoods ? ' (includes estimates)' : ''}${chartStatusLabel(row, field, targets)}` : null;
+            return row && isNutrientCovered(row, field) ? recordedValue(row, field, targets) : null;
         })}];
     if (['fiberGrams', 'saltGrams'].includes(field.key)) {
         const partial = labels.map(day => {
             const row = rows.get(day.format('YYYY-MM-DD'));
             return row?.completed && nutrientValue(row, field) != null && !isNutrientCovered(row, field) ? nutrientValue(row, field) : null;
         });
-        datasets.push({label: 'Partial recorded lower bound', data: partial, showLine: false, spanGaps: false,
+        datasets.push({label: i18nText('Partial recorded lower bound'), data: partial, showLine: false, spanGaps: false,
             pointBackgroundColor: '#fff', pointBorderColor: pointColors, pointStyle, pointBorderWidth: 2, pointRadius: 5,
             pointLabels: labels.map((day, index) => {
                 const row = rows.get(day.format('YYYY-MM-DD'));
-                return partial[index] == null ? null : `≥${partial[index]} ${field.unit} (${nutrientCoverage(row, field).foodsWithValues}/${row.nutrients.totalFoods} foods${row.nutrients.mealsWithoutFoods ? `; ${row.nutrients.mealsWithoutFoods} meal(s) without foods` : ''}${nutrientCoverage(row, field).estimatedFoods ? '; includes estimates' : ''})${chartStatusLabel(row, field, targets)}`;
+                return partial[index] == null ? null : `≥${displayNumber(partial[index], {useGrouping: false})} ${field.unit} (${coverageLabel(row, field)})${chartStatusLabel(row, field, targets)}`;
             })});
     }
-    return {labels: labels.map(day => day.format('D MMM')), datasets};
+    return {labels: labels.map(day => localizedDay(day).format('D MMM')), datasets};
 }
 
 function chartStatusLabel(row, field, targets) {
@@ -202,19 +222,19 @@ export function nutrientChartRows(summaries, from, to, field, targets = null) {
     return Array.from({length: days}, (_, i) => {
         const day = dayjs(from).add(i, 'day');
         const item = rows.get(day.format('YYYY-MM-DD'));
-        if (!item) return {date: day.format('YYYY-MM-DD'), description: 'no daily total recorded'};
-        if (!item.completed) return {date: day.format('YYYY-MM-DD'), description: 'day not marked complete'};
+        if (!item) return {date: day.format('YYYY-MM-DD'), description: i18nText('no daily total recorded')};
+        if (!item.completed) return {date: day.format('YYYY-MM-DD'), description: i18nText('day not marked complete')};
         if (['fiberGrams', 'saltGrams'].includes(field.key) && nutrientValue(item, field) != null && !isNutrientCovered(item, field)) {
-            const coverage = nutrientCoverage(item, field);
-            return {date: day.format('YYYY-MM-DD'), description: `≥${nutrientValue(item, field)} ${field.unit} partial lower bound (${coverage.foodsWithValues}/${item.nutrients.totalFoods} foods${item.nutrients.mealsWithoutFoods ? `; ${item.nutrients.mealsWithoutFoods} meal(s) without foods` : ''}${coverage.estimatedFoods ? '; includes estimates' : ''})${chartStatusLabel(item, field, targets)}`};
+            const value = displayNumber(nutrientValue(item, field), {useGrouping: false});
+            return {date: day.format('YYYY-MM-DD'), description: i18nText('≥{0} {1} partial lower bound ({2}){3}', value, field.unit, coverageLabel(item, field), chartStatusLabel(item, field, targets))};
         }
         if (!isNutrientCovered(item, field)) {
             const nutrients = item.nutrients;
             const coverage = nutrientCoverage(item, field);
-            return {date: day.format('YYYY-MM-DD'), description: field.kind === 'macro' ? 'incomplete macros'
-                : `incomplete nutrient coverage (${coverage?.foodsWithValues ?? 0}/${nutrients?.totalFoods ?? 0} foods; ${nutrients?.mealsWithoutFoods ?? 0} meals without foods)`};
+            return {date: day.format('YYYY-MM-DD'), description: field.kind === 'macro' ? i18nText('incomplete macros')
+                : i18nText('incomplete nutrient coverage ({0}/{1} foods; {2} meals without foods)', coverage?.foodsWithValues ?? 0, nutrients?.totalFoods ?? 0, nutrients?.mealsWithoutFoods ?? 0)};
         }
-        return {date: day.format('YYYY-MM-DD'), description: `${nutrientValue(item, field)} ${field.unit}${nutrientCoverage(item, field)?.estimatedFoods ? ' (includes estimates)' : ''}${chartStatusLabel(item, field, targets)}`};
+        return {date: day.format('YYYY-MM-DD'), description: recordedValue(item, field, targets)};
     });
 }
 

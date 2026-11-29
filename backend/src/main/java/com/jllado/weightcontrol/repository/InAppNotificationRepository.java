@@ -15,7 +15,11 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface InAppNotificationRepository extends JpaRepository<InAppNotification, Long> {
-    List<InAppNotification> findByRescheduledTrueAndRescheduleDeliveredFalseAndDismissedAtIsNullAndAvailableAtLessThanEqual(OffsetDateTime availableAt);
+    @Query("""
+        select n from InAppNotification n where n.user.accessRole = OWNER and n.rescheduled = true
+        and n.rescheduleDelivered = false and n.dismissedAt is null and n.availableAt <= :availableAt
+        """)
+    List<InAppNotification> findDueOwnerReschedules(OffsetDateTime availableAt);
     Optional<InAppNotification> findByUserAndDeduplicationKey(User user, String deduplicationKey);
     List<InAppNotification> findByUserAndTypeAndDismissedAtIsNull(User user, InAppNotificationType type);
     Optional<InAppNotification> findByIdAndUser(Long id, User user);

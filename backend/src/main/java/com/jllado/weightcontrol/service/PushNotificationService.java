@@ -1,5 +1,7 @@
 package com.jllado.weightcontrol.service;
 
+import com.jllado.weightcontrol.util.DeliveryLanguage;
+import com.jllado.weightcontrol.domain.AccessRole;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jllado.weightcontrol.api.dto.PushDtos.ReleaseNotificationRequest;
@@ -114,7 +116,7 @@ public class PushNotificationService {
     public void sendTest(User user, String endpoint) {
         requireEnabled();
         PushSubscription subscription = requireOwned(user, endpoint);
-        int status = gateway.send(subscription, testPayload(), TEST_TTL_SECONDS);
+        int status = gateway.send(subscription, testPayload(DeliveryLanguage.forLanguage(user.getLanguage())), TEST_TTL_SECONDS);
         if (isExpired(status)) {
             subscriptionRepository.delete(subscription);
             throw new BadRequestException("Push subscription is no longer valid");
@@ -154,11 +156,11 @@ public class PushNotificationService {
     public void sendAppUpdate(ReleaseNotificationRequest request) {
         requireEnabled();
         OffsetDateTime availableAt = ZonedDateTime.now(DateTimes.USER_ZONE).toOffsetDateTime();
-        Map<Long, List<PushSubscription>> subscriptionsByUser = subscriptionRepository.findAll().stream()
+        Map<Long, List<PushSubscription>> subscriptionsByUser = subscriptionRepository.findByUserAccessRole(AccessRole.OWNER).stream()
             .collect(java.util.stream.Collectors.groupingBy(subscription -> subscription.getUser().getId()));
-        userRepository.findAll().forEach(user -> {
+        userRepository.findByAccessRoleAndAccessRevokedFalse(AccessRole.OWNER).forEach(user -> {
             var notification = inAppNotificationService.recordAppUpdate(user, request.commitSha(), request.featureName(), availableAt);
-            String payload = appUpdatePayload(request.featureName(), notification.getId());
+            String payload = appUpdatePayload(request.featureName(), notification.getId(), DeliveryLanguage.forLanguage(user.getLanguage()));
             subscriptionsByUser.getOrDefault(user.getId(), List.of())
                 .forEach(subscription -> deliverScheduled(subscription, payload, APP_UPDATE_TTL_SECONDS));
         });
@@ -166,7 +168,7 @@ public class PushNotificationService {
 
     public void sendWeeklySummaryReminder(InAppNotification notification) {
         if (!properties.push().enabled()) return;
-        PendingNotificationResponse response = PendingNotificationResponse.from(notification);
+        PendingNotificationResponse response = PendingNotificationResponse.from(notification, DeliveryLanguage.forLanguage(notification.getUser().getLanguage()));
         String payload = serialize(new PushPayload(response.title(), response.message(), response.actionUrl(),
             "weekly-summary-reminder-" + notification.getId(), null, dismissUrl(notification.getId()), notification.getId()));
         subscriptionRepository.findByUserId(notification.getUser().getId())
@@ -214,9 +216,9 @@ public class PushNotificationService {
         OffsetDateTime now = ZonedDateTime.now(DateTimes.USER_ZONE).toOffsetDateTime();
         Map<Long, List<PushSubscription>> subscriptionsByUser = enabledSubscriptionsByUser();
         for (InAppNotification notification : inAppNotificationService.findDueRescheduled(now)) {
-            PendingNotificationResponse response = PendingNotificationResponse.from(notification);
+            PendingNotificationResponse response = PendingNotificationResponse.from(notification, DeliveryLanguage.forLanguage(notification.getUser().getLanguage()));
             String payload = serialize(new PushPayload(response.title(), response.message(), response.actionUrl(),
-                "rescheduled-reminder-" + notification.getId(), snoozeUrl(notification), dismissUrl(notification.getId()), notification.getId()));
+                "rescheduled-reminder-" + notification.getId(), snoozeUrl(notification), dismissUrl(notification.getId()), notification.getId(), notification.getUser().getLanguage()));
             deliverReminder(subscriptionsByUser.get(notification.getUser().getId()), payload);
             inAppNotificationService.markRescheduledDelivered(notification);
         }
@@ -226,19 +228,19 @@ public class PushNotificationService {
         LocalTime reminderTime = time.truncatedTo(ChronoUnit.MINUTES);
         OffsetDateTime availableAt = ZonedDateTime.of(date, reminderTime, DateTimes.USER_ZONE).toOffsetDateTime();
         Map<Long, List<PushSubscription>> subscriptionsByUser = enabledSubscriptionsByUser();
-        for (User user : userRepository.findAll()) {
+        for (User user : userRepository.findByAccessRoleAndAccessRevokedFalse(AccessRole.OWNER)) {
             MoodPeriod period = reminderPeriod(user, reminderTime);
             if (period == null) {
                 continue;
             }
             if (!moodRepository.existsByUserAndMoodDateAndPeriod(user, date, period)) {
                 var notification = inAppNotificationService.recordMoodReminder(user, period, date, availableAt);
-                String moodPayload = moodPayload(period, date, notification.getId());
+                String moodPayload = moodPayload(period, date, notification.getId(), DeliveryLanguage.forLanguage(user.getLanguage()));
                 deliverReminder(subscriptionsByUser.get(user.getId()), moodPayload);
             }
             if (!backPainEpisodeRepository.existsByUserAndEpisodeDateAndPeriod(user, date, period)) {
                 var notification = inAppNotificationService.recordBackReminder(user, period, date, availableAt);
-                String backPayload = backPayload(period, date, notification.getId());
+                String backPayload = backPayload(period, date, notification.getId(), DeliveryLanguage.forLanguage(user.getLanguage()));
                 deliverReminder(subscriptionsByUser.get(user.getId()), backPayload);
             }
         }
@@ -252,13 +254,13 @@ public class PushNotificationService {
         LocalDate date = now.toLocalDate();
         LocalTime time = now.toLocalTime().truncatedTo(ChronoUnit.MINUTES);
         Map<Long, List<PushSubscription>> subscriptionsByUser = enabledSubscriptionsByUser();
-        for (RoutineReminder reminder : routineReminderRepository.findByReminderTime(time)) {
+        for (RoutineReminder reminder : routineReminderRepository.findOwnerReminders(time)) {
             if (reminder.getDay() != null && reminder.getDay() != date.getDayOfWeek()) continue;
             clearSnooze(reminder);
             deliverRoutineReminder(reminder, date, now.toOffsetDateTime(), subscriptionsByUser);
         }
         OffsetDateTime startOfDay = DateTimes.startOfDay(date);
-        for (RoutineReminder reminder : routineReminderRepository.findByReminderSnoozedUntilBetween(startOfDay, now.toOffsetDateTime())) {
+        for (RoutineReminder reminder : routineReminderRepository.findSnoozedOwnerReminders(startOfDay, now.toOffsetDateTime())) {
             clearSnooze(reminder);
             deliverRoutineReminder(reminder, date, now.toOffsetDateTime(), subscriptionsByUser);
         }
@@ -298,7 +300,7 @@ public class PushNotificationService {
         if (!properties.push().enabled()) {
             return Map.of();
         }
-        return subscriptionRepository.findAll().stream()
+        return subscriptionRepository.findByUserAccessRole(AccessRole.OWNER).stream()
             .collect(java.util.stream.Collectors.groupingBy(
                 subscription -> subscription.getUser().getId(),
                 LinkedHashMap::new,
@@ -347,19 +349,19 @@ public class PushNotificationService {
         String url = "/?routineReminderId=" + routine.getId() + "&routineReminderDate=" + date;
         url += "&routineReminderScheduleId=" + reminder.getId() + "&notificationId=" + notificationId;
         String snoozeUrl = "/api/routines/" + routine.getId() + "/reminders/" + reminder.getId() + "/snooze";
-        return serialize(new PushPayload("Routine reminder", routine.getName(), url, "routine-reminder-" + routine.getId(), snoozeUrl, dismissUrl(notificationId), notificationId));
+        return serialize(new PushPayload(DeliveryLanguage.forLanguage(routine.getUser().getLanguage()).text("Routine reminder"), routine.getName(), url, "routine-reminder-" + routine.getId(), snoozeUrl, dismissUrl(notificationId), notificationId, routine.getUser().getLanguage()));
     }
 
-    private String moodPayload(MoodPeriod period, LocalDate date, Long notificationId) {
+    private String moodPayload(MoodPeriod period, LocalDate date, Long notificationId, DeliveryLanguage copy) {
         String label = periodLabel(period);
         String url = "/?checkInReminder=mood&checkInPeriod=" + period + "&checkInReminderDate=" + date + "&notificationId=" + notificationId;
-        return serialize(new PushPayload(label + " mood reminder", "Record your " + label.toLowerCase() + " mood.", url, "mood-reminder-" + period, snoozeUrl(notificationId), dismissUrl(notificationId), notificationId));
+        return serialize(new PushPayload(copy.text(label + " mood reminder"), copy.text("Record your " + label.toLowerCase(java.util.Locale.ROOT) + " mood."), url, "mood-reminder-" + period, snoozeUrl(notificationId), dismissUrl(notificationId), notificationId, copy.code()));
     }
 
-    private String backPayload(MoodPeriod period, LocalDate date, Long notificationId) {
+    private String backPayload(MoodPeriod period, LocalDate date, Long notificationId, DeliveryLanguage copy) {
         String label = periodLabel(period);
         String url = "/?checkInReminder=back&checkInPeriod=" + period + "&checkInReminderDate=" + date + "&notificationId=" + notificationId;
-        return serialize(new PushPayload(label + " back reminder", "Record how your back feels, including no pain.", url, "back-reminder-" + period, snoozeUrl(notificationId), dismissUrl(notificationId), notificationId));
+        return serialize(new PushPayload(copy.text(label + " back reminder"), copy.text("Record how your back feels, including no pain."), url, "back-reminder-" + period, snoozeUrl(notificationId), dismissUrl(notificationId), notificationId, copy.code()));
     }
 
     private String snoozeUrl(Long notificationId) {
@@ -384,13 +386,13 @@ public class PushNotificationService {
         };
     }
 
-    private String testPayload() {
-        return serialize(new PushPayload("Notification test", "Notifications are working.", "/", "routine-reminder-test", null, null, null));
+    private String testPayload(DeliveryLanguage copy) {
+        return serialize(new PushPayload(copy.text("Notification test"), copy.text("Notifications are working."), "/", "routine-reminder-test", null, null, null));
     }
 
-    private String appUpdatePayload(String featureName, Long notificationId) {
+    private String appUpdatePayload(String featureName, Long notificationId, DeliveryLanguage copy) {
         return serialize(new PushPayload(
-            "Weight Control update available",
+            copy.text("Weight Control update available"),
             featureName,
             "/",
             "weight-control-update",
@@ -450,6 +452,10 @@ public class PushNotificationService {
         return "/api/notifications/" + notificationId + "/dismiss";
     }
 
-    private record PushPayload(String title, String body, String url, String tag, String snoozeUrl, String dismissUrl, Long notificationId) {
+    private record PushPayload(String title, String body, String url, String tag, String snoozeUrl, String dismissUrl, Long notificationId,
+                               @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) String language) {
+        private PushPayload(String title, String body, String url, String tag, String snoozeUrl, String dismissUrl, Long notificationId) {
+            this(title, body, url, tag, snoozeUrl, dismissUrl, notificationId, null);
+        }
     }
 }

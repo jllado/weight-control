@@ -3,45 +3,47 @@
     <div class="action-card-heading">
       <div>
         <h3>{{ attempt.wording }}</h3>
-        <p v-if="!compact" class="action-source">{{ attempt.sourceLabel || 'Custom action' }}</p>
+        <p v-if="!compact" class="action-source">{{ attempt.sourceLabel || $t('Custom action') }}</p>
       </div>
-      <CompactAction v-if="!compact && !readOnly" icon="pi pi-pencil" :aria-label="'Edit ' + attempt.wording" @click="$emit('edit', attempt)" />
+      <CompactAction v-if="!compact && !readOnly" icon="pi pi-pencil" :aria-label="$t('Edit ') + attempt.wording" @click="$emit('edit', attempt)" />
     </div>
-    <div class="action-progress"><strong>{{ attempt.streak }} / {{ attempt.targetDays }}</strong> consecutive days<span v-if="attempt.status === 'SCHEDULED'"> · Starts {{ attempt.startDate }}</span><span v-else> · {{ statusLabel }}</span></div>
-    <ProgressBar :value="attempt.percentage" :showValue="false" :aria-label="attempt.percentage + '% of target'" />
-    <div v-if="!compact" class="action-days" aria-label="Recent check-ins">
+    <div class="action-progress"><strong>{{ attempt.streak }} / {{ attempt.targetDays }}</strong> {{ $t('consecutive days') }}<span v-if="attempt.status === 'SCHEDULED'"> {{ $t('· Starts') }} {{ attempt.startDate }}</span><span v-else> · {{ statusLabel }}</span></div>
+    <ProgressBar :value="attempt.percentage" :showValue="false" :aria-label="attempt.percentage + $t('% of target')" />
+    <div v-if="!compact" class="action-days" :aria-label="$t('Recent check-ins')">
       <div v-for="day in recentDays" :key="day.date" :class="{'action-day--checked': day.checked}"><span>{{ day.label }}</span><strong>{{ day.checked ? '✓' : '—' }}</strong></div>
     </div>
     <div class="action-card-footer">
-      <span>{{ attempt.checked ? 'Checked' : attempt.status === 'SCHEDULED' ? 'Scheduled' : 'Not checked' }}</span>
+      <span>{{ attempt.checked ? $t('Checked') : attempt.status === 'SCHEDULED' ? $t('Scheduled') : $t('Not checked') }}</span>
       <div class="action-group action-group--compact">
-        <CompactAction v-if="canCheck" :icon="attempt.checked ? 'pi pi-undo' : 'pi pi-plus'" :aria-label="(attempt.checked ? 'Undo ' : 'Complete ') + attempt.wording" :class="attempt.checked ? 'p-button-warning' : 'p-button-success'" :action="() => check(date, !attempt.checked)" />
-        <CompactAction v-if="!compact && !readOnly && ['ACTIVE', 'SCHEDULED'].includes(attempt.status)" icon="pi pi-stop" :aria-label="'Stop ' + attempt.wording" @click="showStop = true" />
-        <CompactAction v-if="!compact && !readOnly && ['STOPPED', 'COMPLETED'].includes(attempt.status)" icon="pi pi-refresh" :aria-label="'Start again: ' + attempt.wording" @click="$emit('restart', attempt)" />
+        <CompactAction v-if="canCheck" :icon="attempt.checked ? 'pi pi-undo' : 'pi pi-plus'" :aria-label="(attempt.checked ? $t('Undo ') : $t('Complete ')) + attempt.wording" :class="attempt.checked ? 'p-button-warning' : 'p-button-success'" :action="() => check(date, !attempt.checked)" />
+        <CompactAction v-if="!compact && !readOnly && ['ACTIVE', 'SCHEDULED'].includes(attempt.status)" icon="pi pi-stop" :aria-label="$t('Stop ') + attempt.wording" @click="showStop = true" />
+        <CompactAction v-if="!compact && !readOnly && ['STOPPED', 'COMPLETED'].includes(attempt.status)" icon="pi pi-refresh" :aria-label="$t('Start again: ') + attempt.wording" @click="$emit('restart', attempt)" />
       </div>
     </div>
     <details v-if="!compact" class="action-history">
-      <summary>View check-ins</summary>
-      <p>Best streak: {{ attempt.bestStreak }} days<span v-if="attempt.stoppedDate"> · Stopped {{ attempt.stoppedDate }}</span><span v-if="attempt.completedDate"> · Completed {{ attempt.completedDate }}</span></p>
-      <p v-if="!attempt.checkinDates.length">No check-ins yet.</p>
+      <summary>{{ $t('View check-ins') }}</summary>
+      <p>{{ $t('Best streak:') }} {{ attempt.bestStreak }} {{ $t('days') }}<span v-if="attempt.stoppedDate"> {{ $t('· Stopped') }} {{ attempt.stoppedDate }}</span><span v-if="attempt.completedDate"> {{ $t('· Completed') }} {{ attempt.completedDate }}</span></p>
+      <p v-if="!attempt.checkinDates.length">{{ $t('No check-ins yet.') }}</p>
       <ul v-else><li v-for="day in attempt.checkinDates" :key="day">{{ day }} ✓</li></ul>
-      <template v-if="!readOnly"><label :for="'correction-' + attempt.id">Check-in date</label>
+      <template v-if="!readOnly"><label :for="'correction-' + attempt.id">{{ $t('Check-in date') }}</label>
       <div class="correction-row">
         <InputText :id="'correction-' + attempt.id" v-model="correctionDate" type="date" :min="attempt.startDate" :max="correctionMax" />
-        <CompactAction :icon="correctionChecked ? 'pi pi-undo' : 'pi pi-plus'" :aria-label="(correctionChecked ? 'Undo check-in for ' : 'Complete check-in for ') + correctionDate" :disabled="!correctionAllowed" :class="correctionChecked ? 'p-button-warning' : 'p-button-success'" :action="() => check(correctionDate, !correctionChecked)" />
+        <CompactAction :icon="correctionChecked ? 'pi pi-undo' : 'pi pi-plus'" :aria-label="(correctionChecked ? $t('Undo check-in for ') : $t('Complete check-in for ')) + correctionDate" :disabled="!correctionAllowed" :class="correctionChecked ? 'p-button-warning' : 'p-button-success'" :action="() => check(correctionDate, !correctionChecked)" />
       </div></template>
     </details>
-    <Dialog v-model:visible="showStop" appendTo="body" modal header="Stop this attempt?" :closable="!stopping" :closeOnEscape="!stopping" :style="{width: 'min(28rem, calc(100vw - 2rem))'}">
-      <p>Stopping preserves this attempt and its check-ins in History. Starting again creates an independent attempt.</p>
+    <Dialog v-model:visible="showStop" appendTo="body" modal :header="$t('Stop this attempt?')" :closable="!stopping" :closeOnEscape="!stopping" :style="{width: 'min(28rem, calc(100vw - 2rem))'}">
+      <p>{{ $t('Stopping preserves this attempt and its check-ins in History. Starting again creates an independent attempt.') }}</p>
       <template #footer><div class="action-group">
-        <Button label="Cancel" class="p-button-text" :disabled="stopping" @click="showStop = false" />
-        <ActionButton label="Stop action" :action="stop" :loading="stopping" />
+        <Button :label="$t('Cancel')" class="p-button-text" :disabled="stopping" @click="showStop = false" />
+        <ActionButton :label="$t('Stop action')" :action="stop" :loading="stopping" />
       </div></template>
     </Dialog>
   </article>
 </template>
 
 <script>
+import {t as i18nText} from '../i18n/language.js';
+
 import dayjs from 'dayjs';
 import actionService, {actionToday} from '../services/ActionService';
 export default {
@@ -49,7 +51,7 @@ export default {
   emits: ['changed', 'edit', 'restart'],
   data() { return {correctionDate: this.date, showStop: false, stopping: false}; },
   computed: {
-    statusLabel() { return {ACTIVE: 'Active', COMPLETED: 'Completed', STOPPED: 'Stopped', SCHEDULED: 'Scheduled'}[this.attempt.status]; },
+    statusLabel() { return {ACTIVE: i18nText('Active'), COMPLETED: i18nText('Completed'), STOPPED: i18nText('Stopped'), SCHEDULED: i18nText('Scheduled')}[this.attempt.status]; },
     canCheck() { return !this.readOnly && this.date >= this.attempt.startDate && (!this.attempt.stoppedDate || this.date <= this.attempt.stoppedDate) && (!this.attempt.completedDate || this.date <= this.attempt.completedDate || this.attempt.checked); },
     correctionMax() { return this.attempt.stoppedDate || actionToday(); },
     correctionChecked() { return this.attempt.checkinDates.includes(this.correctionDate); },

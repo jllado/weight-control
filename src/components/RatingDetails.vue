@@ -3,7 +3,7 @@
   <Dialog v-if="visible" :visible="true" appendTo="body" :header="title" modal :style="{width: 'min(36rem, 95vw)'}" @update:visible="close">
     <div class="rating-details"><slot /></div>
     <template #footer>
-      <div class="action-group"><Button label="Close" icon="pi pi-times" class="p-button-secondary" @click="close" /></div>
+      <div class="action-group"><Button :label="$t('Close')" icon="pi pi-times" class="p-button-secondary" @click="close" /></div>
     </template>
   </Dialog>
 </template>

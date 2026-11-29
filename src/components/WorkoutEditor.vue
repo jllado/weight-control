@@ -1,70 +1,70 @@
 <template>
-  <Dialog header="New workout" appendTo="body" v-model:visible="starterVisible" :closeOnEscape="!starterSourceOverlayOpen" :modal="true" :style="{width: 'min(520px, 96vw)'}" @after-hide="starterHidden">
+  <Dialog :header="$t('New workout')" appendTo="body" v-model:visible="starterVisible" :closeOnEscape="!starterSourceOverlayOpen" :modal="true" :style="{width: 'min(520px, 96vw)'}" @after-hide="starterHidden">
     <WorkoutSourcePicker idPrefix="workout-start" @overlay-change="starterSourceOverlays[$event.kind] = $event.visible" :modelValue="selectedWorkoutSource" :previousOptions="previousSourceOptions" :plannedOptions="plannedSourceOptions" :previousLoading="previousLoading" :plannedLoading="planLoading" :previousError="previousError" :plannedError="planError" @update:modelValue="chooseWorkoutSource" @retry="retryWorkoutSource" />
-    <template #footer><div class="action-group"><Button label="Continue" icon="pi pi-arrow-right" @click="continueStarter" /><Button label="Cancel" class="p-button-secondary" @click="starterVisible = false" /></div></template>
+    <template #footer><div class="action-group"><Button :label="$t('Continue')" icon="pi pi-arrow-right" @click="continueStarter" /><Button :label="$t('Cancel')" class="p-button-secondary" @click="starterVisible = false" /></div></template>
   </Dialog>
-  <Dialog id="workout-form" appendTo="body" :header="planning ? 'Planned workout' : 'Workout'" v-model:visible="display_modal" :closeOnEscape="guided_edit && !saving && !phaseRemoval && !stretchingPicker && !editorOverlayOpen && !editorPictureOpen" :closable="guided_edit && !saving" @update:visible="!$event && guided_edit && close_modal()" :modal="true" :style="{width: 'min(960px, 96vw)'}">
+  <Dialog id="workout-form" appendTo="body" :header="planning ? $t('Planned workout') : $t('Workout')" v-model:visible="display_modal" :closeOnEscape="guided_edit && !saving && !phaseRemoval && !stretchingPicker && !editorOverlayOpen && !editorPictureOpen" :closable="guided_edit && !saving" @update:visible="!$event && guided_edit && close_modal()" :modal="true" :style="{width: 'min(960px, 96vw)'}">
     <SaveFields :saving="saving">
     <br>
     <div class="p-fluid">
       <div v-if="!planning && !fixed_date" class="p-field p-mb-4">
         <span class="p-float-label">
           <Calendar inputId="workout-date" :inputProps="validationAttrs(workout_errors.workoutDate, 'workout-date-error')" :disabled="!!timerDraft" v-model="workout_form.workoutDate" dateFormat="dd/mm/yy" appendTo="body" :maxDate="max_date" />
-          <label for="workout-date">Date</label>
+          <label for="workout-date">{{ $t('Date') }}</label>
         </span>
         <span v-if="workout_errors.workoutDate" id="workout-date-error" class="error" data-workout-error data-error-target="workout-date">{{ workout_errors.workoutDate }}</span>
       </div>
       <div v-if="planning" class="p-field p-mb-4">
-        <label for="planned-session-name" class="p-d-block p-mb-2">Session name (optional)</label>
+        <label for="planned-session-name" class="p-d-block p-mb-2">{{ $t('Session name (optional)') }}</label>
         <input id="planned-session-name" v-model="workout_form.plannedSessionName" maxlength="100" class="p-inputtext p-component" />
       </div>
       <div class="workout-sauna-toggle p-mb-3">
         <Checkbox inputId="workout-sauna-session" v-model="workout_form.saunaSession" :binary="true" @change="toggleSauna" />
-        <label for="workout-sauna-session">Sauna session</label>
+        <label for="workout-sauna-session">{{ $t('Sauna session') }}</label>
       </div>
       <SaunaRoundsEditor :invalidRoundIndex="invalidSaunaRound" :validationError="workout_errors.saunaRoundsMinutes" errorId="workout-sauna-error" v-if="workout_form.saunaSession" idPrefix="workout-sauna-round" v-model="workout_form.saunaRoundsMinutes" :plannedRounds="planning ? null : workout_form.plannedSaunaRoundsMinutes" />
       <p v-if="workout_errors.saunaRoundsMinutes && invalidSaunaRound < 0" id="workout-sauna-error" tabindex="-1" role="alert" class="error" data-workout-error data-error-target="workout-sauna-error">{{ workout_errors.saunaRoundsMinutes }}</p>
       <div v-if="planning" class="p-field p-mb-4">
-        <label for="planned-preload-workout" class="p-d-block p-mb-2">Use completed workout</label>
-        <Dropdown inputId="planned-preload-workout" aria-label="Use completed workout" v-model="selected_preload_workout_id" :options="preload_options" optionLabel="label" optionValue="id" placeholder="Select a workout" class="workout-preload" :disabled="planningPreloadsLoading || !!planningPreloadsError || !preload_options.length" @change="preloadWorkout">
+        <label for="planned-preload-workout" class="p-d-block p-mb-2">{{ $t('Use completed workout') }}</label>
+        <Dropdown inputId="planned-preload-workout" :aria-label="$t('Use completed workout')" v-model="selected_preload_workout_id" :options="preload_options" optionLabel="label" optionValue="id" :placeholder="$t('Select a workout')" class="workout-preload" :disabled="planningPreloadsLoading || !!planningPreloadsError || !preload_options.length" @change="preloadWorkout">
           <template #option="{option}"><span class="workout-preload-option">{{ option.label }}</span></template>
         </Dropdown>
-        <p v-if="planningPreloadsLoading" role="status">Loading completed workouts…</p>
-        <p v-else-if="planningPreloadsError" role="alert" class="error">{{ planningPreloadsError }} <Button label="Retry" class="p-button-text" @click="loadPlanningPreloads" /></p>
-        <p v-else-if="!preload_options.length">No completed workouts yet.</p>
+        <p v-if="planningPreloadsLoading" role="status">{{ $t('Loading completed workouts…') }}</p>
+        <p v-else-if="planningPreloadsError" role="alert" class="error">{{ planningPreloadsError }} <Button :label="$t('Retry')" class="p-button-text" @click="loadPlanningPreloads" /></p>
+        <p v-else-if="!preload_options.length">{{ $t('No completed workouts yet.') }}</p>
       </div>
-      <p v-if="pendingGuidedSets" role="status">Review unfinished planned sets before saving.</p>
-      <section v-if="guided_edit && !guided_review" aria-label="Recorded workout timing" class="p-mb-4"><strong>Recorded workout timing</strong><p>Phase totals remain unchanged while editing exercise content.</p><ul><li v-for="phase in durationPhases" :key="phase.key">{{ phase.label }}: {{ workout_form[phase.key] ?? 0 }} min</li><li>Total: {{ sessionDuration ?? 0 }} min</li></ul></section>
+      <p v-if="pendingGuidedSets" role="status">{{ $t('Review unfinished planned sets before saving.') }}</p>
+      <section v-if="guided_edit && !guided_review" :aria-label="$t('Recorded workout timing')" class="p-mb-4"><strong>{{ $t('Recorded workout timing') }}</strong><p>{{ $t('Phase totals remain unchanged while editing exercise content.') }}</p><ul><li v-for="phase in durationPhases" :key="phase.key">{{ phase.label }}: {{ workout_form[phase.key] ?? 0 }} min</li><li>{{ $t('Total:') }} {{ sessionDuration ?? 0 }} min</li></ul></section>
       <WorkoutPhaseTimers v-if="!planning && !guided_edit" :draft="timerDraft" @start="startTimer" @stop="stopTimer" />
       <p v-if="timerError && !guided_edit" class="error" role="alert">{{ timerError }}</p>
-      <p v-if="legacyTiming && !guided_edit" class="p-mb-3">Earlier training time may include cardio. New cardio time is recorded separately.</p>
-      <section v-if="!planning && (!guided_edit || guided_review)" aria-label="Workout timing" class="p-mb-4">
+      <p v-if="legacyTiming && !guided_edit" class="p-mb-3">{{ $t('Earlier training time may include cardio. New cardio time is recorded separately.') }}</p>
+      <section v-if="!planning && (!guided_edit || guided_review)" :aria-label="$t('Workout timing')" class="p-mb-4">
         <div class="p-grid">
           <div class="p-col-12 p-md-6 p-field">
-            <label for="workout-start-time">Start time (optional)</label>
+            <label for="workout-start-time">{{ $t('Start time (optional)') }}</label>
             <Calendar :pt="timingCalendarPassThrough" inputId="workout-start-time" @show="editorOverlays.startTime = true" @hide="editorOverlays.startTime = false" :disabled="timerRunning" v-model="workout_form.startTime" appendTo="body" :timeOnly="true" hourFormat="24" showButtonBar />
           </div>
           <div class="p-col-12 p-md-6 p-field">
-            <label for="workout-duration">Duration (min){{ workout_form.breakdown ? '' : ' (optional)' }}</label>
+            <label for="workout-duration">{{ $t('Duration (min)') }}{{ workout_form.breakdown ? '' : $t(' (optional)') }}</label>
             <InputNumber inputId="workout-duration" :inputProps="validationAttrs(!invalidDurationPhase && workout_errors.durationMinutes, 'workout-duration-error')" :modelValue="sessionDuration" @update:modelValue="workout_form.durationMinutes = $event; workout_errors.durationMinutes = null" :readonly="workout_form.breakdown" :min="1" :useGrouping="false" />
             <span v-if="workout_errors.durationMinutes && !invalidDurationPhase" id="workout-duration-error" class="error" role="alert" data-workout-error :data-error-target="durationErrorTarget">{{ workout_errors.durationMinutes }}</span>
           </div>
         </div>
         <div v-if="endTimeAvailable" class="p-field p-mb-3">
-          <label for="workout-end-time">End time</label>
+          <label for="workout-end-time">{{ $t('End time') }}</label>
           <Calendar :pt="timingCalendarPassThrough" inputId="workout-end-time" @show="editorOverlays.endTime = true" @hide="editorOverlays.endTime = false" :modelValue="effectiveEndTime" :inputProps="endTimeInputProps()" :disabled="timerRunning" appendTo="body" dateFormat="dd/mm/yy" :showTime="true" hourFormat="24" showButtonBar @update:modelValue="setEndTime" />
-          <small id="workout-end-time-help">Calculated from the start time and duration by default. It must be at least the full duration after the start.</small>
+          <small id="workout-end-time-help">{{ $t('Calculated from the start time and duration by default. It must be at least the full duration after the start.') }}</small>
           <span v-if="workout_errors.endTime" id="workout-end-time-error" class="error" role="alert" data-workout-error data-error-target="workout-end-time">{{ workout_errors.endTime }}</span>
         </div>
         <div v-if="!guided_review" class="workout-breakdown-toggle">
           <Checkbox inputId="workout-breakdown" :disabled="!!timerDraft" v-model="workout_form.breakdown" :binary="true" @change="toggleDurationBreakdown" />
-          <label for="workout-breakdown">Break down duration</label>
+          <label for="workout-breakdown">{{ $t('Break down duration') }}</label>
         </div>
         <template v-if="workout_form.breakdown">
-          <p class="p-mt-2 p-mb-2">Include rest in each phase. Enter zero for phases you skipped.</p>
+          <p class="p-mt-2 p-mb-2">{{ $t('Include rest in each phase. Enter zero for phases you skipped.') }}</p>
           <div class="p-grid">
             <div v-for="phase in durationPhases" :key="phase.key" class="p-col-12 p-md-3 p-field">
-              <label :for="`workout-${phase.key}`">{{ phase.label }} (min)</label>
+              <label :for="`workout-${phase.key}`">{{ phase.label }} {{ $t('(min)') }}</label>
               <InputNumber :inputId="`workout-${phase.key}`" :inputProps="validationAttrs(durationErrorTarget === `workout-${phase.key}` && workout_errors.durationMinutes, 'workout-duration-error')" :disabled="timerRunning" :modelValue="workout_form[phase.key]" @update:modelValue="changePhaseMinutes(phase.key, $event)" :min="0" :useGrouping="false" />
               <span v-if="workout_errors.durationMinutes && invalidDurationPhase === phase.key" id="workout-duration-error" class="error" role="alert" data-workout-error :data-error-target="`workout-${phase.key}`">{{ workout_errors.durationMinutes }}</span>
             </div>
@@ -72,15 +72,15 @@
         </template>
       </section>
       <div class="p-field p-mb-4">
-        <label for="workout-editor-note" class="p-d-block p-mb-2">Note</label>
+        <label for="workout-editor-note" class="p-d-block p-mb-2">{{ $t('Note') }}</label>
         <textarea id="workout-editor-note" v-bind="validationAttrs(workout_errors.note, 'workout-note-error')" v-model="workout_form.note" rows="3" class="p-inputtext p-component workout-textarea" maxlength="500"></textarea>
         <span v-if="workout_errors.note" id="workout-note-error" class="error" data-workout-error data-error-target="workout-editor-note">{{ workout_errors.note }}</span>
       </div>
 
       <div class="superset-controls">
-        <Button label="Group as superset" icon="pi pi-link" class="p-button-outlined" :disabled="selectedSupersetLines.length < 2 || !selectedSupersetIsContiguous || !selectedSupersetCountsMatch" @click="groupSelectedAsSuperset" />
-        <span v-if="selectedSupersetLines.length >= 2 && !selectedSupersetCountsMatch" class="error" role="alert">Selected exercises need the same number of sets or intervals.</span>
-        <span v-if="selectedSupersetLines.length >= 2 && !selectedSupersetIsContiguous" class="error" role="alert">Move selected exercises together before grouping.</span>
+        <Button :label="$t('Group as superset')" icon="pi pi-link" class="p-button-outlined" :disabled="selectedSupersetLines.length < 2 || !selectedSupersetIsContiguous || !selectedSupersetCountsMatch" @click="groupSelectedAsSuperset" />
+        <span v-if="selectedSupersetLines.length >= 2 && !selectedSupersetCountsMatch" class="error" role="alert">{{ $t('Selected exercises need the same number of sets or intervals.') }}</span>
+        <span v-if="selectedSupersetLines.length >= 2 && !selectedSupersetIsContiguous" class="error" role="alert">{{ $t('Move selected exercises together before grouping.') }}</span>
       </div>
       <section v-for="group in exerciseGroups" :key="group.key" class="workout-exercise-group" :class="{'workout-exercise-group--primary': group.primary, 'workout-exercise-group--superset': group.categoryKey === null}" :aria-labelledby="`workout-exercise-group-${group.key}-heading`">
         <div class="workout-phase-header">
@@ -88,13 +88,13 @@
             <button type="button" :id="`workout-phase-toggle-${group.key}`" class="workout-exercise-group-toggle p-link" :aria-expanded="!collapsedExerciseGroups[group.collapseKey]" :aria-controls="`workout-exercise-group-${group.key}`" :aria-label="`${collapsedExerciseGroups[group.collapseKey] ? 'Expand' : 'Collapse'} ${group.label}, ${group.count ?? group.lines.length} ${(group.count ?? group.lines.length) === 1 ? group.countSingular : group.countPlural}`" @click="toggleExerciseGroup(group.collapseKey)">
               <span class="workout-exercise-group-identity">
                 <i :class="group.icon" class="workout-exercise-group-icon" aria-hidden="true"></i>
-                <span class="workout-exercise-group-label"><small v-if="group.primary && !group.parent">Training</small><strong>{{ group.label }}</strong></span>
+                <span class="workout-exercise-group-label"><small v-if="group.primary && !group.parent">{{ $t('Training') }}</small><strong>{{ group.label }}</strong></span>
               </span>
               <span class="workout-exercise-group-count">{{ group.count ?? group.lines.length }}</span>
               <i :class="collapsedExerciseGroups[group.collapseKey] ? 'pi pi-chevron-right' : 'pi pi-chevron-down'" class="workout-exercise-group-chevron" aria-hidden="true"></i>
             </button>
           </h3>
-          <CompactAction v-if="!planning && group.key === group.categoryKey && (group.count ?? group.lines.length)" :id="`workout-remove-phase-${group.key}`" icon="pi pi-trash" :aria-label="`Remove all from ${group.label}`" tooltip="Remove all" destructive @click="requestPhaseRemoval(group)" />
+          <CompactAction v-if="!planning && group.key === group.categoryKey && (group.count ?? group.lines.length)" :id="`workout-remove-phase-${group.key}`" icon="pi pi-trash" :aria-label="$t('Remove all from {0}', group.label)" :tooltip="$t('Remove all')" destructive @click="requestPhaseRemoval(group)" />
         </div>
         <div v-show="!collapsedExerciseGroups[group.collapseKey]" :id="`workout-exercise-group-${group.key}`" class="workout-exercise-group-lines">
           <template v-for="renderGroup in (group.parent ? group.children : [group])" :key="renderGroup.key">
@@ -108,31 +108,31 @@
               </h4>
             <div v-show="!group.parent || !collapsedExerciseGroups[renderGroup.collapseKey]" :id="`workout-exercise-group-${renderGroup.key}`" class="workout-exercise-subgroup-lines">
       <div v-for="({line, lineIndex}, groupIndex) in renderGroup.lines" :key="line.localId" class="workout-line-card p-mb-4">
-        <p v-if="line.supersetGroupId" class="superset-label"><i class="pi pi-link" aria-hidden="true"></i> Superset <span>{{ supersetRoundCount(line.supersetGroupId) }} {{ supersetRoundCount(line.supersetGroupId) === 1 ? 'round' : 'rounds' }}</span><CompactAction icon="pi pi-arrow-up" aria-label="Move superset up" :disabled="!canMoveSuperset(line.supersetGroupId, -1)" @click="moveSuperset(line.supersetGroupId, -1)" /><CompactAction icon="pi pi-arrow-down" aria-label="Move superset down" :disabled="!canMoveSuperset(line.supersetGroupId, 1)" @click="moveSuperset(line.supersetGroupId, 1)" /><Button label="Ungroup" class="p-button-text p-button-sm" @click="ungroup(line.supersetGroupId)" /></p>
+        <p v-if="line.supersetGroupId" class="superset-label"><i class="pi pi-link" aria-hidden="true"></i> {{ $t('Superset') }} <span>{{ supersetRoundCount(line.supersetGroupId) }} {{ supersetRoundCount(line.supersetGroupId) === 1 ? $t('round') : $t('rounds') }}</span><CompactAction icon="pi pi-arrow-up" :aria-label="$t('Move superset up')" :disabled="!canMoveSuperset(line.supersetGroupId, -1)" @click="moveSuperset(line.supersetGroupId, -1)" /><CompactAction icon="pi pi-arrow-down" :aria-label="$t('Move superset down')" :disabled="!canMoveSuperset(line.supersetGroupId, 1)" @click="moveSuperset(line.supersetGroupId, 1)" /><Button :label="$t('Ungroup')" class="p-button-text p-button-sm" @click="ungroup(line.supersetGroupId)" /></p>
         <div class="workout-line-header">
           <button type="button" class="workout-line-toggle p-link" :aria-expanded="!line.collapsed" :aria-controls="`workout-line-${line.localId}`" :aria-label="`${line.collapsed ? 'Expand' : 'Collapse'} ${lineTitle(line, lineIndex)}`" @click="line.collapsed = !line.collapsed">
             <i :class="line.collapsed ? 'pi pi-chevron-right' : 'pi pi-chevron-down'" aria-hidden="true"></i>
             <strong>{{ lineTitle(line, lineIndex) }}</strong>
           </button>
           <div class="workout-line-actions action-group action-group--compact">
-            <input v-model="selectedSupersetIds" type="checkbox" class="superset-select" :value="line.localId" :aria-label="`Select ${lineTitle(line, lineIndex)} for superset`" />
-            <CompactAction icon="pi pi-arrow-up" :aria-label="`Move exercise ${groupIndex + 1} up`" :disabled="!canMoveLine(lineIndex, -1) || !!line.supersetGroupId" @click="moveLine(lineIndex, renderGroup.categoryKey, -1)" />
-            <CompactAction icon="pi pi-arrow-down" :aria-label="`Move exercise ${groupIndex + 1} down`" :disabled="!canMoveLine(lineIndex, 1) || !!line.supersetGroupId" @click="moveLine(lineIndex, renderGroup.categoryKey, 1)" />
-            <CompactAction icon="pi pi-trash" :aria-label="`Delete exercise ${lineIndex + 1}`" @click="removeLine(lineIndex)" destructive />
+            <input v-model="selectedSupersetIds" type="checkbox" class="superset-select" :value="line.localId" :aria-label="$t('Select {0} for superset', lineTitle(line, lineIndex))" />
+            <CompactAction icon="pi pi-arrow-up" :aria-label="$t('Move exercise {0} up', groupIndex + 1)" :disabled="!canMoveLine(lineIndex, -1) || !!line.supersetGroupId" @click="moveLine(lineIndex, renderGroup.categoryKey, -1)" />
+            <CompactAction icon="pi pi-arrow-down" :aria-label="$t('Move exercise {0} down', groupIndex + 1)" :disabled="!canMoveLine(lineIndex, 1) || !!line.supersetGroupId" @click="moveLine(lineIndex, renderGroup.categoryKey, 1)" />
+            <CompactAction icon="pi pi-trash" :aria-label="$t('Delete exercise {0}', lineIndex + 1)" @click="removeLine(lineIndex)" destructive />
           </div>
         </div>
         <div v-show="!line.collapsed" :id="`workout-line-${line.localId}`" class="workout-line-content">
           <div class="p-grid">
             <div class="p-col-12 p-md-6">
-              <label :for="`exercise-${line.localId}`" class="p-d-block p-mb-2">Exercise</label>
-              <Dropdown :inputId="`exercise-${line.localId}`" @before-show="editorOverlays[`exercise-${line.localId}`] = true" @hide="editorOverlays[`exercise-${line.localId}`] = false" :inputProps="validationAttrs(line.errorField === 'exercise' && line.error, `line-error-${line.localId}`)" aria-label="Exercise" v-model="line.exerciseId" :options="availableExercises(line)" optionLabel="name" optionValue="id" placeholder="Select exercise" class="workout-exercise-picker" :panelStyle="{maxWidth: 'calc(100vw - 2rem)'}" @change="onExerciseChanged(line)">
+              <label :for="`exercise-${line.localId}`" class="p-d-block p-mb-2">{{ $t('Exercise') }}</label>
+              <Dropdown :inputId="`exercise-${line.localId}`" @before-show="editorOverlays[`exercise-${line.localId}`] = true" @hide="editorOverlays[`exercise-${line.localId}`] = false" :inputProps="validationAttrs(line.errorField === 'exercise' && line.error, `line-error-${line.localId}`)" :aria-label="$t('Exercise')" v-model="line.exerciseId" :options="availableExercises(line)" optionLabel="name" optionValue="id" :placeholder="$t('Select exercise')" class="workout-exercise-picker" :panelStyle="{maxWidth: 'calc(100vw - 2rem)'}" @change="onExerciseChanged(line)">
                 <template #option="{option}"><span class="workout-exercise-option"><img v-if="option.imageUrl" :src="option.imageUrl" alt="" loading="lazy" /><span>{{ option.name }}</span></span></template>
               </Dropdown>
               <span v-if="line.error" :id="`line-error-${line.localId}`" tabindex="-1" class="error" data-workout-error :data-error-target="line.errorField === 'exercise' ? `exercise-${line.localId}` : `line-error-${line.localId}`">{{ line.error }}</span>
             </div>
             <div class="p-col-12 p-md-6">
-              <label :for="`mode-${line.localId}`" class="p-d-block p-mb-2">Mode</label>
-              <Dropdown v-if="line.exerciseType === ExerciseType.STRETCHING" :inputId="`mode-${line.localId}`" @before-show="editorOverlays[`mode-${line.localId}`] = true" @hide="editorOverlays[`mode-${line.localId}`] = false" v-model="line.stretchingUnit" aria-label="Mode" :options="stretchingUnitOptions" optionLabel="label" optionValue="value" @change="changeStretchingUnit(line)" />
+              <label :for="`mode-${line.localId}`" class="p-d-block p-mb-2">{{ $t('Mode') }}</label>
+              <Dropdown v-if="line.exerciseType === ExerciseType.STRETCHING" :inputId="`mode-${line.localId}`" @before-show="editorOverlays[`mode-${line.localId}`] = true" @hide="editorOverlays[`mode-${line.localId}`] = false" v-model="line.stretchingUnit" :aria-label="$t('Mode')" :options="stretchingUnitOptions" optionLabel="label" optionValue="value" @change="changeStretchingUnit(line)" />
               <InputText v-else :id="`mode-${line.localId}`" :value="line.trackingMode ? trackingModeLabel(line.trackingMode) : ''" readonly />
             </div>
             <div class="p-col-12" v-if="line.exerciseDescription">
@@ -140,19 +140,19 @@
               <small>{{ line.exerciseDescription }}</small>
             </div>
             <div v-if="planning" class="p-col-12 p-md-6">
-              <label :for="`rest-${line.localId}`" class="p-d-block p-mb-2">Rest after each set (seconds)</label>
-              <InputNumber :inputId="`rest-${line.localId}`" v-model="line.restSeconds" :min="0" :max="2147483647" :maxFractionDigits="0" :useGrouping="false" :placeholder="defaultsToNoRest(line.exerciseType) ? 'Default: no rest' : 'Default: normal rest'" :aria-describedby="`rest-help-${line.localId}`" />
-              <small :id="`rest-help-${line.localId}`" class="p-d-block">0 means no rest. Leave blank to use the default.</small>
+              <label :for="`rest-${line.localId}`" class="p-d-block p-mb-2">{{ $t('Rest after each set (seconds)') }}</label>
+              <InputNumber :inputId="`rest-${line.localId}`" v-model="line.restSeconds" :min="0" :max="2147483647" :maxFractionDigits="0" :useGrouping="false" :placeholder="defaultsToNoRest(line.exerciseType) ? $t('Default: no rest') : $t('Default: normal rest')" :aria-describedby="`rest-help-${line.localId}`" />
+              <small :id="`rest-help-${line.localId}`" class="p-d-block">{{ $t('0 means no rest. Leave blank to use the default.') }}</small>
             </div>
             <div class="p-col-12 p-md-4" v-if="!planning && line.trackingMode === ExerciseTrackingMode.CARDIO">
-              <label :for="`calories-${line.localId}`" class="p-d-block p-mb-2">Calories</label>
+              <label :for="`calories-${line.localId}`" class="p-d-block p-mb-2">{{ $t('Calories') }}</label>
               <InputNumber :inputId="`calories-${line.localId}`" v-model="line.calories" :min="0" />
               <div v-if="metricRecords(line, 'WORKOUT_CALORIES').length" class="field-record-context">
                 <span v-for="record in metricRecords(line, 'WORKOUT_CALORIES')" :key="record.metric">{{ record.metricLabel }}: {{ formatRecordValue(record) }}</span>
               </div>
             </div>
             <div class="p-col-12 p-md-4" v-if="!planning && line.trackingMode === ExerciseTrackingMode.CARDIO">
-              <label :for="`heart-rate-${line.localId}`" class="p-d-block p-mb-2">Average heart rate (bpm)</label>
+              <label :for="`heart-rate-${line.localId}`" class="p-d-block p-mb-2">{{ $t('Average heart rate (bpm)') }}</label>
               <InputNumber :inputId="`heart-rate-${line.localId}`" v-model="line.averageHeartRate" :min="0" :maxFractionDigits="0" />
               <div v-if="metricRecords(line, 'WORKOUT_AVERAGE_HEART_RATE').length" class="field-record-context">
                 <span v-for="record in metricRecords(line, 'WORKOUT_AVERAGE_HEART_RATE')" :key="record.metric">{{ record.metricLabel }}: {{ formatRecordValue(record) }}</span>
@@ -161,34 +161,34 @@
           </div>
 
           <div v-if="line.trackingMode" class="p-mt-3">
-            <p v-if="line.stretchingUnit === 'BREATHS'" class="p-mt-0"><small>One breath means an inhale and exhale.</small></p>
+            <p v-if="line.stretchingUnit === 'BREATHS'" class="p-mt-0"><small>{{ $t('One breath means an inhale and exhale.') }}</small></p>
             <div class="workout-line-header p-mb-2">
               <strong>
-                {{ line.trackingMode === ExerciseTrackingMode.CARDIO ? 'Intervals' : 'Sets' }}
-                <span v-if="line.trackingMode === ExerciseTrackingMode.CARDIO" class="interval-timing-summary">· Total {{ formatDuration(totalIntervalDuration(line)) }}</span>
+                {{ line.trackingMode === ExerciseTrackingMode.CARDIO ? $t('Intervals') : $t('Sets') }}
+                <span v-if="line.trackingMode === ExerciseTrackingMode.CARDIO" class="interval-timing-summary">{{ $t('· Total') }} {{ formatDuration(totalIntervalDuration(line)) }}</span>
               </strong>
             </div>
 
             <div v-for="(segment, segmentIndex) in line.segments" :key="segment.localId" class="segment-card p-mb-3">
               <div class="workout-line-header p-mb-2">
                 <strong>
-                  {{ line.trackingMode === ExerciseTrackingMode.CARDIO ? 'Interval' : 'Set' }} {{ segmentIndex + 1 }}
+                  {{ line.trackingMode === ExerciseTrackingMode.CARDIO ? $t('Interval') : $t('Set') }} {{ segmentIndex + 1 }}
                   <span v-if="line.trackingMode === ExerciseTrackingMode.CARDIO" class="interval-timing-summary">· {{ formatDuration(intervalStartDuration(line, segmentIndex)) }}</span>
                 </strong>
-                <CompactAction icon="pi pi-arrow-up" :aria-label="`Move ${line.trackingMode === ExerciseTrackingMode.CARDIO ? 'interval' : 'set'} ${segmentIndex + 1} up`" :disabled="segmentIndex === 0" @click="moveSegment(line, segmentIndex, -1)" />
-                <CompactAction icon="pi pi-arrow-down" :aria-label="`Move ${line.trackingMode === ExerciseTrackingMode.CARDIO ? 'interval' : 'set'} ${segmentIndex + 1} down`" :disabled="segmentIndex === line.segments.length - 1" @click="moveSegment(line, segmentIndex, 1)" />
-                <CompactAction icon="pi pi-trash" :aria-label="`Delete set ${segmentIndex + 1}`" @click="removeSegment(line, segmentIndex)" destructive />
+                <CompactAction icon="pi pi-arrow-up" :aria-label="$t('Move {0} {1} up', line.trackingMode === ExerciseTrackingMode.CARDIO ? 'interval' : 'set', segmentIndex + 1)" :disabled="segmentIndex === 0" @click="moveSegment(line, segmentIndex, -1)" />
+                <CompactAction icon="pi pi-arrow-down" :aria-label="$t('Move {0} {1} down', line.trackingMode === ExerciseTrackingMode.CARDIO ? 'interval' : 'set', segmentIndex + 1)" :disabled="segmentIndex === line.segments.length - 1" @click="moveSegment(line, segmentIndex, 1)" />
+                <CompactAction icon="pi pi-trash" :aria-label="$t('Delete set {0}', segmentIndex + 1)" @click="removeSegment(line, segmentIndex)" destructive />
               </div>
-              <small v-if="segment.pendingGuided" class="p-d-block p-mb-2">Planned · review before saving</small>
-              <p v-if="segment.skipped" class="skipped-segment-label">Skipped · no time recorded</p>
+              <small v-if="segment.pendingGuided" class="p-d-block p-mb-2">{{ $t('Planned · review before saving') }}</small>
+              <p v-if="segment.skipped" class="skipped-segment-label">{{ $t('Skipped · no time recorded') }}</p>
               <div v-else class="p-grid">
                 <div class="p-col-12 p-md-4" v-if="line.stretchingUnit === 'BREATHS'">
-                  <label :for="`breaths-${segment.localId}`" class="p-d-block p-mb-2">Breaths</label>
+                  <label :for="`breaths-${segment.localId}`" class="p-d-block p-mb-2">{{ $t('Breaths') }}</label>
                   <InputNumber :inputId="`breaths-${segment.localId}`" :inputProps="validationAttrs(segment.error, `segment-error-${segment.localId}`)" v-model="segment.breaths" :min="1" :maxFractionDigits="0" :useGrouping="false" />
                   <span v-if="segment.error" :id="`segment-error-${segment.localId}`" class="error" data-workout-error :data-error-target="`${segmentErrorField(line)}-${segment.localId}`">{{ segment.error }}</span>
                 </div>
                 <div class="p-col-12 p-md-4" v-if="line.trackingMode === ExerciseTrackingMode.REPS">
-                  <label :for="`repetitions-${segment.localId}`" class="p-d-block p-mb-2">Repetitions</label>
+                  <label :for="`repetitions-${segment.localId}`" class="p-d-block p-mb-2">{{ $t('Repetitions') }}</label>
                   <InputNumber :inputId="`repetitions-${segment.localId}`" :inputProps="validationAttrs(segment.error, `segment-error-${segment.localId}`)" v-model="segment.repetitions" :min="1" />
                   <span v-if="segment.error" :id="`segment-error-${segment.localId}`" class="error" data-workout-error :data-error-target="`${segmentErrorField(line)}-${segment.localId}`">{{ segment.error }}</span>
                   <div v-if="segmentMetricRecords(line, segment, 'WORKOUT_REPETITIONS').length" class="field-record-context">
@@ -196,7 +196,7 @@
                   </div>
                 </div>
                 <div class="p-col-12 p-md-4" v-if="line.stretchingUnit !== 'BREATHS' && (line.trackingMode === ExerciseTrackingMode.SECONDS || line.trackingMode === ExerciseTrackingMode.CARDIO)">
-                  <label :for="`minutes-${segment.localId}`" class="p-d-block p-mb-2">Minutes</label>
+                  <label :for="`minutes-${segment.localId}`" class="p-d-block p-mb-2">{{ $t('Minutes') }}</label>
                   <InputNumber :inputId="`minutes-${segment.localId}`" :inputProps="validationAttrs(segment.error, `segment-error-${segment.localId}`)" v-model="segment.durationMinutes" :min="0" />
                   <span v-if="segment.error" :id="`segment-error-${segment.localId}`" class="error" data-workout-error :data-error-target="`${segmentErrorField(line)}-${segment.localId}`">{{ segment.error }}</span>
                   <div v-if="line.trackingMode === ExerciseTrackingMode.CARDIO && metricRecords(line, 'CARDIO_DURATION').length" class="field-record-context">
@@ -204,14 +204,14 @@
                   </div>
                 </div>
                 <div class="p-col-12 p-md-4" v-if="(line.trackingMode === ExerciseTrackingMode.SECONDS || !planning && line.trackingMode === ExerciseTrackingMode.CARDIO) && line.stretchingUnit !== 'BREATHS'">
-                  <label :for="`seconds-${segment.localId}`" class="p-d-block p-mb-2">Seconds</label>
-                  <Dropdown :inputId="`seconds-${segment.localId}`" @before-show="editorOverlays[`seconds-${segment.localId}`] = true" @hide="editorOverlays[`seconds-${segment.localId}`] = false" aria-label="Seconds" :inputProps="validationAttrs(segment.error, `segment-error-${segment.localId}`)" v-model="segment.durationRemainder" :options="secondsOptions(segment)" optionLabel="label" optionValue="value" />
+                  <label :for="`seconds-${segment.localId}`" class="p-d-block p-mb-2">{{ $t('Seconds') }}</label>
+                  <Dropdown :inputId="`seconds-${segment.localId}`" @before-show="editorOverlays[`seconds-${segment.localId}`] = true" @hide="editorOverlays[`seconds-${segment.localId}`] = false" :aria-label="$t('Seconds')" :inputProps="validationAttrs(segment.error, `segment-error-${segment.localId}`)" v-model="segment.durationRemainder" :options="secondsOptions(segment)" optionLabel="label" optionValue="value" />
                   <div v-if="segmentMetricRecords(line, segment, 'WORKOUT_DURATION').length" class="field-record-context">
                     <span v-for="record in segmentMetricRecords(line, segment, 'WORKOUT_DURATION')" :key="record.metric">{{ record.metricLabel }}: {{ formatRecordValue(record) }}</span>
                   </div>
                 </div>
                 <div class="p-col-12 p-md-4" v-if="line.trackingMode !== ExerciseTrackingMode.CARDIO && line.exerciseType !== ExerciseType.STRETCHING">
-                  <label :for="`weight-${segment.localId}`" class="p-d-block p-mb-2">Weight</label>
+                  <label :for="`weight-${segment.localId}`" class="p-d-block p-mb-2">{{ $t('Weight') }}</label>
                   <InputNumber :inputId="`weight-${segment.localId}`" v-model="segment.weight" mode="decimal" :min="0" :minFractionDigits="0" :maxFractionDigits="2" />
                   <div v-if="loadMetricRecords(line).length" class="field-record-context">
                     <span v-for="record in loadMetricRecords(line)" :key="record.metric">{{ record.metricLabel }}: {{ formatRecordValue(record) }}</span>
@@ -219,35 +219,35 @@
                 </div>
                 <template v-if="line.trackingMode === ExerciseTrackingMode.CARDIO">
                   <div class="p-col-12 p-md-4" v-if="line.cardioMetric !== 'CADENCE_RPM'">
-                    <label :for="`speedKph-${segment.localId}`" class="p-d-block p-mb-2">Speed (km/h)</label>
+                    <label :for="`speedKph-${segment.localId}`" class="p-d-block p-mb-2">{{ $t('Speed (km/h)') }}</label>
                     <InputNumber :inputId="`speedKph-${segment.localId}`" v-model="segment.speedKph" mode="decimal" :min="0" :minFractionDigits="0" :maxFractionDigits="2" />
                     <div v-if="metricRecords(line, 'CARDIO_SPEED').length" class="field-record-context">
                       <span v-for="record in metricRecords(line, 'CARDIO_SPEED')" :key="record.metric">{{ record.metricLabel }}: {{ formatRecordValue(record) }}</span>
                     </div>
                   </div>
                   <div class="p-col-12 p-md-4" v-else>
-                    <label :for="`cadenceRpm-${segment.localId}`" class="p-d-block p-mb-2">Cadence (RPM)</label>
+                    <label :for="`cadenceRpm-${segment.localId}`" class="p-d-block p-mb-2">{{ $t('Cadence (RPM)') }}</label>
                     <InputNumber :inputId="`cadenceRpm-${segment.localId}`" v-model="segment.cadenceRpm" :min="0" :maxFractionDigits="0" :useGrouping="false" />
                     <div v-if="metricRecords(line, 'CARDIO_CADENCE').length" class="field-record-context">
                       <span v-for="record in metricRecords(line, 'CARDIO_CADENCE')" :key="record.metric">{{ record.metricLabel }}: {{ formatRecordValue(record) }}</span>
                     </div>
                   </div>
                   <div class="p-col-12 p-md-4">
-                    <label :for="`distanceKm-${segment.localId}`" class="p-d-block p-mb-2">Distance (km)</label>
+                    <label :for="`distanceKm-${segment.localId}`" class="p-d-block p-mb-2">{{ $t('Distance (km)') }}</label>
                     <InputNumber :inputId="`distanceKm-${segment.localId}`" v-model="segment.distanceKm" mode="decimal" :min="0" :minFractionDigits="0" :maxFractionDigits="2" />
                     <div v-if="metricRecords(line, 'CARDIO_DISTANCE').length" class="field-record-context">
                       <span v-for="record in metricRecords(line, 'CARDIO_DISTANCE')" :key="record.metric">{{ record.metricLabel }}: {{ formatRecordValue(record) }}</span>
                     </div>
                   </div>
                   <div class="p-col-12 p-md-4">
-                    <label :for="`inclinePercent-${segment.localId}`" class="p-d-block p-mb-2">Incline (%)</label>
+                    <label :for="`inclinePercent-${segment.localId}`" class="p-d-block p-mb-2">{{ $t('Incline (%)') }}</label>
                     <InputNumber :inputId="`inclinePercent-${segment.localId}`" v-model="segment.inclinePercent" mode="decimal" :min="0" :minFractionDigits="0" :maxFractionDigits="2" />
                     <div v-if="metricRecords(line, 'CARDIO_INCLINE').length" class="field-record-context">
                       <span v-for="record in metricRecords(line, 'CARDIO_INCLINE')" :key="record.metric">{{ record.metricLabel }}: {{ formatRecordValue(record) }}</span>
                     </div>
                   </div>
                   <div class="p-col-12 p-md-4">
-                    <label :for="`resistanceLevel-${segment.localId}`" class="p-d-block p-mb-2">Resistance</label>
+                    <label :for="`resistanceLevel-${segment.localId}`" class="p-d-block p-mb-2">{{ $t('Resistance') }}</label>
                     <InputNumber :inputId="`resistanceLevel-${segment.localId}`" v-model="segment.resistanceLevel" :min="0" />
                     <div v-if="metricRecords(line, 'CARDIO_RESISTANCE').length" class="field-record-context">
                       <span v-for="record in metricRecords(line, 'CARDIO_RESISTANCE')" :key="record.metric">{{ record.metricLabel }}: {{ formatRecordValue(record) }}</span>
@@ -257,7 +257,7 @@
               </div>
             </div>
             <div class="action-group">
-              <Button icon="pi pi-plus" :label="line.trackingMode === ExerciseTrackingMode.CARDIO ? 'Add interval' : 'Add set'" class="p-button-outlined" @click="addSegment(line)" />
+              <Button icon="pi pi-plus" :label="line.trackingMode === ExerciseTrackingMode.CARDIO ? $t('Add interval') : $t('Add set')" class="p-button-outlined" @click="addSegment(line)" />
             </div>
           </div>
         </div>
@@ -270,43 +270,45 @@
     </div>
     <p v-if="workout_errors.lines" id="workout-lines-error" class="error" role="alert" data-workout-error data-error-target="workout-add-exercise">{{ workout_errors.lines }}</p>
     <div class="workout-add-line-actions action-group">
-      <Button v-if="!workout_form.saunaSession" icon="pi pi-plus" label="Add warm-up" class="p-button-outlined" @click="addLine(ExerciseType.WARM_UP)" />
-      <Button id="workout-add-exercise" v-if="!workout_form.saunaSession" :aria-describedby="workout_errors.lines ? 'workout-lines-error' : null" icon="pi pi-plus" label="Add exercise" class="p-button-outlined" @click="addLine(ExerciseType.TRAINING)" />
-      <Button v-if="!workout_form.saunaSession" icon="pi pi-plus" label="Add cardio" class="p-button-outlined" @click="addLine(ExerciseType.TRAINING, ExerciseTrackingMode.CARDIO)" />
-      <Button icon="pi pi-plus" label="Add stretching" class="p-button-outlined" @click="addLine(ExerciseType.STRETCHING)" />
-      <Button icon="pi pi-plus" label="Add stretching set" class="p-button-outlined" @click="openStretchingPicker" />
+      <Button v-if="!workout_form.saunaSession" icon="pi pi-plus" :label="$t('Add warm-up')" class="p-button-outlined" @click="addLine(ExerciseType.WARM_UP)" />
+      <Button id="workout-add-exercise" v-if="!workout_form.saunaSession" :aria-describedby="workout_errors.lines ? 'workout-lines-error' : null" icon="pi pi-plus" :label="$t('Add exercise')" class="p-button-outlined" @click="addLine(ExerciseType.TRAINING)" />
+      <Button v-if="!workout_form.saunaSession" icon="pi pi-plus" :label="$t('Add cardio')" class="p-button-outlined" @click="addLine(ExerciseType.TRAINING, ExerciseTrackingMode.CARDIO)" />
+      <Button icon="pi pi-plus" :label="$t('Add stretching')" class="p-button-outlined" @click="addLine(ExerciseType.STRETCHING)" />
+      <Button icon="pi pi-plus" :label="$t('Add stretching set')" class="p-button-outlined" @click="openStretchingPicker" />
     </div>
-    <Dialog v-if="phaseRemoval" :visible="true" :header="`Remove all from ${phaseRemoval.label}?`" appendTo="body" :modal="true" :style="{width: 'min(420px, 96vw)'}" @update:visible="closePhaseRemoval(false)">
-      <p>This removes {{ phaseRemoval.ids.length }} {{ phaseRemoval.ids.length === 1 ? 'exercise' : 'exercises' }} from this workout, including completed sets.</p>
+    <Dialog v-if="phaseRemoval" :visible="true" :header="$t('Remove all from {0}?', phaseRemoval.label)" appendTo="body" :modal="true" :style="{width: 'min(420px, 96vw)'}" @update:visible="closePhaseRemoval(false)">
+      <p>{{ $t('This removes') }} {{ phaseRemoval.ids.length }} {{ phaseRemoval.ids.length === 1 ? $t('exercise') : $t('exercises') }} {{ $t('from this workout, including completed sets.') }}</p>
       <template #footer><div class="action-group">
-        <Button label="Remove all" class="p-button-danger" @click="closePhaseRemoval(true)" />
-        <Button label="Cancel" class="p-button-secondary" autofocus @click="closePhaseRemoval(false)" />
+        <Button :label="$t('Remove all')" class="p-button-danger" @click="closePhaseRemoval(true)" />
+        <Button :label="$t('Cancel')" class="p-button-secondary" autofocus @click="closePhaseRemoval(false)" />
       </div></template>
     </Dialog>
-    <Dialog header="Add stretching set" appendTo="body" v-model:visible="stretchingPicker" :modal="true" :style="{width: 'min(560px, 96vw)'}">
-      <p v-if="stretchingLoading" role="status">Loading stretching sets…</p>
-      <p v-else-if="stretchingError" role="alert" class="error">{{ stretchingError }} <Button label="Retry" class="p-button-text" @click="openStretchingPicker" /></p>
+    <Dialog :header="$t('Add stretching set')" appendTo="body" v-model:visible="stretchingPicker" :modal="true" :style="{width: 'min(560px, 96vw)'}">
+      <p v-if="stretchingLoading" role="status">{{ $t('Loading stretching sets…') }}</p>
+      <p v-else-if="stretchingError" role="alert" class="error">{{ stretchingError }} <Button :label="$t('Retry')" class="p-button-text" @click="openStretchingPicker" /></p>
       <div v-else class="p-fluid">
-        <p v-if="!stretchingSets.length">No saved stretching sets yet. Create one in Workouts → Stretching.</p>
+        <p v-if="!stretchingSets.length">{{ $t('No saved stretching sets yet. Create one in Workouts → Stretching.') }}</p>
         <template v-else>
-          <label for="workout-stretching-set" class="p-d-block p-mb-2">Stretching set</label>
-          <Dropdown inputId="workout-stretching-set" v-model="selectedStretchingSet" :options="stretchingSets" optionLabel="name" optionValue="id" placeholder="Select a set" />
+          <label for="workout-stretching-set" class="p-d-block p-mb-2">{{ $t('Stretching set') }}</label>
+          <Dropdown inputId="workout-stretching-set" v-model="selectedStretchingSet" :options="stretchingSets" optionLabel="name" optionValue="id" :placeholder="$t('Select a set')" />
           <ol v-if="selectedSet" class="stretching-notice"><li v-for="entry in selectedSet.entries" :key="entry.exerciseId">{{ stretchName(entry) }}: {{ (entry.stretchingUnit === 'BREATHS' ? entry.breaths.map(breaths => `${breaths} ${breaths === 1 ? 'breath' : 'breaths'}`) : entry.durations.map(formatDuration)).join(' + ') }}</li></ol>
         </template>
       </div>
-      <template #footer><div class="action-group"><Button label="Add" icon="pi pi-plus" :disabled="stretchingLoading || !!stretchingError || !selectedSet" @click="applyStretchingSet" /><Button label="Cancel" class="p-button-secondary" @click="stretchingPicker = false" /></div></template>
+      <template #footer><div class="action-group"><Button :label="$t('Add')" icon="pi pi-plus" :disabled="stretchingLoading || !!stretchingError || !selectedSet" @click="applyStretchingSet" /><Button :label="$t('Cancel')" class="p-button-secondary" @click="stretchingPicker = false" /></div></template>
     </Dialog>
     </SaveFields>
     <template #footer>
-      <div class="action-group workout-editor-actions" :class="{'workout-editor-actions--guided': !planning && !guided_edit && !is_editing && (workout_form.lines.length || workout_form.saunaSession)}"><Button v-if="guided_edit" label="Apply" icon="pi pi-check" :disabled="saving" @click="applyGuidedEdit" /><Button v-else :label="saving ? 'Saving…' : 'Save'" icon="pi pi-check" :loading="saving" :disabled="saving || returningToGuided || timerRunning" :aria-busy="saving" @click="saveWorkout" />
-      <Button v-if="timerDraft?.form.recordingKey" label="Return to guided mode" icon="pi pi-play" class="p-button-outlined workout-editor-start-guided" :disabled="saving || returningToGuided" :loading="returningToGuided" @click="returnToGuided" />
-      <Button v-else-if="!guided_edit && !planning && !is_editing && (workout_form.lines.length || workout_form.saunaSession)" label="Start guided workout" icon="pi pi-play" class="p-button-outlined workout-editor-start-guided" :disabled="saving || !!timerDraft || !!guidedWorkoutState.draft" @click="startGuided" />
-      <Button :label="timerDraft ? 'Close' : 'Cancel'" :disabled="saving || returningToGuided" icon="pi pi-times" @click="close_modal" class="p-button-secondary" />
+      <div class="action-group workout-editor-actions" :class="{'workout-editor-actions--guided': !planning && !guided_edit && !is_editing && (workout_form.lines.length || workout_form.saunaSession)}"><Button v-if="guided_edit" :label="$t('Apply')" icon="pi pi-check" :disabled="saving" @click="applyGuidedEdit" /><Button v-else :label="saving ? $t('Saving…') : $t('Save')" icon="pi pi-check" :loading="saving" :disabled="saving || returningToGuided || timerRunning" :aria-busy="saving" @click="saveWorkout" />
+      <Button v-if="timerDraft?.form.recordingKey" :label="$t('Return to guided mode')" icon="pi pi-play" class="p-button-outlined workout-editor-start-guided" :disabled="saving || returningToGuided" :loading="returningToGuided" @click="returnToGuided" />
+      <Button v-else-if="!guided_edit && !planning && !is_editing && (workout_form.lines.length || workout_form.saunaSession)" :label="$t('Start guided workout')" icon="pi pi-play" class="p-button-outlined workout-editor-start-guided" :disabled="saving || !!timerDraft || !!guidedWorkoutState.draft" @click="startGuided" />
+      <Button :label="timerDraft ? $t('Close') : $t('Cancel')" :disabled="saving || returningToGuided" icon="pi pi-times" @click="close_modal" class="p-button-secondary" />
     </div></template>
   </Dialog>
 </template>
 
 <script>
+import {t as i18nText} from '../i18n/language.js';
+
 import WorkoutPhaseTimers from './WorkoutPhaseTimers.vue';
 import WorkoutSourcePicker from './WorkoutSourcePicker.vue';
 import {copyPlan} from '@/model/WorkoutPlan';
@@ -464,9 +466,9 @@ export default {
     exerciseGroups() {
       const categories = [
         [ExerciseType.WARM_UP, 'Warm-up', 'pi pi-sun', 'warm-up', 'warm-ups'],
-        ['TRAINING_STRENGTH', 'Strength', 'pi pi-bolt', 'exercise', 'exercises'],
-        ['TRAINING_CARDIO', 'Cardio', 'pi pi-heart', 'exercise', 'exercises'],
-        [ExerciseType.STRETCHING, 'Stretching', 'pi pi-arrows-v', 'stretch', 'stretches']
+        ['TRAINING_STRENGTH', i18nText('Strength'), 'pi pi-bolt', 'exercise', 'exercises'],
+        ['TRAINING_CARDIO', i18nText('Cardio'), 'pi pi-heart', 'exercise', 'exercises'],
+        [ExerciseType.STRETCHING, i18nText('Stretching'), 'pi pi-arrows-v', 'stretch', 'stretches']
       ];
       const groups = [];
       const usedCategoryKeys = new Set();
@@ -479,7 +481,7 @@ export default {
             members.push({line: lines[index], lineIndex: index});
             index += 1;
           }
-          groups.push({key: `superset-${line.supersetGroupId}`, collapseKey: line.supersetGroupId, categoryKey: null, categoryRanks: [...new Set(members.map(entry => categories.findIndex(([key]) => key === this.lineGroupKey(entry.line))))], label: 'Superset', icon: 'pi pi-link', countSingular: 'exercise', countPlural: 'exercises', primary: true, lines: members});
+          groups.push({key: `superset-${line.supersetGroupId}`, collapseKey: line.supersetGroupId, categoryKey: null, categoryRanks: [...new Set(members.map(entry => categories.findIndex(([key]) => key === this.lineGroupKey(entry.line))))], label: i18nText('Superset'), icon: 'pi pi-link', countSingular: 'exercise', countPlural: 'exercises', primary: true, lines: members});
           continue;
         }
         const categoryKey = this.lineGroupKey(line);
@@ -508,7 +510,7 @@ export default {
       const supersetGroups = trainingChildren.filter(group => group.categoryKey === null);
       if (supersetGroups.length > 1) supersetGroups.forEach((group, index) => { group.label = `Superset ${index + 1}`; });
       const parent = {
-        key: 'TRAINING_PARENT', collapseKey: 'TRAINING_PARENT', categoryKey: 'TRAINING_PARENT', label: 'Training', icon: 'pi pi-bolt',
+        key: 'TRAINING_PARENT', collapseKey: 'TRAINING_PARENT', categoryKey: 'TRAINING_PARENT', label: i18nText('Training'), icon: 'pi pi-bolt',
         countSingular: 'exercise', countPlural: 'exercises', primary: true, parent: true, children: trainingChildren,
         count: trainingChildren.reduce((count, group) => count + group.lines.length, 0), lines: []
       };
@@ -616,7 +618,7 @@ export default {
         }
       } catch (error) {
         this.timerError = error instanceof DOMException
-          ? 'Your browser could not save the guided draft. Check your browser storage and try again. Your manual changes are still here.'
+          ? i18nText('Your browser could not save the guided draft. Check your browser storage and try again. Your manual changes are still here.')
           : error.message;
       } finally {
         this.returningToGuided = false;
@@ -624,7 +626,7 @@ export default {
     },
     startGuided() {
       if (this.timerDraft || this.guidedWorkoutState.draft) return;
-      if (!this.validateWorkoutForm('Workout not started')) return;
+      if (!this.validateWorkoutForm(i18nText('Workout not started'))) return;
       const source = this.buildWorkoutPayload();
       source.lines = source.lines.map((line, index) => ({...line,
         restSeconds: this.workout_form.lines[index].restSeconds,
@@ -659,8 +661,8 @@ export default {
       this.insertLines(ExerciseType.STRETCHING, this.formFromWorkout({lines: added}, this.workout_form.workoutDate, '', null).lines);
       this.$toast.add({
         severity: added.length ? 'success' : 'info',
-        summary: added.length ? 'Stretching set added' : 'No exercises added',
-        detail: skipped.length ? `Already present: ${skipped.map(this.stretchName).join(', ')}. Existing holds were kept.` : undefined,
+        summary: added.length ? i18nText('Stretching set added') : i18nText('No exercises added'),
+        detail: skipped.length ? i18nText('Already present: {0}. Existing holds were kept.', skipped.map(this.stretchName).join(', ')) : undefined,
         life: 3000
       });
       this.stretchingPicker = false;
@@ -672,7 +674,7 @@ export default {
     },
     lineGroupKey(line) { return line.exerciseType === ExerciseType.TRAINING ? (line.trackingMode === ExerciseTrackingMode.CARDIO ? 'TRAINING_CARDIO' : 'TRAINING_STRENGTH') : line.exerciseType; },
     lineTitle(line, index) {
-      const label = `${line.exerciseType === ExerciseType.TRAINING ? 'Exercise' : exerciseTypeLabel(line.exerciseType)} ${index + 1}`;
+      const label = `${line.exerciseType === ExerciseType.TRAINING ? i18nText('Exercise') : exerciseTypeLabel(line.exerciseType)} ${index + 1}`;
       return line.exerciseName ? `${label}: ${line.exerciseName}` : label;
     },
     secondsOptions(segment) {
@@ -722,7 +724,7 @@ export default {
         if (generation !== this.formGeneration) { closeTimerEditor(this.timerEditor); return; }
         if (!acquired || this.timerState.draft) {
           closeTimerEditor(this.timerEditor);
-          this.$emit('onTransferFailed', 'Close or finish the existing manual workout before switching. Your guided workout is unchanged.');
+          this.$emit('onTransferFailed', i18nText('Close or finish the existing manual workout before switching. Your guided workout is unchanged.'));
           this.close_modal();
           return;
         }
@@ -733,7 +735,7 @@ export default {
         try { createTransferredTimerDraft(this.workout_form, timer, guidedResume); }
         catch (error) {
           closeTimerEditor(this.timerEditor);
-          this.$emit('onTransferFailed', 'The manual draft could not be stored. Your guided workout is unchanged.');
+          this.$emit('onTransferFailed', i18nText('The manual draft could not be stored. Your guided workout is unchanged.'));
           this.close_modal();
           return;
         }
@@ -743,7 +745,7 @@ export default {
       }
       if (this.resume_timer) {
         if (!await openTimerEditor(this.timerEditor)) {
-          this.timerError = 'This timed workout is open in another tab. Close it there first.';
+          this.timerError = i18nText('This timed workout is open in another tab. Close it there first.');
           return;
         }
         if (!this.timerState.draft) { this.close_modal(); return; }
@@ -939,7 +941,7 @@ export default {
         if (generation === this.formGeneration) this.planLoading = false;
       }
     },
-    planSessionTitle(session, index) { return session.name || session.lines.find(line => (line.exerciseType || this.exercises.find(exercise => exercise.id === line.exerciseId)?.exerciseType) === ExerciseType.TRAINING)?.exerciseName || session.lines[0]?.exerciseName || (session.saunaSession ? 'Sauna' : `Session ${index + 1}`); },
+    planSessionTitle(session, index) { return session.name || session.lines.find(line => (line.exerciseType || this.exercises.find(exercise => exercise.id === line.exerciseId)?.exerciseType) === ExerciseType.TRAINING)?.exerciseName || session.lines[0]?.exerciseName || (session.saunaSession ? i18nText('Sauna') : i18nText('Session {0}', index + 1)); },
     toggleSauna() {
       if (this.workout_form.saunaSession) {
         if (!this.workout_form.saunaRoundsMinutes.length) this.workout_form.saunaRoundsMinutes = [null];
@@ -1130,17 +1132,17 @@ export default {
       this.timerError = '';
       try {
         if (this.workout_form.breakdown && this.durationPhases.some(phase => !Number.isInteger(this.workout_form[phase.key]) || this.workout_form[phase.key] < 0)) {
-          this.timerError = 'Enter all four phase durations, using zero for skipped phases.';
+          this.timerError = i18nText('Enter all four phase durations, using zero for skipped phases.');
           return;
         }
         if (!this.timerDraft) {
           if (this.timerState.draft) { this.close_modal(); resumeTimer(); return; }
           if (this.workout_form.durationMinutes != null && (!this.workout_form.breakdown || this.sessionDuration !== this.workout_form.durationMinutes)) {
-            this.timerError = 'Split the existing total into phase minutes before starting a timer; keep the same total.';
+            this.timerError = i18nText('Split the existing total into phase minutes before starting a timer; keep the same total.');
             return;
           }
           if (!await openTimerEditor(this.timerEditor)) {
-            this.timerError = 'This timed workout is open in another tab. Close it there first.';
+            this.timerError = i18nText('This timed workout is open in another tab. Close it there first.');
             return;
           }
           if (this.timerState.draft) { this.close_modal(); resumeTimer(); return; }
@@ -1195,58 +1197,58 @@ export default {
       document.getElementById(error.dataset.errorTarget).focus({preventScroll: true});
       error.scrollIntoView({behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center'});
     },
-    validateWorkoutForm(summary = 'Workout not saved') {
+    validateWorkoutForm(summary = i18nText('Workout not saved')) {
       const errors = {};
       if (!this.planning && this.validateTiming) {
         if (this.workout_form.breakdown && this.durationPhases.some(phase => !Number.isInteger(this.workout_form[phase.key]) || this.workout_form[phase.key] < 0)) {
-          errors.durationMinutes = 'Enter all four duration values, using zero for phases you skipped';
+          errors.durationMinutes = i18nText('Enter all four duration values, using zero for phases you skipped');
         } else if ((this.workout_form.breakdown || this.sessionDuration !== null) && (!Number.isInteger(this.sessionDuration) || this.sessionDuration <= 0 || this.sessionDuration > 2147483647)) {
-          errors.durationMinutes = 'Duration must be a positive whole number of minutes';
+          errors.durationMinutes = i18nText('Duration must be a positive whole number of minutes');
         }
       }
       if (!this.planning && !this.guided_edit && !this.workout_form.workoutDate) {
-        errors.workoutDate = 'Date is required';
+        errors.workoutDate = i18nText('Date is required');
       }
       if ((this.workout_form.note || '').length > 500) {
-        errors.note = 'Note cannot be longer than 500 characters';
+        errors.note = i18nText('Note cannot be longer than 500 characters');
       }
       if (this.workout_form.saunaSession && !this.workout_form.saunaRoundsMinutes.length) {
-        errors.saunaRoundsMinutes = 'Add at least one sauna round';
+        errors.saunaRoundsMinutes = i18nText('Add at least one sauna round');
       } else if (this.workout_form.saunaSession && this.workout_form.saunaRoundsMinutes.some(minutes => !Number.isInteger(minutes) || minutes <= 0)) {
-        errors.saunaRoundsMinutes = 'Enter positive whole minutes for this sauna round';
+        errors.saunaRoundsMinutes = i18nText('Enter positive whole minutes for this sauna round');
       } else if (this.saunaDuration > 2147483647) {
-        errors.saunaRoundsMinutes = 'Total sauna time is too long; reduce the round minutes';
+        errors.saunaRoundsMinutes = i18nText('Total sauna time is too long; reduce the round minutes');
       }
-      if (!this.planning && this.validateTiming && this.sessionDuration !== null && this.sessionDuration < this.saunaDuration) errors.durationMinutes = 'Duration cannot be shorter than sauna rounds';
+      if (!this.planning && this.validateTiming && this.sessionDuration !== null && this.sessionDuration < this.saunaDuration) errors.durationMinutes = i18nText('Duration cannot be shorter than sauna rounds');
       if (this.validateTiming && this.endTimeAvailable && this.workout_form.startTime) {
         const startInstant = madridInstant(this.startDateTime());
         const endInstant = this.preservingSourceEndTime ? this.workout_form.endTimeSource : this.effectiveEndTime && madridInstant(this.effectiveEndTime);
-        if (!startInstant || !endInstant) errors.endTime = 'Choose a valid end time for this date';
+        if (!startInstant || !endInstant) errors.endTime = i18nText('Choose a valid end time for this date');
         else if (this.sessionDuration != null) {
           const shortfall = this.sessionDuration * 60000 - (new Date(endInstant).getTime() - new Date(startInstant).getTime());
-          if (shortfall > 0 && !(this.preservingSourceEndTime && shortfall < 60000)) errors.endTime = 'End time must be at least the full duration after the start';
+          if (shortfall > 0 && !(this.preservingSourceEndTime && shortfall < 60000)) errors.endTime = i18nText('End time must be at least the full duration after the start');
         }
       }
       const canOmitAllExercises = !this.planning && (this.guided_edit || this.workout_form.plannedTargets != null);
       if (!this.workout_form.lines.length && !this.workout_form.saunaSession && !canOmitAllExercises) {
-        errors.lines = 'Add at least one exercise';
+        errors.lines = i18nText('Add at least one exercise');
       }
       const usedIds = new Set();
       for (const line of this.workout_form.lines) {
         line.error = null;
         line.errorField = null;
         if (!line.exerciseId) {
-          line.error = 'Exercise is required';
+          line.error = i18nText('Exercise is required');
           line.errorField = 'exercise';
           continue;
         }
         if (usedIds.has(line.exerciseId)) {
-          line.error = 'Exercise cannot be repeated in the same workout';
+          line.error = i18nText('Exercise cannot be repeated in the same workout');
           line.errorField = 'exercise';
         }
         usedIds.add(line.exerciseId);
         if (line.segments.length === 0) {
-          line.error = line.trackingMode === ExerciseTrackingMode.CARDIO ? 'Add at least one interval' : 'Add at least one set';
+          line.error = line.trackingMode === ExerciseTrackingMode.CARDIO ? i18nText('Add at least one interval') : i18nText('Add at least one set');
           line.errorField = null;
         }
         for (const segment of line.segments) {
@@ -1257,7 +1259,7 @@ export default {
         if (line.supersetGroupId) {
           const members = this.workout_form.lines.filter(member => member.supersetGroupId === line.supersetGroupId);
           if ((this.guided_edit && !this.guided_review || this.workout_form.plannedTargets == null) && (members.length < 2 || members.some(member => member.segments.length !== members[0].segments.length))) {
-            line.error = 'Superset exercises need the same number of sets or intervals';
+            line.error = i18nText('Superset exercises need the same number of sets or intervals');
             line.errorField = null;
           }
         }
@@ -1278,16 +1280,16 @@ export default {
     },
     validateSegment(line, segment) {
       if (segment.skipped) return null;
-      if (line.stretchingUnit === 'BREATHS') return Number.isInteger(segment.breaths) && segment.breaths > 0 ? null : 'Enter a positive breath count';
+      if (line.stretchingUnit === 'BREATHS') return Number.isInteger(segment.breaths) && segment.breaths > 0 ? null : i18nText('Enter a positive breath count');
       const duration = this.toDurationSeconds(segment);
       if (line.trackingMode === ExerciseTrackingMode.REPS) {
         if (!segment.repetitions || segment.repetitions < 1) {
-          return 'Repetitions are required';
+          return i18nText('Repetitions are required');
         }
       }
       if (line.trackingMode === ExerciseTrackingMode.SECONDS || line.trackingMode === ExerciseTrackingMode.CARDIO) {
         if (duration <= 0) {
-          return 'Duration is required';
+          return i18nText('Duration is required');
         }
       }
       return null;
@@ -1371,20 +1373,20 @@ export default {
             .then(() => {
               retireSavedTimer();
               if (generation !== this.formGeneration) return;
-              this.$toast.add({severity:'success', summary: 'Workout saved', life: 3000});
+              this.$toast.add({severity:'success', summary: i18nText('Workout saved'), life: 3000});
               this.close_modal();
               this.$emit('onSave');
             })
             .catch(e => {
               this.$log.error(e);
-              this.$toast.add({severity: 'error', summary: 'Workout not saved', detail: e.message, life: 6000});
+              this.$toast.add({severity: 'error', summary: i18nText('Workout not saved'), detail: e.message, life: 6000});
             });
       } finally {
         this.saving = false;
       }
     },
     applyGuidedEdit() {
-      if (!this.validateWorkoutForm('Workout not applied')) return;
+      if (!this.validateWorkoutForm(i18nText('Workout not applied'))) return;
       const form = {...this.workout_form, estimatedSecondsPerSetByLine: this.catalogSetEstimates(this.workout_form.lines), timing: this.reviewTimingChanged ? this.buildWorkoutTiming() : null};
       this.$emit('onApply', JSON.parse(JSON.stringify(form)));
       this.close_modal();
@@ -1405,12 +1407,12 @@ export default {
     handleError(e) {
       if (this.guided_transfer) {
         closeTimerEditor(this.timerEditor);
-        this.$emit('onTransferFailed', 'The manual editor could not be opened. Your guided workout is unchanged.');
+        this.$emit('onTransferFailed', i18nText('The manual editor could not be opened. Your guided workout is unchanged.'));
         this.close_modal();
         return;
       }
       this.$log.error(e);
-      this.$toast.add({severity:'error', summary: 'Failed', detail: e.message || e, life: 4000});
+      this.$toast.add({severity:'error', summary: i18nText('Failed'), detail: e.message || e, life: 4000});
     }
   }
 }

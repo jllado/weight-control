@@ -1,5 +1,6 @@
 package com.jllado.weightcontrol;
 
+import com.jllado.weightcontrol.domain.AccessRole;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -66,7 +67,7 @@ class MultipartRequestIntegrationTest {
 
     @BeforeEach
     void createOwner() {
-        owner = new User(); owner.setEmail(UUID.randomUUID() + "@test.example");
+        owner = new User(); owner.setAccessRole(AccessRole.OWNER); owner.setEmail(UUID.randomUUID() + "@test.example");
         owner = users.save(owner);
     }
 

@@ -1,34 +1,36 @@
 <template>
-  <section class="nutrient-summary" :class="{compact, daily}" :aria-label="daily ? 'Daily nutrients' : compact ? 'Meal nutrients' : 'Food nutrients'">
+  <section class="nutrient-summary" :class="{compact, daily}" :aria-label="daily ? $t('Daily nutrients') : compact ? $t('Meal nutrients') : $t('Food nutrients')">
     <dl><div v-for="field in fields" :key="field.key"><dt>{{ field.label }}</dt><dd>
-      <button type="button" class="nutrient-value" :class="targetStatus(field)?.className" :aria-label="`${field.label} details: ${valueLabel(field)}${targetStatus(field) ? '; ' + targetStatus(field).label : ''}`" aria-haspopup="dialog" @click="openDetails(field, $event)">{{ valueLabel(field) }}</button>
+      <button type="button" class="nutrient-value" :class="targetStatus(field)?.className" :aria-label="$t('{0} details: {1}{2}', field.label, valueLabel(field), targetStatus(field) ? '; ' + targetStatus(field).label : '')" aria-haspopup="dialog" @click="openDetails(field, $event)">{{ valueLabel(field) }}</button>
     </dd></div></dl>
-    <Dialog v-if="selectedField" :header="`${selectedField.label} details`" :visible="true" modal appendTo="body" :style="{width: 'min(24rem, 95vw)'}" @update:visible="closeDetails">
+    <Dialog v-if="selectedField" :header="$t('{0} details', selectedField.label)" :visible="true" modal appendTo="body" :style="{width: 'min(24rem, 95vw)'}" @update:visible="closeDetails">
       <p v-if="definition(selectedField)">{{ definition(selectedField) }}</p>
-      <p>{{ summary[selectedField.key] == null ? 'No value recorded.' : `${partial(selectedField) ? 'Partial total' : 'Total'}: ${format(summary[selectedField.key])} ${selectedField.unit}` }}</p>
-      <p>{{ summary[selectedField.coverageKey]?.foodsWithValues ?? 0 }} of {{ summary.totalFoods }} foods have a value.</p>
+      <p>{{ summary[selectedField.key] == null ? $t('No value recorded.') : `${partial(selectedField) ? 'Partial total' : 'Total'}: ${format(summary[selectedField.key])} ${selectedField.unit}` }}</p>
+      <p>{{ summary[selectedField.coverageKey]?.foodsWithValues ?? 0 }} {{ $t('of') }} {{ summary.totalFoods }} {{ $t('foods have a value.') }}</p>
       <p v-if="targetStatus(selectedField)">{{ targetStatus(selectedField).label }}</p>
       <dl v-if="daily && selectedField.key === 'omega3Milligrams' && targets" class="omega-references">
-        <div v-for="reference in omegaReferences" :key="reference.key"><dt>{{ reference.label }}</dt><dd>{{ reference.value == null ? 'Not recorded' : `${format(reference.value)} mg` }} · {{ reference.target == null ? 'No target' : `minimum ${format(reference.target)} mg/day` }}</dd></div>
+        <div v-for="reference in omegaReferences" :key="reference.key"><dt>{{ reference.label }}</dt><dd>{{ reference.value == null ? $t('Not recorded') : $t('{0} mg', format(reference.value)) }} · {{ reference.target == null ? $t('No target') : $t('minimum {0} mg/day', format(reference.target)) }}</dd></div>
       </dl>
-      <p v-if="daily && selectedField.key === 'omega3Milligrams' && targets?.omega3?.value != null">Historical total target: {{ format(targets.omega3.value) }} mg/day; separate from the overall assessment.</p>
-      <p v-if="summary[selectedField.coverageKey]?.estimatedFoods || mealEstimates(selectedField).length">Includes estimates.</p>
-      <p v-if="summary.mealsWithoutFoods">{{ summary.mealsWithoutFoods }} meal(s) have no foods recorded.</p>
+      <p v-if="daily && selectedField.key === 'omega3Milligrams' && targets?.omega3?.value != null">{{ $t('Historical total target:') }} {{ format(targets.omega3.value) }} {{ $t('mg/day; separate from the overall assessment.') }}</p>
+      <p v-if="summary[selectedField.coverageKey]?.estimatedFoods || mealEstimates(selectedField).length">{{ $t('Includes estimates.') }}</p>
+      <p v-if="summary.mealsWithoutFoods">{{ summary.mealsWithoutFoods }} {{ $t('meal(s) have no foods recorded.') }}</p>
       <section v-for="group in contributions" :key="group.label" class="nutrient-meal" :aria-label="group.label">
         <h3>{{ group.label }}</h3>
         <ul v-if="group.foods.length">
           <li v-for="(food, index) in group.foods" :key="index">
             <span>{{ food.name }}</span>
-            <span>{{ food.amount == null ? 'Not recorded' : format(food.amount) + ' ' + selectedField.unit }}<small v-if="food.estimated"> · Estimated</small></span>
+            <span>{{ food.amount == null ? $t('Not recorded') : format(food.amount) + ' ' + selectedField.unit }}<small v-if="food.estimated"> {{ $t('· Estimated') }}</small></span>
           </li>
         </ul>
-        <p v-else-if="group.estimate != null">{{ format(group.estimate) }} g estimated for the whole meal. {{ group.source }}</p>
-        <p v-else>No foods recorded.</p>
+        <p v-else-if="group.estimate != null">{{ format(group.estimate) }} {{ $t('g estimated for the whole meal.') }} {{ group.source }}</p>
+        <p v-else>{{ $t('No foods recorded.') }}</p>
       </section>
     </Dialog>
   </section>
 </template>
 <script>
+import {t as i18nText} from '../i18n/language.js';
+
 import dayjs from 'dayjs';
 import {formatMealType} from '../model/Meal';
 import nutritionService from '../services/NutritionService';
@@ -51,8 +53,8 @@ export default {
     },
     dateKey() { return this.daily ? dayjs(this.date).format('YYYY-MM-DD') : null; },
     omegaReferences() { return [
-      {key: 'epaDha', label: 'EPA+DHA', value: this.summary.epaDhaMilligrams, target: this.targets.epaDha?.value},
-      {key: 'ala', label: 'ALA', value: this.summary.alaMilligrams, target: this.targets.ala?.value}
+      {key: 'epaDha', label: i18nText('EPA+DHA'), value: this.summary.epaDhaMilligrams, target: this.targets.epaDha?.value},
+      {key: 'ala', label: i18nText('ALA'), value: this.summary.alaMilligrams, target: this.targets.ala?.value}
     ]; }
   },
   watch: {dateKey: {immediate: true, handler() { this.loadTargets(); }}},
@@ -80,9 +82,9 @@ export default {
         || (this.summary[field.coverageKey]?.foodsWithValues ?? 0) < this.summary.totalFoods;
     },
     definition(field) {
-      if (field.key === 'omega3Milligrams') return 'Stored total omega-3 from recorded foods. This is separate from EPA+DHA and ALA.';
-      if (field.key === 'epaDhaMilligrams') return 'EPA and DHA are omega-3 fats commonly found in fish and seafood. This is separate from ALA and historical total omega-3.';
-      if (field.key === 'alaMilligrams') return 'ALA (alpha-linolenic acid) is an omega-3 fat mainly found in plant foods. This is separate from EPA+DHA and historical total omega-3.';
+      if (field.key === 'omega3Milligrams') return i18nText('Stored total omega-3 from recorded foods. This is separate from EPA+DHA and ALA.');
+      if (field.key === 'epaDhaMilligrams') return i18nText('EPA and DHA are omega-3 fats commonly found in fish and seafood. This is separate from ALA and historical total omega-3.');
+      if (field.key === 'alaMilligrams') return i18nText('ALA (alpha-linolenic acid) is an omega-3 fat mainly found in plant foods. This is separate from EPA+DHA and historical total omega-3.');
       return '';
     },
     valueLabel(field) {

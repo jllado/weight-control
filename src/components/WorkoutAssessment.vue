@@ -1,17 +1,17 @@
 <template>
-  <RatingDetails title="Training day assessment" :label="`Training day assessment, ${date}: goal ${assessment.goalAlignmentScore}, demand ${assessment.estimatedTrainingDemandScore}`">
+  <RatingDetails :title="$t('Training day assessment')" :label="$t('Training day assessment, {0}: goal {1}, demand {2}', date, assessment.goalAlignmentScore, assessment.estimatedTrainingDemandScore)">
     <template #score>
-      <template v-if="compact">Goal {{ assessment.goalAlignmentScore }} · Demand {{ assessment.estimatedTrainingDemandScore }}</template>
-      <template v-else>Goal alignment: <strong>{{ assessment.goalAlignmentScore }}/10</strong> · Training demand: <strong>{{ assessment.estimatedTrainingDemandScore }}/10</strong></template>
+      <template v-if="compact">{{ $t('Goal') }} {{ assessment.goalAlignmentScore }} {{ $t('· Demand') }} {{ assessment.estimatedTrainingDemandScore }}</template>
+      <template v-else>{{ $t('Goal alignment:') }} <strong>{{ assessment.goalAlignmentScore }}/10</strong> {{ $t('· Training demand:') }} <strong>{{ assessment.estimatedTrainingDemandScore }}/10</strong></template>
     </template>
-    <p><strong>Training day:</strong> {{ date }}</p>
-    <p><strong>Goal:</strong> {{ assessment.goalSnapshot }}</p>
-    <p><strong>Goal alignment:</strong> {{ assessment.goalAlignmentScore }}/10</p>
-    <p><strong>Estimated training demand:</strong> {{ assessment.estimatedTrainingDemandScore }}/10</p>
-    <p><strong>{{ assessment.automatic ? 'Plan alignment' : 'Rationale' }}:</strong> {{ assessment.rationale }}</p>
-    <p><strong>{{ assessment.automatic ? 'Recorded training' : 'Strength' }}:</strong> {{ assessment.strength }}</p>
-    <p><strong>{{ assessment.automatic ? 'Prior comparison' : 'Improvement' }}:</strong> {{ assessment.improvement }}</p>
-    <p><strong>Next workout:</strong> {{ assessment.nextWorkoutAction }}</p>
+    <p><strong>{{ $t('Training day:') }}</strong> {{ date }}</p>
+    <p><strong>{{ $t('Goal:') }}</strong> {{ assessment.goalSnapshot }}</p>
+    <p><strong>{{ $t('Goal alignment:') }}</strong> {{ assessment.goalAlignmentScore }}/10</p>
+    <p><strong>{{ $t('Estimated training demand:') }}</strong> {{ assessment.estimatedTrainingDemandScore }}/10</p>
+    <p><strong>{{ assessment.automatic ? $t('Plan alignment') : $t('Rationale') }}:</strong> {{ assessment.rationale }}</p>
+    <p><strong>{{ assessment.automatic ? $t('Recorded training') : $t('Strength') }}:</strong> {{ assessment.strength }}</p>
+    <p><strong>{{ assessment.automatic ? $t('Prior comparison') : $t('Improvement') }}:</strong> {{ assessment.improvement }}</p>
+    <p><strong>{{ $t('Next workout:') }}</strong> {{ assessment.nextWorkoutAction }}</p>
   </RatingDetails>
 </template>
 

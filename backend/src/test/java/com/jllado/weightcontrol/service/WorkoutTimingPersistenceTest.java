@@ -555,6 +555,8 @@ class WorkoutTimingPersistenceTest {
 
     @Test void startupRefreshesPreviouslyAlignedAutomaticRatingsOnceWithoutRewritingOtherEvidence() {
         var owner = assessmentOwner();
+        owner.setAccessRole(AccessRole.OWNER);
+        owner = users.save(owner);
         var date = LocalDate.of(2026, 8, 20);
         var unassessedDate = date.plusDays(1);
         service.create(owner, assessmentWorkout(date));
@@ -567,6 +569,18 @@ class WorkoutTimingPersistenceTest {
                 estimated_training_demand_score, rationale, strength, improvement, next_workout_action, goal_snapshot)
             values (?, ?, true, true, 1, 9, 'Old explanation', 'Saved workload', 'Saved comparison', 'Old action', 'My dated goal')
             """, owner.getId(), date);
+        for (AccessRole role : java.util.Arrays.asList(AccessRole.TESTER, null)) {
+            var other = new User();
+            other.setEmail(UUID.randomUUID() + "@example.com");
+            other.setAccessRole(role);
+            other = users.save(other);
+            jdbc.update("""
+                insert into workout_assessments (user_id, workout_date, automatic, weekly_alignment, goal_alignment_score,
+                    estimated_training_demand_score, rationale, strength, improvement, next_workout_action, goal_snapshot)
+                values (?, ?, true, true, 1, 9, 'Old explanation', 'Workload', 'Comparison', 'Action', 'Dated goal')
+                """, other.getId(), date);
+            assertFalse(ratings.findOwnersNeedingAlignment(WorkoutAssessmentService.ALIGNMENT_VERSION).contains(other.getId()));
+        }
         jdbc.update("""
             insert into dashboard_reflections (user_id, reflection_date, window_start, window_end, generated_at, model,
                 title, summary, positive_signals_json, watchouts_json, next_actions_json)

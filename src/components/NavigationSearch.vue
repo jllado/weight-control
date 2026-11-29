@@ -3,16 +3,16 @@
     <div class="navigation-search-field">
       <i class="pi pi-search" aria-hidden="true" />
       <input ref="input" v-model="query" type="search" class="p-inputtext p-component" role="combobox"
-             placeholder="Go to…" aria-label="Search navigation" aria-autocomplete="list" aria-controls="navigation-matches"
+             :placeholder="$t('Go to…')" :aria-label="$t('Search navigation')" aria-autocomplete="list" aria-controls="navigation-matches"
              :aria-expanded="searching" :aria-activedescendant="activeIndex >= 0 ? optionId(activeIndex) : undefined"
              @focus="$emit('focus-search')" @keydown.down="move($event, 1)" @keydown.up="move($event, -1)"
              @keydown.enter="openMatch" @keydown.esc="escape" />
-      <button v-if="query" type="button" class="navigation-search-clear" aria-label="Clear search" @click="clear">
+      <button v-if="query" type="button" class="navigation-search-clear" :aria-label="$t('Clear search')" @click="clear">
         <i class="pi pi-times" aria-hidden="true" />
       </button>
     </div>
     <div v-show="searching" class="navigation-search-popup">
-      <div id="navigation-matches" role="listbox" aria-label="Matching destinations">
+      <div id="navigation-matches" role="listbox" :aria-label="$t('Matching destinations')">
         <RouterLink v-for="(item, index) in matches" :key="item.to" :to="item.to" custom v-slot="{ href, navigate }">
           <a :id="optionId(index)" :href="href" role="option" tabindex="-1" :aria-selected="index === activeIndex"
              @mousedown.prevent @click="select($event, navigate)">
@@ -21,7 +21,7 @@
           </a>
         </RouterLink>
       </div>
-      <div v-if="searching && !matches.length" role="status" class="navigation-search-empty">No matching destinations.</div>
+      <div v-if="searching && !matches.length" role="status" class="navigation-search-empty">{{ $t('No matching destinations.') }}</div>
     </div>
   </div>
 </template>

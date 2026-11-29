@@ -26,6 +26,22 @@ public class User {
     @Column(nullable = false, unique = true, length = 255)
     private String email;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "access_role", length = 10)
+    private AccessRole accessRole;
+
+    @Column(name = "access_revoked", nullable = false)
+    private boolean accessRevoked;
+
+    @Column(name = "session_version", nullable = false)
+    private long sessionVersion;
+
+    @Column(name = "language", nullable = false, length = 2)
+    private String language = "en";
+
+    @Column(name = "onboarding_complete", nullable = false)
+    private boolean onboardingComplete;
+
     @Column(name = "google_sub", unique = true, length = 255)
     private String googleSub;
 

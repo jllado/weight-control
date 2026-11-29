@@ -1,63 +1,63 @@
 <template>
-  <section class="guided-workout-page" aria-label="Guided workout">
+  <section class="guided-workout-page" :aria-label="$t('Guided workout')">
     <header class="guided-page-header">
-      <div><h1>Guided workout</h1></div>
+      <div><h1>{{ $t('Guided workout') }}</h1></div>
       <div class="guided-header-actions">
-        <CompactAction v-if="session.visible && !session.lockError && session.guidedWorkoutState.draft" ref="workoutEditButton" icon="pi pi-pencil" aria-label="Edit workout" tooltip="Edit workout" :disabled="session.saving || session.guidedWorkoutState.editor !== session.editor" @click="session.openWorkoutEdit" />
-        <CompactAction v-if="session.guidedWorkoutState.draft && !session.lockError" icon="pi pi-window-minimize" aria-label="Minimize" aria-describedby="guided-minimize-description" :tooltip="actionHelp.minimize" :disabled="session.saving || session.guidedWorkoutState.editor !== session.editor" @click="session.minimize" />
-        <CompactAction icon="pi pi-times" aria-label="Close" aria-describedby="guided-close-description" :tooltip="actionHelp.close" :disabled="session.saving" @click="session.close" />
+        <CompactAction v-if="session.visible && !session.lockError && session.guidedWorkoutState.draft" ref="workoutEditButton" icon="pi pi-pencil" :aria-label="$t('Edit workout')" :tooltip="$t('Edit workout')" :disabled="session.saving || session.guidedWorkoutState.editor !== session.editor" @click="session.openWorkoutEdit" />
+        <CompactAction v-if="session.guidedWorkoutState.draft && !session.lockError" icon="pi pi-window-minimize" :aria-label="$t('Minimize')" aria-describedby="guided-minimize-description" :tooltip="actionHelp.minimize" :disabled="session.saving || session.guidedWorkoutState.editor !== session.editor" @click="session.minimize" />
+        <CompactAction icon="pi pi-times" :aria-label="$t('Close')" aria-describedby="guided-close-description" :tooltip="actionHelp.close" :disabled="session.saving" @click="session.close" />
       </div>
       <span id="guided-minimize-description" class="p-hidden-accessible">{{ actionHelp.minimize }}</span>
       <span id="guided-close-description" class="p-hidden-accessible">{{ actionHelp.close }}</span>
     </header>
-    <p v-if="!session.visible" role="status">Opening guided workout…</p>
+    <p v-if="!session.visible" role="status">{{ $t('Opening guided workout…') }}</p>
     <p v-else-if="session.lockError" role="alert" class="error">{{ session.lockError }}</p>
     <template v-else-if="session.guidedWorkoutState.draft">
       <div class="guided-screen-lock">
         <Checkbox inputId="guided-keep-screen-on" v-model="session.keepScreenOn" :binary="true" @change="session.updateKeepScreenOn" />
-        <label for="guided-keep-screen-on">Keep screen on</label>
-        <Button id="guided-continue-manually" label="Continue manually" icon="pi pi-pencil" class="p-button-text guided-manual-action" :loading="session.handingOff" :disabled="session.saving || session.handingOff || session.guidedWorkoutState.editor !== session.editor" @click="session.continueManually" />
+        <label for="guided-keep-screen-on">{{ $t('Keep screen on') }}</label>
+        <Button id="guided-continue-manually" :label="$t('Continue manually')" icon="pi pi-pencil" class="p-button-text guided-manual-action" :loading="session.handingOff" :disabled="session.saving || session.handingOff || session.guidedWorkoutState.editor !== session.editor" @click="session.continueManually" />
         <span v-if="session.keepScreenOn && session.wakeLockMessage" role="status" aria-live="polite">{{ session.wakeLockMessage }}</span>
       </div>
       <p v-if="session.transferError" role="alert" class="error">{{ session.transferError }}</p>
       <p v-if="session.guidedWorkoutState.draft.workout.plannedSessionName" class="guided-session-name">{{ session.guidedWorkoutState.draft.workout.plannedSessionName }}</p>
-      <section v-if="session.guidedTimer && session.steps.length" class="guided-timer" aria-label="Guided workout timer">
-        <dl v-if="session.finishAround" class="guided-forecast" aria-label="Workout forecast">
-          <div><dt>Time remaining</dt><dd>{{ session.remainingTimeLabel }}</dd></div>
-          <div><dt>Estimated finish</dt><dd>{{ session.finishAround }}</dd></div>
+      <section v-if="session.guidedTimer && session.steps.length" class="guided-timer" :aria-label="$t('Guided workout timer')">
+        <dl v-if="session.finishAround" class="guided-forecast" :aria-label="$t('Workout forecast')">
+          <div><dt>{{ $t('Time remaining') }}</dt><dd>{{ session.remainingTimeLabel }}</dd></div>
+          <div><dt>{{ $t('Estimated finish') }}</dt><dd>{{ session.finishAround }}</dd></div>
         </dl>
         <div class="guided-status-row">
-          <strong role="status" aria-live="polite">{{ session.currentStep ? session.phaseLabel : 'Workout' }} · {{ session.timerStatus }}</strong>
+          <strong role="status" aria-live="polite">{{ session.currentStep ? session.phaseLabel : $t('Workout') }} · {{ session.timerStatus }}</strong>
           <span v-if="!session.reviewing" class="guided-progress" role="status">{{ session.progressLabel }}</span>
         </div>
       </section>
-      <p v-else-if="!session.guidedTimer" class="guided-timing-note">This draft started before automatic timing. Finish it without phase times or start a new guided workout.</p>
-      <section v-else-if="!session.steps.length" class="guided-completion" aria-label="Guided workout completion"><strong role="status">{{ session.timerStatus }}</strong></section>
+      <p v-else-if="!session.guidedTimer" class="guided-timing-note">{{ $t('This draft started before automatic timing. Finish it without phase times or start a new guided workout.') }}</p>
+      <section v-else-if="!session.steps.length" class="guided-completion" :aria-label="$t('Guided workout completion')"><strong role="status">{{ session.timerStatus }}</strong></section>
       <p v-if="!session.reviewing && !session.guidedTimer" class="guided-progress" role="status">{{ session.progressLabel }}</p>
       <template v-if="!session.reviewing">
         <template v-if="session.currentStep">
           <GuidedExerciseSummary :line="session.currentLine" :setIndex="session.currentStep.segmentIndex" :target="session.currentTarget" :plannedTarget="!!session.plannedSegment">
-            <template #action><Button ref="editButton" label="Edit set" class="p-button-outlined" @click="session.openEdit" /></template>
+            <template #action><Button ref="editButton" :label="$t('Edit set')" class="p-button-outlined" @click="session.openEdit" /></template>
             <div v-if="(session.guidedTimer || session.restActive) && !session.preparationActive && !session.restDialog" class="guided-clock-row">
               <div v-if="session.restActive || !session.restPrepared" class="guided-set-elapsed">
                 <span>{{ session.actionClockLabel }}</span>
                 <strong class="guided-set-clock" :class="clockStatus ? `guided-set-time-${clockStatus}` : null"
-                  role="timer" aria-live="off" :aria-label="session.actionClockLabel === 'Set elapsed' ? 'Set elapsed time' : session.actionClockLabel"
+                  role="timer" aria-live="off" :aria-label="session.actionClock?.setElapsed ? $t('Set elapsed time') : session.actionClockLabel"
                   :aria-describedby="clockStatus ? 'guided-set-time-status' : null">{{ session.actionClockValue }}</strong>
                 <small v-if="clockStatus" id="guided-set-time-status" role="status">{{ session.setTimeStatusLabel }}</small>
               </div>
-              <span v-else role="status">Rest pending</span>
-              <Button v-if="session.guidedTimer" ref="phaseTimerButton" :label="session.guidedTimer.runningPhase ? 'Pause' : 'Resume'" :icon="session.guidedTimer.runningPhase ? 'pi pi-pause' : 'pi pi-play'" class="p-button-text" @click="session.toggleTimer" />
+              <span v-else role="status">{{ $t('Rest pending') }}</span>
+              <Button v-if="session.guidedTimer" ref="phaseTimerButton" :label="session.guidedTimer.runningPhase ? $t('Pause') : $t('Resume')" :icon="session.guidedTimer.runningPhase ? 'pi pi-pause' : 'pi pi-play'" class="p-button-text" @click="session.toggleTimer" />
             </div>
           </GuidedExerciseSummary>
           <div class="guided-set-actions">
-            <Button ref="restButton" :label="session.restActive ? 'View rest timer' : session.restPrepared ? 'Choose rest' : 'Complete set'" :icon="session.restActive || session.restPrepared ? 'pi pi-clock' : 'pi pi-check'" @click="openRest" />
-            <Button v-if="!session.restActive" ref="restNowButton" label="Rest now" icon="pi pi-clock" class="p-button-outlined" @click="restNow" />
+            <Button ref="restButton" :label="session.restActive ? $t('View rest timer') : session.restPrepared ? $t('Choose rest') : $t('Complete set')" :icon="session.restActive || session.restPrepared ? 'pi pi-clock' : 'pi pi-check'" @click="openRest" />
+            <Button v-if="!session.restActive" ref="restNowButton" :label="$t('Rest now')" icon="pi pi-clock" class="p-button-outlined" @click="restNow" />
           </div>
           <div class="guided-secondary-actions">
-            <Button v-if="session.guidedWorkoutState.draft.currentStep > 0" label="Back" class="p-button-outlined" @click="session.backOneStep" />
-            <Button ref="moreActionsButton" label="More actions" icon="pi pi-ellipsis-h" class="p-button-text" aria-haspopup="menu" :aria-expanded="moveMenuOpen" :aria-controls="moveMenuOpen ? 'guided-move-menu_list' : undefined" :disabled="session.restPrepared" @click="$refs.moveMenu.toggle($event)" />
-            <Menu ref="moveMenu" id="guided-move-menu" aria-label="More actions" :model="moveActions" popup @show="moveMenuOpen = true" @hide="moveMenuOpen = false" />
+            <Button v-if="session.guidedWorkoutState.draft.currentStep > 0" :label="$t('Back')" class="p-button-outlined" @click="session.backOneStep" />
+            <Button ref="moreActionsButton" :label="$t('More actions')" icon="pi pi-ellipsis-h" class="p-button-text" aria-haspopup="menu" :aria-expanded="moveMenuOpen" :aria-controls="moveMenuOpen ? 'guided-move-menu_list' : undefined" :disabled="session.restPrepared" @click="$refs.moveMenu.toggle($event)" />
+            <Menu ref="moveMenu" id="guided-move-menu" :aria-label="$t('More actions')" :model="moveActions" popup @show="moveMenuOpen = true" @hide="moveMenuOpen = false" />
           </div>
           <GuidedExerciseSummary v-if="session.nextStep" next :line="session.nextLine" :setIndex="session.nextStep.segmentIndex" :target="session.describeSegment(session.nextPlannedSegment || session.nextLine.segments[session.nextStep.segmentIndex])" :plannedTarget="!!session.nextPlannedSegment" />
         </template>
@@ -66,88 +66,88 @@
             <span>{{ session.actionClockLabel }}</span>
             <strong class="guided-set-clock" role="timer" aria-live="off" :aria-label="session.actionClockLabel">{{ session.actionClockValue }}</strong>
           </div>
-          <span v-else>Rest after the completed workout</span>
-          <Button ref="restButton" :label="session.restActive ? 'View rest timer' : 'Choose rest'" icon="pi pi-clock" @click="openRest" />
+          <span v-else>{{ $t('Rest after the completed workout') }}</span>
+          <Button ref="restButton" :label="session.restActive ? $t('View rest timer') : $t('Choose rest')" icon="pi pi-clock" @click="openRest" />
         </div>
-        <div v-else class="guided-review"><h2>{{ session.timerStatus === 'Ready to complete' ? 'Ready to complete' : 'Workout complete' }}</h2><p>Review the recorded sets before saving.</p><p v-for="line in session.guidedWorkoutState.draft.workout.lines" :key="line.exerciseId">{{ line.exerciseName }} · {{ line.segments.map(session.describeSegment).join(', ') }}</p></div>
+        <div v-else class="guided-review"><h2>{{ session.workoutComplete ? $t('Workout complete') : $t('Ready to complete') }}</h2><p>{{ $t('Review the recorded sets before saving.') }}</p><p v-for="line in session.guidedWorkoutState.draft.workout.lines" :key="line.exerciseId">{{ line.exerciseName }} · {{ line.segments.map(session.describeSegment).join(', ') }}</p></div>
       </template>
-      <section v-else class="guided-review" aria-label="Review workout">
-        <h2>Review workout</h2>
+      <section v-else class="guided-review" :aria-label="$t('Review workout')">
+        <h2>{{ $t('Review workout') }}</h2>
         <div v-if="session.guidedTimer && session.guidedWorkoutState.draft.workout.lines.length" class="guided-timer-review">
-          <strong>Recorded phase times · {{ session.savedDurationMinutes }} min</strong>
+          <strong>{{ $t('Recorded phase times ·') }} {{ session.savedDurationMinutes }} min</strong>
           <ul><li v-for="phase in session.phases" :key="phase.key">{{ phase.label }}: {{ session.savedPhaseMinutes[phase.key] }} min</li></ul>
-          <small>Each phase rounds up to whole minutes after its intervals are added.</small>
+          <small>{{ $t('Each phase rounds up to whole minutes after its intervals are added.') }}</small>
         </div>
-        <SaveFields :saving="session.saving"><SaunaRoundsEditor v-if="session.guidedWorkoutState.draft.workout.saunaSession" idPrefix="guided-sauna-round" v-model="session.guidedWorkoutState.draft.workout.saunaRoundsMinutes" :plannedRounds="session.guidedWorkoutState.draft.workout.plannedSaunaRoundsMinutes" title="Completed sauna rounds" /></SaveFields>
-        <p v-if="session.guidedWorkoutState.draft.workout.saunaSession">Session duration: {{ session.savedDurationMinutes + session.saunaDuration }} min, including {{ session.saunaDuration }} min in sauna.</p>
+        <SaveFields :saving="session.saving"><SaunaRoundsEditor v-if="session.guidedWorkoutState.draft.workout.saunaSession" idPrefix="guided-sauna-round" v-model="session.guidedWorkoutState.draft.workout.saunaRoundsMinutes" :plannedRounds="session.guidedWorkoutState.draft.workout.plannedSaunaRoundsMinutes" :title="$t('Completed sauna rounds')" /></SaveFields>
+        <p v-if="session.guidedWorkoutState.draft.workout.saunaSession">{{ $t('Session duration:') }} {{ session.savedDurationMinutes + session.saunaDuration }} {{ $t('min, including') }} {{ session.saunaDuration }} {{ $t('min in sauna.') }}</p>
         <article v-for="line in session.reviewLines" :key="line.exerciseId" class="guided-review-line">
           <ExercisePicture :src="line.imageUrl" :name="line.exerciseName" :description="line.exerciseDescription" />
-          <div><strong>{{ line.exerciseName }}</strong><p v-if="line.exerciseDurationMilliseconds > 0">Exercise time {{ session.formatElapsed(line.exerciseDurationMilliseconds) }}</p><p v-if="line.trackingMode === 'CARDIO' && (line.calories != null || line.averageHeartRate != null)">{{ [line.calories != null ? `${line.calories} kcal` : null, line.averageHeartRate != null ? `${line.averageHeartRate} bpm` : null].filter(value => value != null).join(' · ') }}</p></div>
+          <div><strong>{{ line.exerciseName }}</strong><p v-if="line.exerciseDurationMilliseconds > 0">{{ $t('Exercise time') }} {{ session.formatElapsed(line.exerciseDurationMilliseconds) }}</p><p v-if="line.trackingMode === 'CARDIO' && (line.calories != null || line.averageHeartRate != null)">{{ [line.calories != null ? `${line.calories} kcal` : null, line.averageHeartRate != null ? `${line.averageHeartRate} bpm` : null].filter(value => value != null).join(' · ') }}</p></div>
           <ol><li v-for="(segment, index) in line.segments" :key="index">{{ session.describeSegment(segment) }}</li></ol>
         </article>
       </section>
 
       <details v-if="session.guidedTimer && session.steps.length" class="guided-timing-details">
-        <summary>Timing details</summary>
+        <summary>{{ $t('Timing details') }}</summary>
         <dl>
-          <div><dt>Workout elapsed</dt><dd role="timer" aria-live="off" aria-label="Total elapsed time">{{ session.totalElapsed }}</dd></div>
-          <div v-if="session.originalEstimateLabel"><dt>Original estimate</dt><dd>{{ session.originalEstimateLabel }}</dd></div>
-          <div v-if="session.guidedWorkoutState.draft.workout.startTime"><dt>Started</dt><dd>{{ session.guidedWorkoutState.draft.workout.startTime }}</dd></div>
+          <div><dt>{{ $t('Workout elapsed') }}</dt><dd role="timer" aria-live="off" :aria-label="$t('Total elapsed time')">{{ session.totalElapsed }}</dd></div>
+          <div v-if="session.originalEstimateLabel"><dt>{{ $t('Original estimate') }}</dt><dd>{{ session.originalEstimateLabel }}</dd></div>
+          <div v-if="session.guidedWorkoutState.draft.workout.startTime"><dt>{{ $t('Started') }}</dt><dd>{{ session.guidedWorkoutState.draft.workout.startTime }}</dd></div>
           <template v-if="session.currentStep && !session.reviewing">
-            <div v-if="session.actionClockLabel !== 'Set elapsed' || session.restPrepared"><dt>Set elapsed</dt><dd role="timer" aria-live="off" aria-label="Set elapsed time">{{ session.setElapsed }}</dd></div>
-            <div><dt>Phase elapsed · includes rest</dt><dd role="timer" aria-live="off" :aria-label="`${session.phaseLabel} elapsed time`">{{ session.phaseElapsed }}</dd></div>
-            <div><dt>Exercise time</dt><dd>{{ session.exerciseElapsed }}</dd></div>
-            <div><dt>Estimated exercise total</dt><dd>{{ session.currentExerciseEstimate }}</dd></div>
-            <div><dt>{{ session.currentDurationBased ? 'Planned duration' : 'Estimated set time' }}</dt><dd>{{ session.currentSetEstimate }}</dd></div>
-            <div v-if="session.nextStep"><dt>Next · {{ session.nextDurationBased ? 'Planned duration' : 'Estimated set time' }}</dt><dd>{{ session.nextDurationBased ? session.formatElapsed(session.nextPlannedSegment.durationSeconds * 1000) : session.nextSetEstimate }}</dd></div>
+            <div v-if="!session.actionClock?.setElapsed || session.restPrepared"><dt>{{ $t('Set elapsed') }}</dt><dd role="timer" aria-live="off" :aria-label="$t('Set elapsed time')">{{ session.setElapsed }}</dd></div>
+            <div><dt>{{ $t('Phase elapsed · includes rest') }}</dt><dd role="timer" aria-live="off" :aria-label="$t('{0} elapsed time', session.phaseLabel)">{{ session.phaseElapsed }}</dd></div>
+            <div><dt>{{ $t('Exercise time') }}</dt><dd>{{ session.exerciseElapsed }}</dd></div>
+            <div><dt>{{ $t('Estimated exercise total') }}</dt><dd>{{ session.currentExerciseEstimate }}</dd></div>
+            <div><dt>{{ session.currentDurationBased ? $t('Planned duration') : $t('Estimated set time') }}</dt><dd>{{ session.currentSetEstimate }}</dd></div>
+            <div v-if="session.nextStep"><dt>{{ $t('Next ·') }} {{ session.nextDurationBased ? $t('Planned duration') : $t('Estimated set time') }}</dt><dd>{{ session.nextDurationBased ? session.formatElapsed(session.nextPlannedSegment.durationSeconds * 1000) : session.nextSetEstimate }}</dd></div>
           </template>
         </dl>
-        <small>Active time excludes rest and pauses. Estimates are approximate.</small>
+        <small>{{ $t('Active time excludes rest and pauses. Estimates are approximate.') }}</small>
       </details>
-      <details v-if="session.currentStep && !session.reviewing" class="guided-progress-details"><summary>Exercise progress</summary><table class="guided-exercise-progress"><caption>Exercises by phase</caption><thead><tr><th scope="col">Type</th><th scope="col">Done</th><th scope="col">Now</th><th scope="col">Ahead</th></tr></thead><tbody><tr v-for="row in session.exerciseProgress" :key="row.key"><th scope="row">{{ row.label }}</th><td>{{ row.done }}</td><td>{{ row.now }}</td><td>{{ row.ahead }}</td></tr></tbody></table></details>
+      <details v-if="session.currentStep && !session.reviewing" class="guided-progress-details"><summary>{{ $t('Exercise progress') }}</summary><table class="guided-exercise-progress"><caption>{{ $t('Exercises by phase') }}</caption><thead><tr><th scope="col">{{ $t('Type') }}</th><th scope="col">{{ $t('Done') }}</th><th scope="col">{{ $t('Now') }}</th><th scope="col">{{ $t('Ahead') }}</th></tr></thead><tbody><tr v-for="row in session.exerciseProgress" :key="row.key"><th scope="row">{{ row.label }}</th><td>{{ row.done }}</td><td>{{ row.now }}</td><td>{{ row.ahead }}</td></tr></tbody></table></details>
       <p v-if="session.saveError" role="alert" class="error">{{ session.saveError }}</p>
       <footer class="action-group guided-actions" :aria-busy="session.saving">      <template v-if="!session.lockError">
-        <Button v-if="session.reviewing && session.steps.length" label="Back to last set" class="p-button-outlined" :disabled="session.saving" @click="session.backToLastSet" />
-        <Button v-else-if="!session.reviewing" ref="reviewButton" label="Review" icon="pi pi-check" :disabled="!session.currentStep && (session.restPrepared || session.restActive)" @click="session.startReview" />
-        <Button v-if="session.reviewing && session.guidedWorkoutState.draft.workout.saunaSession && !session.guidedWorkoutState.draft.workout.endTime" label="Complete workout" icon="pi pi-check" @click="session.completeWorkout" />
-        <Button v-else-if="session.reviewing" label="Save" aria-label="Save workout" icon="pi pi-save" :loading="session.saving" :disabled="session.saving" @click="session.save" />
+        <Button v-if="session.reviewing && session.steps.length" :label="$t('Back to last set')" class="p-button-outlined" :disabled="session.saving" @click="session.backToLastSet" />
+        <Button v-else-if="!session.reviewing" ref="reviewButton" :label="$t('Review')" icon="pi pi-check" :disabled="!session.currentStep && (session.restPrepared || session.restActive)" @click="session.startReview" />
+        <Button v-if="session.reviewing && session.guidedWorkoutState.draft.workout.saunaSession && !session.guidedWorkoutState.draft.workout.endTime" :label="$t('Complete workout')" icon="pi pi-check" @click="session.completeWorkout" />
+        <Button v-else-if="session.reviewing" :label="$t('Save')" :aria-label="$t('Save workout')" icon="pi pi-save" :loading="session.saving" :disabled="session.saving" @click="session.save" />
       </template>
 </footer>
     </template>
-    <p v-else role="status">No guided workout draft. Start a workout from Workouts.</p>
+    <p v-else role="status">{{ $t('No guided workout draft. Start a workout from Workouts.') }}</p>
   </section>
-  <Dialog :visible="session.visible && !session.lockError && session.preparationActive" header="Get ready" aria-describedby="guided-preparation-exercise guided-preparation-help" appendTo="body" modal :closable="false" :closeOnEscape="false" :dismissableMask="false" :draggable="false" :style="{width: 'min(360px, 94vw)'}" :pt="{mask: {class: 'guided-preparation-mask'}}" @after-hide="restorePreparationFocus">
+  <Dialog :visible="session.visible && !session.lockError && session.preparationActive" :header="$t('Get ready')" aria-describedby="guided-preparation-exercise guided-preparation-help" appendTo="body" modal :closable="false" :closeOnEscape="false" :dismissableMask="false" :draggable="false" :style="{width: 'min(360px, 94vw)'}" :pt="{mask: {class: 'guided-preparation-mask'}}" @after-hide="restorePreparationFocus">
     <div class="guided-preparation">
       <p id="guided-preparation-exercise" class="guided-preparation-name">{{ session.currentLine?.exerciseName }}</p>
-      <p id="guided-preparation-help">{{ preparationPaused ? 'Preparation paused. Resume the countdown or start now and keep the exercise paused.' : session.guidedWorkoutState.draft.preparation?.keepExercisePaused ? 'The exercise stays paused when the countdown ends.' : 'The exercise starts when the countdown ends.' }}</p>
-      <div class="guided-preparation-count"><strong role="timer" aria-live="off" aria-label="Preparation countdown">{{ session.preparationSecondsRemaining }}</strong> s</div>
+      <p id="guided-preparation-help">{{ preparationPaused ? $t('Preparation paused. Resume the countdown or start now and keep the exercise paused.') : session.guidedWorkoutState.draft.preparation?.keepExercisePaused ? $t('The exercise stays paused when the countdown ends.') : $t('The exercise starts when the countdown ends.') }}</p>
+      <div class="guided-preparation-count"><strong role="timer" aria-live="off" :aria-label="$t('Preparation countdown')">{{ session.preparationSecondsRemaining }}</strong> s</div>
     </div>
     <template #footer><div class="action-group">
-      <Button v-if="preparationPaused" label="Resume" class="p-button-outlined" @click="resumePreparation" />
-      <Button ref="startExerciseButton" label="Start now" icon="pi pi-play" autofocus @click="session.startExerciseNow" />
+      <Button v-if="preparationPaused" :label="$t('Resume')" class="p-button-outlined" @click="resumePreparation" />
+      <Button ref="startExerciseButton" :label="$t('Start now')" icon="pi pi-play" autofocus @click="session.startExerciseNow" />
     </div></template>
   </Dialog>
-  <Dialog v-if="movePrompt" :visible="true" :header="`${movePrompt.action} ${movePrompt.exerciseName}?`" class="guided-move-dialog" appendTo="body" :modal="true" :style="{width: 'min(420px, 96vw)'}" @update:visible="cancelMove">
+  <Dialog v-if="movePrompt" :visible="true" :header="`${movePrompt.label} ${movePrompt.exerciseName}?`" class="guided-move-dialog" appendTo="body" :modal="true" :style="{width: 'min(420px, 96vw)'}" @update:visible="cancelMove">
     <p>{{ movePrompt.message }}</p>
     <template #footer><div class="action-group">
-      <Button :label="movePrompt.action" :class="movePrompt.action === 'Remove' ? 'p-button-danger' : 'p-button-warning'" @click="confirmMove" />
-      <Button label="Cancel" class="p-button-secondary" autofocus @click="cancelMove" />
+      <Button :label="movePrompt.label" :class="movePrompt.action === 'remove' ? 'p-button-danger' : 'p-button-warning'" @click="confirmMove" />
+      <Button :label="$t('Cancel')" class="p-button-secondary" autofocus @click="cancelMove" />
     </div></template>
   </Dialog>
-  <Dialog :visible="session.editDialog" @update:visible="session.finishSetEdit()" header="Edit current set" @after-hide="restoreFocus('editButton')" appendTo="body" :modal="true" :style="{width: 'min(520px, 96vw)'}">
-    <template v-if="session.currentStep && session.editSegment"><h2 class="guided-edit-title">{{ session.currentLine.exerciseName }} · Set {{ session.currentStep.segmentIndex + 1 }}</h2>
+  <Dialog :visible="session.editDialog" @update:visible="session.finishSetEdit()" :header="$t('Edit current set')" @after-hide="restoreFocus('editButton')" appendTo="body" :modal="true" :style="{width: 'min(520px, 96vw)'}">
+    <template v-if="session.currentStep && session.editSegment"><h2 class="guided-edit-title">{{ session.currentLine.exerciseName }} {{ $t('· Set') }} {{ session.currentStep.segmentIndex + 1 }}</h2>
           <div class="guided-fields">
             <template v-if="session.currentLine.trackingMode === 'REPS'">
-              <label :for="`guided-reps-${session.currentStep.segmentIndex}`">Repetitions</label><InputNumber :inputId="`guided-reps-${session.currentStep.segmentIndex}`" v-model="session.editSegment.repetitions" :min="1" :useGrouping="false" />
+              <label :for="`guided-reps-${session.currentStep.segmentIndex}`">{{ $t('Repetitions') }}</label><InputNumber :inputId="`guided-reps-${session.currentStep.segmentIndex}`" v-model="session.editSegment.repetitions" :min="1" :useGrouping="false" />
               <div v-if="session.segmentMetricRecords(session.currentLine, session.editSegment, 'WORKOUT_REPETITIONS').length" class="field-record-context"><span v-for="record in session.segmentMetricRecords(session.currentLine, session.editSegment, 'WORKOUT_REPETITIONS')" :key="record.metric">{{ record.metricLabel }}: {{ session.formatRecordValue(record) }}</span></div>
             </template>
             <template v-if="session.currentLine.trackingMode === 'SECONDS' && session.currentLine.stretchingUnit === 'BREATHS'">
-              <label :for="`guided-breaths-${session.currentStep.segmentIndex}`">Breaths</label><InputNumber :inputId="`guided-breaths-${session.currentStep.segmentIndex}`" v-model="session.editSegment.breaths" :min="1" :useGrouping="false" />
+              <label :for="`guided-breaths-${session.currentStep.segmentIndex}`">{{ $t('Breaths') }}</label><InputNumber :inputId="`guided-breaths-${session.currentStep.segmentIndex}`" v-model="session.editSegment.breaths" :min="1" :useGrouping="false" />
             </template>
             <template v-else-if="session.currentLine.trackingMode === 'SECONDS' || session.currentLine.trackingMode === 'CARDIO'">
-              <label :for="`guided-duration-${session.currentStep.segmentIndex}`">Duration (minutes)</label><InputNumber :inputId="`guided-duration-${session.currentStep.segmentIndex}`" v-model="session.editSegment.guidedMinutes" :min="0" :useGrouping="false" />
+              <label :for="`guided-duration-${session.currentStep.segmentIndex}`">{{ $t('Duration (minutes)') }}</label><InputNumber :inputId="`guided-duration-${session.currentStep.segmentIndex}`" v-model="session.editSegment.guidedMinutes" :min="0" :useGrouping="false" />
               <div v-if="session.currentLine.trackingMode === 'CARDIO' && session.metricRecords(session.currentLine, 'CARDIO_DURATION').length" class="field-record-context"><span v-for="record in session.metricRecords(session.currentLine, 'CARDIO_DURATION')" :key="record.metric">{{ record.metricLabel }}: {{ session.formatRecordValue(record) }}</span></div>
-              <label :for="`guided-seconds-${session.currentStep.segmentIndex}`">Seconds</label><InputNumber :inputId="`guided-seconds-${session.currentStep.segmentIndex}`" v-model="session.editSegment.guidedSeconds" :min="0" :max="59" :useGrouping="false" />
+              <label :for="`guided-seconds-${session.currentStep.segmentIndex}`">{{ $t('Seconds') }}</label><InputNumber :inputId="`guided-seconds-${session.currentStep.segmentIndex}`" v-model="session.editSegment.guidedSeconds" :min="0" :max="59" :useGrouping="false" />
               <div v-if="session.currentLine.trackingMode === 'SECONDS' && session.segmentMetricRecords(session.currentLine, session.editSegment, 'WORKOUT_DURATION').length" class="field-record-context"><span v-for="record in session.segmentMetricRecords(session.currentLine, session.editSegment, 'WORKOUT_DURATION')" :key="record.metric">{{ record.metricLabel }}: {{ session.formatRecordValue(record) }}</span></div>
             </template>
             <template v-if="session.currentLine.trackingMode === 'CARDIO'">
@@ -156,35 +156,37 @@
                 <InputNumber :inputId="`guided-${field.key}-${session.currentStep.segmentIndex}`" v-model="session.editSegment[field.key]" :min="0" :minFractionDigits="0" :maxFractionDigits="2" />
                 <div v-if="session.metricRecords(session.currentLine, field.metric).length" class="field-record-context"><span v-for="record in session.metricRecords(session.currentLine, field.metric)" :key="record.metric">{{ record.metricLabel }}: {{ session.formatRecordValue(record) }}</span></div>
               </template>
-              <label for="guided-calories">Calories</label><InputNumber inputId="guided-calories" v-model="session.editLine.calories" :min="0" />
+              <label for="guided-calories">{{ $t('Calories') }}</label><InputNumber inputId="guided-calories" v-model="session.editLine.calories" :min="0" />
               <div v-if="session.metricRecords(session.currentLine, 'WORKOUT_CALORIES').length" class="field-record-context"><span v-for="record in session.metricRecords(session.currentLine, 'WORKOUT_CALORIES')" :key="record.metric">{{ record.metricLabel }}: {{ session.formatRecordValue(record) }}</span></div>
-              <label for="guided-heart-rate">Average heart rate (bpm)</label><InputNumber inputId="guided-heart-rate" v-model="session.editLine.averageHeartRate" :min="0" :useGrouping="false" />
+              <label for="guided-heart-rate">{{ $t('Average heart rate (bpm)') }}</label><InputNumber inputId="guided-heart-rate" v-model="session.editLine.averageHeartRate" :min="0" :useGrouping="false" />
               <div v-if="session.metricRecords(session.currentLine, 'WORKOUT_AVERAGE_HEART_RATE').length" class="field-record-context"><span v-for="record in session.metricRecords(session.currentLine, 'WORKOUT_AVERAGE_HEART_RATE')" :key="record.metric">{{ record.metricLabel }}: {{ session.formatRecordValue(record) }}</span></div>
             </template>
             <template v-if="session.currentLine.trackingMode !== 'CARDIO' && session.currentLine.exerciseType !== 'STRETCHING'">
-              <label :for="`guided-weight-${session.currentStep.segmentIndex}`">Weight (kg)</label><InputNumber :inputId="`guided-weight-${session.currentStep.segmentIndex}`" v-model="session.editSegment.weight" :min="0" :minFractionDigits="0" :maxFractionDigits="2" />
+              <label :for="`guided-weight-${session.currentStep.segmentIndex}`">{{ $t('Weight (kg)') }}</label><InputNumber :inputId="`guided-weight-${session.currentStep.segmentIndex}`" v-model="session.editSegment.weight" :min="0" :minFractionDigits="0" :maxFractionDigits="2" />
               <div v-if="session.loadMetricRecords(session.currentLine).length" class="field-record-context"><span v-for="record in session.loadMetricRecords(session.currentLine)" :key="record.metric">{{ record.metricLabel }}: {{ session.formatRecordValue(record) }}</span></div>
             </template>
           </div>
 
       <p v-if="session.editError" role="alert" class="error">{{ session.editError }}</p>
     </template>
-    <template #footer><div class="action-group"><Button label="Apply" icon="pi pi-check" @click="applyEdit(false)" /><Button label="Restart" class="p-button-outlined" @click="applyEdit(true)" /><Button label="Cancel" class="p-button-secondary" @click="session.finishSetEdit()" /></div></template>
+    <template #footer><div class="action-group"><Button :label="$t('Apply')" icon="pi pi-check" @click="applyEdit(false)" /><Button :label="$t('Restart')" class="p-button-outlined" @click="applyEdit(true)" /><Button :label="$t('Cancel')" class="p-button-secondary" @click="session.finishSetEdit()" /></div></template>
   </Dialog>
-  <Dialog :visible="session.restDialog" @update:visible="session.closeRest" :header="session.restNowSetup ? 'Rest now' : session.restActive ? 'Rest' : session.currentStep ? 'Rest after this set?' : 'Rest after this workout?'" @after-hide="restoreRestFocus" appendTo="body" :modal="true" :style="{width: 'min(460px, 96vw)'}">
-    <section class="guided-rest" aria-label="Rest timer">
+  <Dialog :visible="session.restDialog" @update:visible="session.closeRest" :header="session.restNowSetup ? $t('Rest now') : session.restActive ? $t('Rest') : session.currentStep ? $t('Rest after this set?') : $t('Rest after this workout?')" @after-hide="restoreRestFocus" appendTo="body" :modal="true" :style="{width: 'min(460px, 96vw)'}">
+    <section class="guided-rest" :aria-label="$t('Rest timer')">
       <template v-if="session.restActive">
-        <p role="status">Rest · {{ session.restTimer.paused ? 'Paused' : 'Running' }}</p><strong class="guided-rest-countdown" role="timer" aria-live="off" :aria-label="`Rest timer ${session.restTimerLabel}`">{{ session.restTimerLabel }}</strong>
-        <div class="action-group"><Button label="+30 sec" class="p-button-outlined" @click="session.addRestTime" /><Button v-if="session.guidedTimer && session.currentStep" :label="session.guidedTimer.runningPhase ? 'Pause' : 'Resume'" :icon="session.guidedTimer.runningPhase ? 'pi pi-pause' : 'pi pi-play'" class="p-button-outlined" @click="session.toggleTimer" /><Button v-else :label="session.restTimer.paused ? 'Resume rest' : 'Pause rest'" class="p-button-outlined" @click="session.toggleRestPause" /></div>
+        <p role="status">{{ $t('Rest ·') }} {{ session.restTimer.paused ? $t('Paused') : $t('Running') }}</p><strong class="guided-rest-countdown" role="timer" aria-live="off" :aria-label="$t('Rest timer {0}', session.restTimerLabel)">{{ session.restTimerLabel }}</strong>
+        <div class="action-group"><Button :label="$t('+30 sec')" class="p-button-outlined" @click="session.addRestTime" /><Button v-if="session.guidedTimer && session.currentStep" :label="session.guidedTimer.runningPhase ? $t('Pause') : $t('Resume')" :icon="session.guidedTimer.runningPhase ? 'pi pi-pause' : 'pi pi-play'" class="p-button-outlined" @click="session.toggleTimer" /><Button v-else :label="session.restTimer.paused ? $t('Resume rest') : $t('Pause rest')" class="p-button-outlined" @click="session.toggleRestPause" /></div>
       </template>
-      <div v-else class="guided-rest-settings"><label for="guided-rest-duration">Rest duration (seconds)</label><InputNumber inputId="guided-rest-duration" v-model="session.restDuration" :min="0" :max="2147483647" :maxFractionDigits="0" :useGrouping="false" /><div v-if="!session.restNowSetup" class="action-group"><Button label="+30 sec" class="p-button-outlined" @click="session.addRestTime" /><Button label="Start rest" icon="pi pi-clock" @click="session.startRest" :disabled="!(session.restDuration > 0)" /></div></div>
-      <p v-if="session.restNowSetup">This duration applies to the current exercise in this workout.</p><p v-else-if="session.restActive">Rest is excluded from set time. Closing this dialog keeps the active countdown running.</p><p v-else-if="session.currentStep">The set is recorded. Closing this dialog saves the rest choice for later.</p><p v-else>The workout is recorded. Closing this dialog saves the rest choice for later.</p>
+      <div v-else class="guided-rest-settings"><label for="guided-rest-duration">{{ $t('Rest duration (seconds)') }}</label><InputNumber inputId="guided-rest-duration" v-model="session.restDuration" :min="0" :max="2147483647" :maxFractionDigits="0" :useGrouping="false" /><div v-if="!session.restNowSetup" class="action-group"><Button :label="$t('+30 sec')" class="p-button-outlined" @click="session.addRestTime" /><Button :label="$t('Start rest')" icon="pi pi-clock" @click="session.startRest" :disabled="!(session.restDuration > 0)" /></div></div>
+      <p v-if="session.restNowSetup">{{ $t('This duration applies to the current exercise in this workout.') }}</p><p v-else-if="session.restActive">{{ $t('Rest is excluded from set time. Closing this dialog keeps the active countdown running.') }}</p><p v-else-if="session.currentStep">{{ $t('The set is recorded. Closing this dialog saves the rest choice for later.') }}</p><p v-else>{{ $t('The workout is recorded. Closing this dialog saves the rest choice for later.') }}</p>
     </section>
-    <template #footer><div v-if="session.restNowSetup" class="action-group"><Button label="Start rest" icon="pi pi-clock" :disabled="session.restDuration == null" @click="session.startRest" /><Button label="Cancel" class="p-button-secondary" @click="session.closeRest" /></div><div v-else class="action-group"><Button v-if="session.restActive" label="Continue" icon="pi pi-arrow-right" @click="session.continueRest" :disabled="session.restTimer.paused || (session.currentStep && session.guidedTimer && !session.guidedTimer.runningPhase)" /><Button v-else label="Continue without rest" class="p-button-outlined" icon="pi pi-arrow-right" @click="session.continueRest" /><Button :label="session.restActive ? 'Close' : 'Decide later'" class="p-button-secondary" @click="session.closeRest" /></div></template>
+    <template #footer><div v-if="session.restNowSetup" class="action-group"><Button :label="$t('Start rest')" icon="pi pi-clock" :disabled="session.restDuration == null" @click="session.startRest" /><Button :label="$t('Cancel')" class="p-button-secondary" @click="session.closeRest" /></div><div v-else class="action-group"><Button v-if="session.restActive" :label="$t('Continue')" icon="pi pi-arrow-right" @click="session.continueRest" :disabled="session.restTimer.paused || (session.currentStep && session.guidedTimer && !session.guidedTimer.runningPhase)" /><Button v-else :label="$t('Continue without rest')" class="p-button-outlined" icon="pi pi-arrow-right" @click="session.continueRest" /><Button :label="session.restActive ? $t('Close') : $t('Decide later')" class="p-button-secondary" @click="session.closeRest" /></div></template>
   </Dialog>
   <WorkoutEditor v-if="session.editWorkoutDialog" :show="true" :guided_edit="true" :guided_review="session.reviewing || !session.currentStep" :fixed_date="true" :workout="session.editorWorkout" @onApply="session.applyWorkoutEdit" @onClose="closeWorkoutEdit" />
 </template>
 <script>
+import {t as i18nText} from '../i18n/language.js';
+
 import GuidedExerciseSummary from './GuidedExerciseSummary.vue';
 import ExercisePicture from './ExercisePicture.vue';
 import SaunaRoundsEditor from './SaunaRoundsEditor.vue';
@@ -192,7 +194,7 @@ import WorkoutEditor from './WorkoutEditor.vue';
 export default {
   name: 'GuidedWorkoutPage',
   inject: ['guidedWorkout'],
-  data() { return {removeRouteGuard: null, restFocusTarget: 'restButton', movePrompt: null, moveMenuOpen: false, actionHelp: {minimize: 'Return to Workouts with the floating panel; timing and screen lock continue.', close: 'Return to Workouts and release editing and screen lock; the draft and timers remain.'}}; },
+  data() { return {removeRouteGuard: null, restFocusTarget: 'restButton', movePrompt: null, moveMenuOpen: false, actionHelp: {minimize: i18nText('Return to Workouts with the floating panel; timing and screen lock continue.'), close: i18nText('Return to Workouts and release editing and screen lock; the draft and timers remain.')}}; },
   components: {GuidedExerciseSummary, ExercisePicture, SaunaRoundsEditor, WorkoutEditor},
   computed: {
     session() { return this.guidedWorkout; },
@@ -200,8 +202,8 @@ export default {
     preparationPaused() { return this.session.preparationActive && this.session.guidedWorkoutState.draft.preparation.endsAt == null; },
     moveActions() {
       return [
-        {label: 'Skip', icon: 'pi pi-ban', command: () => this.requestMove('Skip')},
-        {label: 'Remove', icon: 'pi pi-trash', command: () => this.requestMove('Remove')}
+        {label: i18nText('Skip'), icon: 'pi pi-ban', command: () => this.requestMove('skip')},
+        {label: i18nText('Remove'), icon: 'pi pi-trash', command: () => this.requestMove('remove')}
       ];
     }
   },
@@ -209,9 +211,9 @@ export default {
     requestMove(action) {
       const line = this.session.currentLine;
       const count = this.session.unfinishedLineSteps.length;
-      const scope = `${count} remaining ${count === 1 ? 'set' : 'sets'}`;
-      const message = action === 'Skip' ? `Record ${scope} as skipped.` : `Leave ${scope} out of this workout record.`;
-      this.movePrompt = {action, exerciseName: line.exerciseName, message};
+      const scope = count === 1 ? i18nText('{0} remaining set', count) : i18nText('{0} remaining sets', count);
+      const message = action === 'skip' ? i18nText('Record {0} as skipped.', scope) : i18nText('Leave {0} out of this workout record.', scope);
+      this.movePrompt = {action, label: action === 'skip' ? i18nText('Skip') : i18nText('Remove'), exerciseName: line.exerciseName, message};
     },
     async cancelMove() {
       this.movePrompt = null;
@@ -219,7 +221,7 @@ export default {
       this.restoreFocus('moreActionsButton');
     },
     async confirmMove() {
-      if (this.movePrompt.action === 'Skip') this.session.markExerciseSkipped();
+      if (this.movePrompt.action === 'skip') this.session.markExerciseSkipped();
       else this.session.moveOnWithoutLogging();
       this.movePrompt = null;
       await this.$nextTick();

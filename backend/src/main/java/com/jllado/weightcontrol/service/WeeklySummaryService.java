@@ -1,5 +1,6 @@
 package com.jllado.weightcontrol.service;
 
+import com.jllado.weightcontrol.util.DeliveryLanguage;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -300,12 +301,12 @@ public class WeeklySummaryService {
 
     @Transactional
     public WeeklySummaryDetailResponse createForFridayDetail(User user, LocalDate fridayDate, LocalDate today) {
-        return detail(createForFriday(user, fridayDate, today));
+        return detail(user, createForFriday(user, fridayDate, today));
     }
 
     @Transactional
     public Optional<WeeklySummaryDetailResponse> detail(User user, LocalDate fridayDate) {
-        return savedSummaryRepository.findByUserAndFridayDate(user, fridayDate).map(this::detail);
+        return savedSummaryRepository.findByUserAndFridayDate(user, fridayDate).map(saved -> detail(user, saved));
     }
 
     @Transactional
@@ -642,7 +643,7 @@ public class WeeklySummaryService {
         return new PersonalRecordSnapshot(record.metricLabel(), subjectLabel, record.value(), record.unit(), record.recordDate());
     }
 
-    private WeeklySummaryDetailResponse detail(SavedWeeklySummary saved) {
+    private WeeklySummaryDetailResponse detail(User user, SavedWeeklySummary saved) {
         WeeklyReflection reflection = weeklyReflectionRepository.findByWeeklySummary(saved).orElse(null);
         WeeklySummarySnapshot snapshot = readSnapshot(saved);
         WeeklyReflectionResponse response = reflection == null ? null : WeeklyReflectionResponse.from(reflection);
@@ -652,7 +653,8 @@ public class WeeklySummaryService {
             saved.getCreatedAt(),
             snapshot,
             response,
-            WeeklySummaryPresentationMapper.create(snapshot, response, reflection == null ? null : "weekly:" + reflection.getId())
+            WeeklySummaryPresentationMapper.create(snapshot, response, reflection == null ? null : "weekly:" + reflection.getId(),
+                DeliveryLanguage.forLanguage(user.getLanguage()))
         );
     }
 

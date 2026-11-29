@@ -1,32 +1,34 @@
 <template>
-  <Panel header="Weekly email summary" class="p-mt-3">
-    <p>Progress summary: {{ progressRange }}.</p>
-    <p v-if="config">Emailed every {{ deliverySchedule }}<span v-if="config.recipientEmail"> to {{ config.recipientEmail }}</span>.</p>
+  <Panel :header="$t('Weekly email summary')" class="p-mt-3">
+    <p>{{ $t('Progress summary:') }} {{ progressRange }}.</p>
+    <p v-if="config">{{ $t('Emailed every') }} {{ deliverySchedule }}<span v-if="config.recipientEmail"> {{ $t('to') }} {{ config.recipientEmail }}</span>.</p>
     <div v-if="config && config.canSend" class="weekly-summary-schedule">
       <SaveFields :saving="saving">
-        <WeeklyReminderFields idPrefix="weekly-summary-delivery" label="Delivery" v-model:day="deliveryDay" v-model:time="deliveryTime" :disabled="saving" />
-        <p>Times use {{ config.timeZone }}. Changes apply to future emails; saved summaries stay unchanged.</p>
-        <h3 class="weekly-summary-reminder-heading">Weekly summary reminder</h3>
+        <WeeklyReminderFields idPrefix="weekly-summary-delivery" :label="$t('Delivery')" v-model:day="deliveryDay" v-model:time="deliveryTime" :disabled="saving" />
+        <p>{{ $t('Times use') }} {{ config.timeZone }}{{ $t('. Changes apply to future emails; saved summaries stay unchanged.') }}</p>
+        <h3 class="weekly-summary-reminder-heading">{{ $t('Weekly summary reminder') }}</h3>
         <div class="weekly-summary-reminder-toggle">
           <Checkbox inputId="weekly-summary-reminder-enabled" v-model="reminderEnabled" :binary="true" :disabled="saving" />
-          <label for="weekly-summary-reminder-enabled">Remind me to create the weekly summary</label>
+          <label for="weekly-summary-reminder-enabled">{{ $t('Remind me to create the weekly summary') }}</label>
         </div>
-        <WeeklyReminderFields idPrefix="weekly-summary-reminder" label="Reminder" v-model:day="reminderDay" v-model:time="reminderTime" :disabled="saving" />
-        <p v-if="config.reminderEnabled">Reminder every {{ reminderSchedule }} for the latest eligible week without a saved summary.</p>
-        <p v-else>No weekly summary reminder is scheduled.</p>
+        <WeeklyReminderFields idPrefix="weekly-summary-reminder" :label="$t('Reminder')" v-model:day="reminderDay" v-model:time="reminderTime" :disabled="saving" />
+        <p v-if="config.reminderEnabled">{{ $t('Reminder every') }} {{ reminderSchedule }} {{ $t('for the latest eligible week without a saved summary.') }}</p>
+        <p v-else>{{ $t('No weekly summary reminder is scheduled.') }}</p>
       </SaveFields>
-      <ActionButton label="Save schedules" icon="pi pi-check" :action="saveSchedule" :loading="saving" :disabled="sending" />
+      <ActionButton :label="$t('Save schedules')" icon="pi pi-check" :action="saveSchedule" :loading="saving" :disabled="sending" />
     </div>
-    <Message v-if="config && !config.enabled" severity="warn" :closable="false">Weekly email summaries are not configured for this environment.</Message>
-    <Message v-else-if="sent" severity="success" :closable="false">The weekly summary was sent.</Message>
+    <Message v-if="config && !config.enabled" severity="warn" :closable="false">{{ $t('Weekly email summaries are not configured for this environment.') }}</Message>
+    <Message v-else-if="sent" severity="success" :closable="false">{{ $t('The weekly summary was sent.') }}</Message>
     <div class="weekly-summary-actions action-group">
-      <Button v-if="config && config.enabled && config.canSend" label="Send weekly summary now" icon="pi pi-send" class="p-button-outlined" @click="send" :loading="sending" :disabled="sending || saving" />
-      <RouterLink to="/weekly-summaries" class="p-button p-component p-button-outlined"><span class="p-button-label">View weekly summaries</span></RouterLink>
+      <Button v-if="config && config.enabled && config.canSend" :label="$t('Send weekly summary now')" icon="pi pi-send" class="p-button-outlined" @click="send" :loading="sending" :disabled="sending || saving" />
+      <RouterLink to="/weekly-summaries" class="p-button p-component p-button-outlined"><span class="p-button-label">{{ $t('View weekly summaries') }}</span></RouterLink>
     </div>
   </Panel>
 </template>
 
 <script>
+import {t as i18nText} from '../i18n/language.js';
+
 import {planningWeek, weekdayRange} from '../model/PlanningWeek';
 import weeklySummaryService from '../services/WeeklySummaryService';
 import WeeklyReminderFields from './WeeklyReminderFields.vue';
@@ -50,15 +52,15 @@ export default {
   computed: {
     progressRange() {
       const week = planningWeek(this.today);
-      return weekdayRange(week.start, week.end) + (week.transition ? ' (short transition)' : '');
+      return weekdayRange(week.start, week.end) + (week.transition ? i18nText(' (short transition)') : '');
     },
     deliverySchedule() {
       const day = this.config.deliveryDay.charAt(0) + this.config.deliveryDay.slice(1).toLowerCase();
-      return `${day} at ${this.config.deliveryTime.slice(0, 5)} ${this.config.timeZone}`;
+      return i18nText('{0} at {1}', i18nText(day), this.config.deliveryTime.slice(0, 5) + ' ' + this.config.timeZone);
     },
     reminderSchedule() {
       const day = this.config.reminderDay.charAt(0) + this.config.reminderDay.slice(1).toLowerCase();
-      return `${day} at ${this.config.reminderTime.slice(0, 5)} ${this.config.timeZone}`;
+      return i18nText('{0} at {1}', i18nText(day), this.config.reminderTime.slice(0, 5) + ' ' + this.config.timeZone);
     }
   },
   async created() {
@@ -90,7 +92,7 @@ export default {
           reminderDay: this.reminderDay,
           reminderTime
         });
-        this.$toast.add({severity: 'success', summary: 'Weekly schedules saved', life: 3000});
+        this.$toast.add({severity: 'success', summary: i18nText('Weekly schedules saved'), life: 3000});
       } catch (e) {
         this.handleError(e);
       } finally {
@@ -103,7 +105,7 @@ export default {
       try {
         await weeklySummaryService.send();
         this.sent = true;
-        this.$toast.add({severity: 'success', summary: 'Weekly summary sent', life: 3000});
+        this.$toast.add({severity: 'success', summary: i18nText('Weekly summary sent'), life: 3000});
       } catch (e) {
         this.handleError(e);
       } finally {
@@ -112,7 +114,7 @@ export default {
     },
     handleError(e) {
       this.$log.error(e);
-      this.$toast.add({severity: 'error', summary: 'Weekly summary failed', detail: e.message, life: 3000});
+      this.$toast.add({severity: 'error', summary: i18nText('Weekly summary failed'), detail: e.message, life: 3000});
     }
   }
 }

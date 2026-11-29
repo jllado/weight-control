@@ -1,13 +1,15 @@
 <template>
   <div>
-    <p v-if="loading" role="status">Loading meal…</p>
-    <div v-else-if="error"><p role="alert">{{ error }}</p><Button label="Back" class="p-button-outlined" @click="leave" /></div>
+    <p v-if="loading" role="status">{{ $t('Loading meal…') }}</p>
+    <div v-else-if="error"><p role="alert">{{ error }}</p><Button :label="$t('Back')" class="p-button-outlined" @click="leave" /></div>
     <MealDayCopy v-else-if="source_day" ref="dayCopy" :meals="meals" :source="source_day" :date="initial_date" @onSave="leave" @onClose="leave" />
     <MealForm v-else-if="state.user.profile" ref="form" :meal="meal" :meals="meals" :fasting_periods="fasting_periods" :initial_date="initial_date" :fixed_date="fixed_date" @copyDay="source_day = $event" @onSave="leave" @onClose="leave" />
   </div>
 </template>
 
 <script>
+import {t as i18nText} from '../i18n/language.js';
+
 import MealForm from './MealForm.vue';
 import MealDayCopy from './MealDayCopy.vue';
 import mealService from '../services/MealService';
@@ -29,16 +31,16 @@ export default {
   },
   mounted() { window.addEventListener('beforeunload', this.before_unload); },
   beforeUnmount() { window.removeEventListener('beforeunload', this.before_unload); },
-  beforeRouteLeave() { if (this.active_form?.saving || this.active_form?.refreshing) return false; return !this.active_form?.dirty || window.confirm(this.source_day ? 'Discard unsaved day changes?' : 'Discard unsaved meal changes?'); },
+  beforeRouteLeave() { if (this.active_form?.saving || this.active_form?.refreshing) return false; return !this.active_form?.dirty || window.confirm(this.source_day ? i18nText('Discard unsaved day changes?') : i18nText('Discard unsaved meal changes?')); },
   methods: {
     async load() {
       try {
         [this.meals, this.fasting_periods] = await Promise.all([mealService.get_all(), fastingService.get_all()]);
         if (this.$route.params.id) {
           this.meal = this.meals.find(meal => meal.id === Number(this.$route.params.id));
-          if (!this.meal) this.error = 'This meal no longer exists or is unavailable.';
+          if (!this.meal) this.error = i18nText('This meal no longer exists or is unavailable.');
         }
-      } catch { this.error = 'Unable to load meals. Please try again.'; }
+      } catch { this.error = i18nText('Unable to load meals. Please try again.'); }
       finally { this.loading = false; }
     },
     leave() { this.$router.push(this.fixed_date ? {path: '/', query: {tab: 'calories', date: dayjs(this.initial_date).format('YYYY-MM-DD')}} : {path: '/calories', query: {tab: 'meals'}}); },

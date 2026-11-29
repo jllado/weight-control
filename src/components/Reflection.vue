@@ -3,34 +3,34 @@
   <main class="reflection-page">
     <header class="reflection-header">
       <div>
-        <div class="reflection-kicker">Personal review</div>
-        <h1>Daily reflections</h1>
+        <div class="reflection-kicker">{{ $t('Personal review') }}</div>
+        <h1>{{ $t('Daily reflections') }}</h1>
       </div>
       <div class="reflection-header-actions">
         <Button v-if="overview?.totalElements"
-                label="Ask for advice"
+                :label="$t('Ask for advice')"
                 icon="chatgpt-icon"
                 :pt="{icon: {'aria-hidden': true}}"
                 class="p-button-outlined"
                 :disabled="!overview.actionConfigured"
-                aria-label="Ask the Coach for current advice"
-                title="The Coach retrieves relevant current health data"
+                :aria-label="$t('Ask the Coach for current advice')"
+                :title="$t('The Coach retrieves relevant current health data')"
                 @click="ask_for_advice" />
       </div>
     </header>
 
     <section v-if="overview && !overview.lastCompletedDate" class="empty-state">
       <i class="pi pi-calendar-times"></i>
-      <h2>No completed days yet</h2>
-      <p>Mark a day as completed on Home before generating a reflection.</p>
-      <Button label="Go to Home" icon="pi pi-home" @click="$router.push('/')" />
+      <h2>{{ $t('No completed days yet') }}</h2>
+      <p>{{ $t('Mark a day as completed on Home before generating a reflection.') }}</p>
+      <Button :label="$t('Go to Home')" icon="pi pi-home" @click="$router.push('/')" />
     </section>
 
     <template v-if="overview && overview.lastCompletedDate">
       <section class="date-console">
-        <Button icon="pi pi-arrow-left" label="Previous Day" class="p-button-outlined" :disabled="!can_previous" @click="previous_day" />
+        <Button icon="pi pi-arrow-left" :label="$t('Previous Day')" class="p-button-outlined" :disabled="!can_previous" @click="previous_day" />
         <div class="date-selector">
-          <label for="reflection-date">Reflection date</label>
+          <label for="reflection-date">{{ $t('Reflection date') }}</label>
           <Calendar id="reflection-date"
                     :modelValue="selected_date"
                     @update:modelValue="select_date"
@@ -40,29 +40,29 @@
                     :manualInput="false"
                     appendTo="body" />
         </div>
-        <Button icon="pi pi-arrow-right" iconPos="right" label="Next Day" class="p-button-outlined" :disabled="!can_next" @click="next_day" />
+        <Button icon="pi pi-arrow-right" iconPos="right" :label="$t('Next Day')" class="p-button-outlined" :disabled="!can_next" @click="next_day" />
       </section>
 
-      <section ref="detail" class="reflection-canvas" aria-label="Selected daily reflection" tabindex="-1">
+      <section ref="detail" class="reflection-canvas" :aria-label="$t('Selected daily reflection')" tabindex="-1">
         <div class="reflection-heading">
           <div>
             <div class="reflection-date">{{ format_date(selected_date) }}</div>
           </div>
-          <span class="informational-badge">Informational, not medical advice</span>
+          <span class="informational-badge">{{ $t('Informational, not medical advice') }}</span>
         </div>
 
         <div v-if="!reflection" class="generation-state">
           <div class="generation-mark"><i class="pi pi-comment"></i></div>
-          <h2>No reflection for this day</h2>
-          <p v-if="overview.actionConfigured">Open your Weight Control Coach; the prompt will be copied automatically.</p>
-          <p v-else>Configure the ChatGPT Action token on the backend before requesting a reflection.</p>
+          <h2>{{ $t('No reflection for this day') }}</h2>
+          <p v-if="overview.actionConfigured">{{ $t('Open your Weight Control Coach; the prompt will be copied automatically.') }}</p>
+          <p v-else>{{ $t('Configure the ChatGPT Action token on the backend before requesting a reflection.') }}</p>
           <div class="generation-actions action-group">
             <Button :label="chatgpt_button_label"
                     icon="chatgpt-icon"
                     :pt="{icon: {'aria-hidden': true}}"
                     :disabled="!overview.actionConfigured"
                     @click="open_chatgpt" />
-            <Button label="Refresh reflection"
+            <Button :label="$t('Refresh reflection')"
                     icon="pi pi-refresh"
                     class="p-button-outlined"
                     @click="refresh_reflection" />
@@ -71,11 +71,11 @@
 
         <article v-else class="reflection-result">
           <header>
-            <div class="result-label">Reflection</div>
+            <div class="result-label">{{ $t('Reflection') }}</div>
             <h2>{{ reflection.title }}</h2>
             <p>{{ reflection.summary }}</p>
-            <section v-if="reflection.planProgressScore" class="plan-progress" aria-label="Plan progress rating">
-              <strong>Plan progress: {{ reflection.planProgressScore }}/10</strong>
+            <section v-if="reflection.planProgressScore" class="plan-progress" :aria-label="$t('Plan progress rating')">
+              <strong>{{ $t('Plan progress:') }} {{ reflection.planProgressScore }}/10</strong>
               <span>{{ reflection.planProgressRationale }}</span>
             </section>
           </header>
@@ -83,28 +83,28 @@
           <WarningReview :review="reflection.warningReview" />
 
           <div v-if="reflection.meals || reflection.workouts" class="domain-grid">
-            <ReflectionDomainCard v-if="reflection.meals" title="Meals" :section="reflection.meals" />
-            <ReflectionDomainCard v-if="reflection.workouts" title="Workouts" :section="reflection.workouts" />
+            <ReflectionDomainCard v-if="reflection.meals" :title="$t('Meals')" :section="reflection.meals" />
+            <ReflectionDomainCard v-if="reflection.workouts" :title="$t('Workouts')" :section="reflection.workouts" />
           </div>
 
           <div class="insight-grid">
             <section class="insight-card positive">
               <div class="insight-icon"><i class="pi pi-arrow-up"></i></div>
-              <h3>Positive signals</h3>
+              <h3>{{ $t('Positive signals') }}</h3>
               <ul>
                 <li v-for="item in reflection.positiveSignals" :key="`positive-${item}`">{{ item }}</li>
               </ul>
             </section>
             <section class="insight-card watchout">
               <div class="insight-icon"><i class="pi pi-eye"></i></div>
-              <h3>Watchouts</h3>
+              <h3>{{ $t('Watchouts') }}</h3>
               <ul>
                 <li v-for="item in reflection.watchouts" :key="`watchout-${item}`">{{ item }}</li>
               </ul>
             </section>
             <section class="insight-card action">
               <div class="insight-icon"><i class="pi pi-check"></i></div>
-              <h3>Next actions</h3>
+              <h3>{{ $t('Next actions') }}</h3>
               <ul>
                 <li v-for="item in reflection.nextActions" :key="`action-${item}`">{{ item }}</li>
               </ul>
@@ -118,7 +118,7 @@
                       :pt="{icon: {'aria-hidden': true}}"
                       :disabled="!overview.actionConfigured"
                       @click="open_chatgpt" />
-              <Button label="Refresh reflection"
+              <Button :label="$t('Refresh reflection')"
                       icon="pi pi-refresh"
                       class="p-button-outlined"
                       @click="refresh_reflection" />
@@ -126,7 +126,7 @@
           </section>
 
           <footer>
-            Generated {{ format_timestamp(reflection.generatedAt) }} with {{ reflection.model }}
+            {{ $t('Generated') }} {{ format_timestamp(reflection.generatedAt) }} {{ $t('with') }} {{ reflection.model }}
           </footer>
         </article>
       </section>
@@ -134,15 +134,15 @@
       <section class="history-section" :aria-busy="history_loading">
         <div class="history-heading">
           <div>
-            <div class="reflection-kicker">Archive</div>
-            <h2>Reflection history</h2>
+            <div class="reflection-kicker">{{ $t('Archive') }}</div>
+            <h2>{{ $t('Reflection history') }}</h2>
           </div>
-          <span aria-live="polite" aria-atomic="true">{{ history_range }} saved</span>
+          <span aria-live="polite" aria-atomic="true">{{ history_range }} {{ $t('saved') }}</span>
         </div>
-        <div v-if="history_loading" class="history-message" role="status">Loading reflection history…</div>
+        <div v-if="history_loading" class="history-message" role="status">{{ $t('Loading reflection history…') }}</div>
         <div v-if="history_error" class="history-message history-error" role="alert">
-          <span>Could not load reflection history. {{ history_error }}</span>
-          <Button label="Retry history" icon="pi pi-refresh" class="p-button-outlined" @click="load_archive_page(failed_history_page)" />
+          <span>{{ $t('Could not load reflection history.') }} {{ history_error }}</span>
+          <Button :label="$t('Retry history')" icon="pi pi-refresh" class="p-button-outlined" @click="load_archive_page(failed_history_page)" />
         </div>
         <div v-if="overview.reflections.length" ref="history_list" class="history-list">
           <button v-for="item in overview.reflections"
@@ -158,14 +158,14 @@
             <i class="pi pi-arrow-right"></i>
           </button>
         </div>
-        <div v-else class="history-empty">Generated reflections will appear here.</div>
-        <fieldset v-if="overview.totalPages > 1" class="history-paginator" :disabled="history_loading" aria-label="Reflection history pages">
+        <div v-else class="history-empty">{{ $t('Generated reflections will appear here.') }}</div>
+        <fieldset v-if="overview.totalPages > 1" class="history-paginator" :disabled="history_loading" :aria-label="$t('Reflection history pages')">
           <Paginator :key="history_paginator_key"
                      :first="overview.page * overview.size"
                      :rows="overview.size"
                      :totalRecords="overview.totalElements"
                      :template="{ '640px': 'PrevPageLink CurrentPageReport NextPageLink', default: 'FirstPageLink PrevPageLink PageLinks NextPageLink LastPageLink' }"
-                     currentPageReportTemplate="{first}–{last} of {totalRecords}"
+                     :currentPageReportTemplate="$t('{first}–{last} of {totalRecords}')"
                      @page="load_archive_page($event.page)" />
         </fieldset>
       </section>
@@ -174,6 +174,9 @@
 </template>
 
 <script>
+import {localizedDay} from '../i18n/format.js';
+import {t as i18nText} from '../i18n/language.js';
+
 import dayjs from 'dayjs';
 import {nextTick} from 'vue';
 import Paginator from 'primevue/paginator';
@@ -215,13 +218,13 @@ export default {
       return buildReflectionPrompt(this.date_key(this.selected_date));
     },
     chatgpt_button_label() {
-      return this.reflection ? 'Update in ChatGPT' : 'Create in ChatGPT';
+      return i18nText(this.reflection ? 'Update in ChatGPT' : 'Create in ChatGPT');
     },
     history_range() {
       if (!this.overview.totalElements) return '0';
       const first = this.overview.page * this.overview.size + 1;
       const last = Math.min(first + this.overview.reflections.length - 1, this.overview.totalElements);
-      return `${first}–${last} of ${this.overview.totalElements}`;
+      return i18nText('{0}–{1} of {2}', first, last, this.overview.totalElements);
     }
   },
   async mounted() {
@@ -286,8 +289,8 @@ export default {
       copyPrompt
         .then(() => this.$toast.add({
           severity: 'info',
-          summary,
-          detail: 'Paste it into ChatGPT to continue.',
+          summary: i18nText(summary),
+          detail: i18nText('Paste it into ChatGPT to continue.'),
           life: 5000
         }))
         .catch(error => this.handle_error(error));
@@ -311,7 +314,7 @@ export default {
         firstItem.focus({preventScroll: true});
       } catch (error) {
         this.$log.error(error);
-        this.history_error = 'Please try again.';
+        this.history_error = i18nText('Please try again.');
         this.failed_history_page = page;
         this.history_paginator_key++;
       } finally {
@@ -328,17 +331,17 @@ export default {
       return dayjs(`${value}T00:00:00`).toDate();
     },
     format_date(date) {
-      return dayjs(date).format('dddd, D MMMM YYYY');
+      return localizedDay(date).format('dddd, D MMMM YYYY');
     },
     format_date_string(date) {
-      return dayjs(`${date}T00:00:00`).format('DD MMM YYYY');
+      return localizedDay(`${date}T00:00:00`).format('DD MMM YYYY');
     },
     format_timestamp(value) {
       return dayjs(value).format('DD/MM/YYYY HH:mm');
     },
     handle_error(error) {
       this.$log.error(error);
-      this.$toast.add({severity: 'error', summary: 'Failed', detail: error.message || error, life: 5000});
+      this.$toast.add({severity: 'error', summary: i18nText('Failed'), detail: error.message || error, life: 5000});
     }
   }
 };

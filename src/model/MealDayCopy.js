@@ -1,5 +1,8 @@
+
+import {t as i18nText} from '../i18n/language.js';
 import dayjs from 'dayjs';
-import {nutritionFields, newNutrientFields} from './Dish';
+import {displayNumber, localizedDay} from '../i18n/format.js';
+import {nutritionFields, newNutrientFields} from './Dish.js';
 
 // Copy snapshots bypass normal meal/catalog normalization and portion recalculation.
 export function copyFoodSnapshot(food) {
@@ -22,14 +25,14 @@ export function copyMealSnapshot(meal) {
 }
 
 export function foodTitle(foods) {
-    if (!foods.length) return 'No foods';
+    if (!foods.length) return i18nText('No foods');
     const first = foods.find(food => !/\b(?:salads?|ensaladas?|amanida|amanides)\b/i.test(food.name)) ?? foods[0];
     if (foods.length === 1) return first.name;
-    return `${first.name} + ${foods.length - 1} ${foods.length === 2 ? 'food' : 'foods'}`;
+    return i18nText(foods.length === 2 ? '{0} + {1} food' : '{0} + {1} foods', first.name, foods.length - 1);
 }
 
 export function preloadDate(date) {
-    return dayjs(date).format('ddd, DD/MM/YYYY');
+    return localizedDay(date).format('ddd, DD/MM/YYYY');
 }
 
 export function previousDays(meals, targetDate) {
@@ -43,6 +46,6 @@ export function previousDays(meals, targetDate) {
         const title = foodTitle(entries.flatMap(meal => meal.dishes));
         const calories = entries.reduce((sum, meal) => sum + meal.calories, 0);
         const dateFormat = preloadDate(date);
-        return {date, dateFormat, title, calories, meals: entries, label: `${title} · ${dateFormat} · ${calories.toLocaleString('en-US')} kcal`};
+        return {date, dateFormat, title, calories, meals: entries, label: i18nText('{0} · {1} · {2} kcal', title, dateFormat, displayNumber(calories))};
     });
 }

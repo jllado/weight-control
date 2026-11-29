@@ -1,42 +1,44 @@
+
+import {t as i18nText} from '../i18n/language.js';
 import dayjs from 'dayjs';
 
 const SICKNESS_TYPE_OPTIONS = [
-    {value: 'COLD', label: 'Cold'},
-    {value: 'FLU', label: 'Flu'},
-    {value: 'COVID', label: 'Covid'},
-    {value: 'FEVER', label: 'Fever'},
-    {value: 'SORE_THROAT', label: 'Sore throat'},
-    {value: 'COUGH', label: 'Cough'},
-    {value: 'SINUS_CONGESTION', label: 'Sinus congestion'},
-    {value: 'ALLERGIES', label: 'Allergies'},
-    {value: 'HEADACHE', label: 'Headache'},
-    {value: 'MIGRAINE', label: 'Migraine'},
-    {value: 'STOMACHACHE', label: 'Stomachache'},
-    {value: 'NAUSEA', label: 'Nausea'},
-    {value: 'DIARRHEA', label: 'Diarrhea'},
-    {value: 'CONSTIPATION', label: 'Constipation'},
-    {value: 'ACID_REFLUX', label: 'Acid reflux'},
-    {value: 'FATIGUE', label: 'Fatigue'},
-    {value: 'DIZZINESS', label: 'Dizziness'},
-    {value: 'LOWER_BACK_PAIN', label: 'Lower back pain'},
-    {value: 'MIDDLE_BACK_PAIN', label: 'Middle back pain'},
-    {value: 'UPPER_BACK_PAIN', label: 'Upper back pain'},
-    {value: 'NECK_PAIN', label: 'Neck pain'},
-    {value: 'MUSCLE_SORENESS', label: 'Muscle soreness'},
-    {value: 'JOINT_PAIN', label: 'Joint pain'},
-    {value: 'INJURY', label: 'Injury'},
-    {value: 'CRAMPS', label: 'Cramps'},
-    {value: 'TOOTHACHE', label: 'Toothache'},
-    {value: 'EARACHE', label: 'Earache'},
-    {value: 'EYE_IRRITATION', label: 'Eye irritation'},
-    {value: 'SKIN_RASH', label: 'Skin rash'},
-    {value: 'GENERAL_DISCOMFORT', label: 'General discomfort'}
+    {value: 'COLD', get label() { return i18nText('Cold'); }},
+    {value: 'FLU', get label() { return i18nText('Flu'); }},
+    {value: 'COVID', get label() { return i18nText('Covid'); }},
+    {value: 'FEVER', get label() { return i18nText('Fever'); }},
+    {value: 'SORE_THROAT', get label() { return i18nText('Sore throat'); }},
+    {value: 'COUGH', get label() { return i18nText('Cough'); }},
+    {value: 'SINUS_CONGESTION', get label() { return i18nText('Sinus congestion'); }},
+    {value: 'ALLERGIES', get label() { return i18nText('Allergies'); }},
+    {value: 'HEADACHE', get label() { return i18nText('Headache'); }},
+    {value: 'MIGRAINE', get label() { return i18nText('Migraine'); }},
+    {value: 'STOMACHACHE', get label() { return i18nText('Stomachache'); }},
+    {value: 'NAUSEA', get label() { return i18nText('Nausea'); }},
+    {value: 'DIARRHEA', get label() { return i18nText('Diarrhea'); }},
+    {value: 'CONSTIPATION', get label() { return i18nText('Constipation'); }},
+    {value: 'ACID_REFLUX', get label() { return i18nText('Acid reflux'); }},
+    {value: 'FATIGUE', get label() { return i18nText('Fatigue'); }},
+    {value: 'DIZZINESS', get label() { return i18nText('Dizziness'); }},
+    {value: 'LOWER_BACK_PAIN', get label() { return i18nText('Lower back pain'); }},
+    {value: 'MIDDLE_BACK_PAIN', get label() { return i18nText('Middle back pain'); }},
+    {value: 'UPPER_BACK_PAIN', get label() { return i18nText('Upper back pain'); }},
+    {value: 'NECK_PAIN', get label() { return i18nText('Neck pain'); }},
+    {value: 'MUSCLE_SORENESS', get label() { return i18nText('Muscle soreness'); }},
+    {value: 'JOINT_PAIN', get label() { return i18nText('Joint pain'); }},
+    {value: 'INJURY', get label() { return i18nText('Injury'); }},
+    {value: 'CRAMPS', get label() { return i18nText('Cramps'); }},
+    {value: 'TOOTHACHE', get label() { return i18nText('Toothache'); }},
+    {value: 'EARACHE', get label() { return i18nText('Earache'); }},
+    {value: 'EYE_IRRITATION', get label() { return i18nText('Eye irritation'); }},
+    {value: 'SKIN_RASH', get label() { return i18nText('Skin rash'); }},
+    {value: 'GENERAL_DISCOMFORT', get label() { return i18nText('General discomfort'); }}
 ];
 
 const SICKNESS_SEVERITY_OPTIONS = [
-    {value: 'LOW', label: 'Low'},
-    {value: 'MEDIUM', label: 'Medium'},
-    {value: 'HIGH', label: 'High'}
+    {value: 'LOW', get label() { return i18nText('Low'); }},
+    {value: 'MEDIUM', get label() { return i18nText('Medium'); }},
+    {value: 'HIGH', get label() { return i18nText('High'); }}
 ];
 
 export default class Sickness {

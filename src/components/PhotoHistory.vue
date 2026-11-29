@@ -1,18 +1,18 @@
 <template>
   <div>
-    <Message severity="info" :closable="false">When you ask the Coach to analyze stored progress photos, only the selected photos are transmitted to ChatGPT.</Message>
+    <Message severity="info" :closable="false">{{ $t('When you ask the Coach to analyze stored progress photos, only the selected photos are transmitted to ChatGPT.') }}</Message>
     <div class="p-grid p-mt-1" >
       <div class="p-col-4 p-text-right">
         <RadioButton id="photo_type1" name="photo_type" value="left" v-model="photo_type" />
-        <label for="photo_type1" class="p-ml-1">Left</label>
+        <label for="photo_type1" class="p-ml-1">{{ $t('Left') }}</label>
       </div>
       <div class="p-col-4 p-text-center">
         <RadioButton id="photo_type2" name="photo_type" value="front" v-model="photo_type" />
-        <label for="photo_type3" class="p-ml-1">Front</label>
+        <label for="photo_type3" class="p-ml-1">{{ $t('Front') }}</label>
       </div>
       <div class="p-col-4 p-text-left">
         <RadioButton id="photo_type3" name="photo_type" value="right" v-model="photo_type"  />
-        <label for="photo_type3" class="p-ml-1">Right</label>
+        <label for="photo_type3" class="p-ml-1">{{ $t('Right') }}</label>
       </div>
     </div>
     <div class="center">
@@ -23,7 +23,7 @@
               {{ photo.weight.dateFormat }}
             </div>
             <div class="center">
-              {{ photo.weight.weight }} kg ({{ photo.weight.fat_percentage }}%)
+              {{ photo.weight.weight }} {{ $t('kg (') }}{{ photo.weight.fat_percentage }}%)
             </div>
             <div>
               <img :src="photo.photo_left" loading="lazy" style="width: 100%" v-if="photo_type == 'left'" />

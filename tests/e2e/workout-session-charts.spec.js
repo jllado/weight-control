@@ -1,11 +1,8 @@
 const {test, expect} = require('@playwright/test');
-const {readFileSync} = require('node:fs');
-const vm = require('node:vm');
+
+const charts = require('../../src/model/CoachMetrics.js');
 
 test('workout charts show daily totals and one rating per assessed date', () => {
-    const source = readFileSync(require.resolve('../../src/model/CoachMetrics.js'), 'utf8').replace("import dayjs from 'dayjs';", '').replaceAll('export function', 'function');
-    const charts = {dayjs: require('dayjs')};
-    vm.runInNewContext(source, charts);
     // The API combines all sessions on each date before returning chart data.
     const days = [
         {date: '2026-08-20', goalAlignmentScore: 8, estimatedTrainingDemandScore: 6, totals: {totalDurationSeconds: 1020}},

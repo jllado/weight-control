@@ -1,76 +1,76 @@
 <template>
-  <Panel header="Settings">
+  <Panel :header="$t('Settings')">
     <SaveFields :saving="saving">
     <div class="p-fluid p-formgrid p-grid">
       <div class="p-field p-col-12 p-md-6">
-        <label for="birthDate">Birth Date</label>
+        <label for="birthDate">{{ $t('Birth Date') }}</label>
         <Calendar id="birthDate" v-model="profile.birthDate" dateFormat="dd/mm/yy" :maxDate="maxDate" appendTo="body" />
         <span class="error">{{ errors.birthDate }}</span>
       </div>
       <div class="p-field p-col-12 p-md-6">
-        <label for="heightCm">Height</label>
-        <InputNumber id="heightCm" v-model="profile.heightCm" suffix=" cm" :min="1" />
+        <label for="heightCm">{{ $t('Height') }}</label>
+        <InputNumber :locale="$displayLocale()" id="heightCm" v-model="profile.heightCm" suffix=" cm" :min="1" />
         <span class="error">{{ errors.heightCm }}</span>
       </div>
       <div class="p-field p-col-12 p-md-6">
-        <label for="inShapeBodyFatLimit">In-shape body-fat limit (%)</label>
-        <InputNumber inputId="inShapeBodyFatLimit" v-model="profile.inShapeBodyFatLimit" suffix="%" :min="0" :max="100" :minFractionDigits="2" :maxFractionDigits="2" />
+        <label for="inShapeBodyFatLimit">{{ $t('In-shape body-fat limit (%)') }}</label>
+        <InputNumber :locale="$displayLocale()" inputId="inShapeBodyFatLimit" v-model="profile.inShapeBodyFatLimit" suffix="%" :min="0" :max="100" :minFractionDigits="2" :maxFractionDigits="2" />
         <span class="error">{{ errors.inShapeBodyFatLimit }}</span>
       </div>
       <div class="p-field p-col-12 p-md-6">
-        <label for="sex">Sex</label>
-        <Dropdown id="sex" v-model="profile.sex" :options="sexOptions" optionLabel="label" optionValue="value" placeholder="Select sex" />
+        <label for="sex">{{ $t('Sex') }}</label>
+        <Dropdown id="sex" v-model="profile.sex" :options="sexOptions" optionLabel="label" optionValue="value" :placeholder="$t('Select sex')" />
         <span class="error">{{ errors.sex }}</span>
       </div>
       <div class="p-field p-col-12 p-md-6">
-        <label for="fitnessLevel">Fitness Level</label>
-        <Dropdown id="fitnessLevel" v-model="profile.fitnessLevel" :options="fitnessOptions" optionLabel="label" optionValue="value" placeholder="Select fitness level" />
+        <label for="fitnessLevel">{{ $t('Fitness Level') }}</label>
+        <Dropdown id="fitnessLevel" v-model="profile.fitnessLevel" :options="fitnessOptions" optionLabel="label" optionValue="value" :placeholder="$t('Select fitness level')" />
         <span class="error">{{ errors.fitnessLevel }}</span>
       </div>
       <div class="p-field p-col-12 p-md-6">
-        <label for="takesMedication">Taking Medication</label>
+        <label for="takesMedication">{{ $t('Taking Medication') }}</label>
         <Dropdown id="takesMedication" v-model="profile.takesMedication" :options="medicationOptions" optionLabel="label" optionValue="value" />
       </div>
       <div class="p-field p-col-12 p-md-6">
-        <label for="weeklyAverageCalorieMaximum">Weekly Average Calorie Maximum</label>
-        <InputNumber id="weeklyAverageCalorieMaximum" v-model="profile.weeklyAverageCalorieMaximum" suffix=" kcal" :min="0" />
+        <label for="weeklyAverageCalorieMaximum">{{ $t('Weekly Average Calorie Maximum') }}</label>
+        <InputNumber :locale="$displayLocale()" id="weeklyAverageCalorieMaximum" v-model="profile.weeklyAverageCalorieMaximum" suffix=" kcal" :min="0" />
         <span class="error">{{ errors.weeklyAverageCalorieMaximum }}</span>
       </div>
       <div class="p-field p-col-12 p-md-6">
-        <label id="first-planning-day-label" for="first-planning-day">First day of planning week</label>
+        <label id="first-planning-day-label" for="first-planning-day">{{ $t('First day of planning week') }}</label>
         <Dropdown inputId="first-planning-day" aria-labelledby="first-planning-day-label" :modelValue="selectedFirstDay" @update:modelValue="draftFirstDay = $event" :options="weekdayOptions" optionLabel="label" optionValue="value" />
         <div aria-live="polite" class="p-mt-1">
           <div>{{ periodLabel(currentWeek.start, currentWeek.end) }}</div>
           <template v-if="scheduledWeek">
             <div v-if="scheduledWeek.transition && scheduledWeek.transition.start !== currentWeek.start">{{ periodLabel(scheduledWeek.transition.start, scheduledWeek.transition.end) }}</div>
-            <div>{{ scheduledWeek.range }} from {{ scheduledWeek.effectiveDate }} through {{ scheduledWeek.end }}.</div>
+            <div>{{ scheduledWeek.range }} {{ $t('from') }} {{ scheduledWeek.effectiveDate }} {{ $t('through') }} {{ scheduledWeek.end }}.</div>
           </template>
         </div>
       </div>
       <div class="p-field p-col-12">
-        <h3>Calorie Shortcuts</h3>
+        <h3>{{ $t('Calorie Shortcuts') }}</h3>
       </div>
       <div v-for="shortcut in calorieShortcutOptions" :key="shortcut.key" class="p-field p-col-12 p-md-6">
         <label :for="`calorieShortcut-${shortcut.key}`">{{ shortcut.label }}</label>
-        <InputNumber :id="`calorieShortcut-${shortcut.key}`" v-model="profile.calorieShortcuts[shortcut.key]" suffix=" kcal" :min="0" />
+        <InputNumber :locale="$displayLocale()" :id="`calorieShortcut-${shortcut.key}`" v-model="profile.calorieShortcuts[shortcut.key]" suffix=" kcal" :min="0" />
         <span class="error">{{ errors[`calorieShortcut-${shortcut.key}`] }}</span>
       </div>
       <div class="p-field p-col-12">
-        <h3>Typical Calories Per Day</h3>
+        <h3>{{ $t('Typical Calories Per Day') }}</h3>
       </div>
       <div v-for="day in typicalCaloriesDays" :key="day.key" class="p-field p-col-12 p-md-6">
         <label :for="day.key">{{ day.label }}</label>
-        <InputNumber :inputId="day.key" v-model="profile.typicalCaloriesPerDay[day.key]" suffix=" kcal" :min="0" />
+        <InputNumber :locale="$displayLocale()" :inputId="day.key" v-model="profile.typicalCaloriesPerDay[day.key]" suffix=" kcal" :min="0" />
         <span class="error">{{ errors[day.key] }}</span>
       </div>
-      <div class="p-field p-col-12" role="status" aria-label="Typical daily calorie average">
-        <strong>Daily average:</strong> {{ formatCalories(typicalCaloriesAverage) }} kcal/day
+      <div class="p-field p-col-12" role="status" :aria-label="$t('Typical daily calorie average')">
+        <strong>{{ $t('Daily average:') }}</strong> {{ formatCalories(typicalCaloriesAverage) }} {{ $t('kcal/day') }}
       </div>
     </div>
     </SaveFields>
     <div class="action-group">
-    <Button :label="saving ? 'Saving…' : 'Save'" icon="pi pi-check" @click="save" :loading="saving" :aria-busy="saving" :disabled="saving" />
-    <Button label="Cancel" class="p-button-secondary" :disabled="saving" @click="cancel" />
+    <Button :label="saving ? $t('Saving…') : $t('Save')" icon="pi pi-check" @click="save" :loading="saving" :aria-busy="saving" :disabled="saving" />
+    <Button :label="$t('Cancel')" class="p-button-secondary" :disabled="saving" @click="cancel" />
     </div>
   </Panel>
   <OvernightHeartRateSettings />
@@ -81,6 +81,8 @@
 </template>
 
 <script>
+import {t as i18nText} from '../i18n/language.js';
+
 import dayjs from 'dayjs';
 import {planningWeek, nextOccurrence, weekdays, weekdaysFrom, dayLabel, weekdayRange, periodLabel, madridDate} from '../model/PlanningWeek';
 import {madridInstant} from '../model/WorkoutTiming';
@@ -176,7 +178,7 @@ export default {
       }
     },
     showPlanningDateChange() {
-      this.$toast.add({severity: 'info', summary: 'Planning dates updated', detail: 'Review the new dates and select Save again.', life: 5000});
+      this.$toast.add({severity: 'info', summary: i18nText('Planning dates updated'), detail: i18nText('Review the new dates and select Save again.'), life: 5000});
     },
     async refreshPlanningHistory() {
       try {
@@ -209,7 +211,7 @@ export default {
         this.profile = new UserProfile(savedProfile);
         this.state.user.profile = savedProfile;
         this.draftFirstDay = null;
-        this.$toast.add({severity:'success', summary: 'Saved', detail: 'Settings updated', life: 3000});
+        this.$toast.add({severity:'success', summary: i18nText('Saved'), detail: i18nText('Settings updated'), life: 3000});
       } catch (e) {
         if (e.status === 409 && planningChange) await this.refreshPlanningHistory();
         else this.handle_error(e);
@@ -225,33 +227,33 @@ export default {
     validate() {
       const errors = {};
       if (!this.profile.birthDate) {
-        errors.birthDate = 'Birth date is required';
+        errors.birthDate = i18nText('Birth date is required');
       }
       if (!this.profile.heightCm) {
-        errors.heightCm = 'Height is required';
+        errors.heightCm = i18nText('Height is required');
       }
       if (this.profile.inShapeBodyFatLimit === null) {
-        errors.inShapeBodyFatLimit = 'In-shape body-fat limit is required';
+        errors.inShapeBodyFatLimit = i18nText('In-shape body-fat limit is required');
       } else if (this.profile.inShapeBodyFatLimit < 0 || this.profile.inShapeBodyFatLimit > 100) {
-        errors.inShapeBodyFatLimit = 'In-shape body-fat limit must be between 0 and 100%';
+        errors.inShapeBodyFatLimit = i18nText('In-shape body-fat limit must be between 0 and 100%');
       }
       if (!this.profile.sex) {
-        errors.sex = 'Sex is required';
+        errors.sex = i18nText('Sex is required');
       }
       if (!this.profile.fitnessLevel) {
-        errors.fitnessLevel = 'Fitness level is required';
+        errors.fitnessLevel = i18nText('Fitness level is required');
       }
       if (this.profile.weeklyAverageCalorieMaximum === null || this.profile.weeklyAverageCalorieMaximum === undefined) {
-        errors.weeklyAverageCalorieMaximum = 'Weekly average calorie maximum is required';
+        errors.weeklyAverageCalorieMaximum = i18nText('Weekly average calorie maximum is required');
       }
       typicalCaloriesDays.forEach(day => {
         if (this.profile.typicalCaloriesPerDay[day] === null || this.profile.typicalCaloriesPerDay[day] === undefined) {
-          errors[day] = 'Typical calories are required';
+          errors[day] = i18nText('Typical calories are required');
         }
       });
       calorieShortcutOptions.forEach(shortcut => {
         if (this.profile.calorieShortcuts[shortcut.key] === null || this.profile.calorieShortcuts[shortcut.key] === undefined) {
-          errors[`calorieShortcut-${shortcut.key}`] = 'Shortcut calories are required';
+          errors[`calorieShortcut-${shortcut.key}`] = i18nText('Shortcut calories are required');
         }
       });
       this.errors = errors;
@@ -259,7 +261,7 @@ export default {
     },
     handle_error(e) {
       this.$log.error(e);
-      this.$toast.add({severity:'error', summary: 'Failed', detail: e, life: 3000});
+      this.$toast.add({severity:'error', summary: i18nText('Failed'), detail: e, life: 3000});
     }
   }
 }

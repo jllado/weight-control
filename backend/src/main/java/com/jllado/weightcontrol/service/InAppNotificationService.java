@@ -135,7 +135,7 @@ public class InAppNotificationService {
     }
 
     public List<InAppNotification> findDueRescheduled(OffsetDateTime now) {
-        return repository.findByRescheduledTrueAndRescheduleDeliveredFalseAndDismissedAtIsNullAndAvailableAtLessThanEqual(now).stream()
+        return repository.findDueOwnerReschedules(now).stream()
             .filter(notification -> {
                 if ((isMeasurement(notification) || notification.getReminderDate().equals(DateTimes.toLocalDate(now))) && isIncomplete(notification, DateTimes.toLocalDate(now))) return true;
                 notification.setRescheduleDelivered(true);

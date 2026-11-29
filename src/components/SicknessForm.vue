@@ -1,40 +1,42 @@
 <template>
-  <Dialog id="sickness-form" appendTo="body" header="Sickness" v-model:visible="display_modal" :closeOnEscape="false" :closable="false" :modal="true" data-toggle="validator" ref="form">
+  <Dialog id="sickness-form" appendTo="body" :header="$t('Sickness')" v-model:visible="display_modal" :closeOnEscape="false" :closable="false" :modal="true" data-toggle="validator" ref="form">
     <SaveFields :saving="saving">
     <br>
     <div class="p-flex-row p-pb-5">
       <span class="p-float-label">
         <Calendar v-model="vv.date.$model" dateFormat="dd/mm/yy" appendTo="body" :maxDate="max_date" />
-        <label>Date</label>
+        <label>{{ $t('Date') }}</label>
       </span>
       <span class="error">{{ vv.date?.$errors[0]?.$message }}</span>
     </div>
     <div class="p-flex-row p-pb-5">
-      <label for="type" class="p-d-block p-mb-2">Type</label>
-      <Dropdown id="type" v-model="vv.type.$model" :options="type_options" optionLabel="label" optionValue="value" placeholder="Select type" class="entry-dropdown" />
+      <label for="type" class="p-d-block p-mb-2">{{ $t('Type') }}</label>
+      <Dropdown id="type" v-model="vv.type.$model" :options="type_options" optionLabel="label" optionValue="value" :placeholder="$t('Select type')" class="entry-dropdown" />
       <span class="error">{{ vv.type?.$errors[0]?.$message }}</span>
     </div>
     <div class="p-flex-row p-pb-5">
-      <label for="severity" class="p-d-block p-mb-2">Severity</label>
-      <Dropdown id="severity" v-model="vv.severity.$model" :options="severity_options" optionLabel="label" optionValue="value" placeholder="Select severity" class="entry-dropdown" />
+      <label for="severity" class="p-d-block p-mb-2">{{ $t('Severity') }}</label>
+      <Dropdown id="severity" v-model="vv.severity.$model" :options="severity_options" optionLabel="label" optionValue="value" :placeholder="$t('Select severity')" class="entry-dropdown" />
       <span class="error">{{ vv.severity?.$errors[0]?.$message }}</span>
     </div>
     <div class="p-flex-row p-pb-5">
       <span class="p-float-label">
         <InputText id="note" v-model="vv.note.$model" maxlength="500" />
-        <label for="note">Note</label>
+        <label for="note">{{ $t('Note') }}</label>
       </span>
       <span class="error">{{ vv.note?.$errors[0]?.$message }}</span>
     </div>
     </SaveFields>
     <template #footer>
-      <div class="action-group"><Button :label="saving ? 'Saving…' : 'Save'" :loading="saving" :aria-busy="saving" icon="pi pi-check" @click="save" :disabled="saving" />
-      <Button label="Cancel" :disabled="saving" icon="pi pi-times" @click="close_modal" class="p-button-secondary" />
+      <div class="action-group"><Button :label="saving ? $t('Saving…') : $t('Save')" :loading="saving" :aria-busy="saving" icon="pi pi-check" @click="save" :disabled="saving" />
+      <Button :label="$t('Cancel')" :disabled="saving" icon="pi pi-times" @click="close_modal" class="p-button-secondary" />
     </div></template>
   </Dialog>
 </template>
 
 <script>
+import {t as i18nText} from '../i18n/language.js';
+
 import service from '../services/SicknessService';
 import { reactive, toRef } from "vue";
 import { useVuelidate } from "@vuelidate/core";
@@ -126,7 +128,7 @@ export default {
         await service.save(sickness.toObject())
             .then(() => {
               this.$emit('onSave');
-              this.$toast.add({severity:'success', summary: 'Sickness saved', life: 3000});
+              this.$toast.add({severity:'success', summary: i18nText('Sickness saved'), life: 3000});
               this.close_modal();
             })
             .catch(e => {
@@ -142,7 +144,7 @@ export default {
     },
     handle_error(e) {
       this.$log.error(e);
-      this.$toast.add({severity:'error', summary: 'Failed', detail: e, life: 3000});
+      this.$toast.add({severity:'error', summary: i18nText('Failed'), detail: e, life: 3000});
     }
   }
 }

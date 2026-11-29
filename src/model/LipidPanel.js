@@ -1,17 +1,19 @@
+
+import {t as i18nText} from '../i18n/language.js';
 import dayjs from 'dayjs';
 import {UserSex} from './UserProfile';
 
 const LipidStatus = {
-    DESIRABLE: {label: 'Desirable', className: 'perfect'},
-    BEST: {label: 'Best', className: 'perfect'},
-    NORMAL: {label: 'Normal', className: 'perfect'},
-    OPTIMAL: {label: 'Optimal', className: 'perfect'},
-    ACCEPTABLE: {label: 'Acceptable', className: 'good'},
-    NEAR_OPTIMAL: {label: 'Near optimal', className: 'good'},
-    BORDERLINE_HIGH: {label: 'Borderline high', className: 'fail'},
-    LOW: {label: 'Low', className: 'bad'},
-    HIGH: {label: 'High', className: 'bad'},
-    VERY_HIGH: {label: 'Very high', className: 'bad'}
+    DESIRABLE: {get label() { return i18nText('Desirable'); }, className: 'perfect'},
+    BEST: {get label() { return i18nText('Best'); }, className: 'perfect'},
+    NORMAL: {get label() { return i18nText('Normal'); }, className: 'perfect'},
+    OPTIMAL: {get label() { return i18nText('Optimal'); }, className: 'perfect'},
+    ACCEPTABLE: {get label() { return i18nText('Acceptable'); }, className: 'good'},
+    NEAR_OPTIMAL: {get label() { return i18nText('Near optimal'); }, className: 'good'},
+    BORDERLINE_HIGH: {get label() { return i18nText('Borderline high'); }, className: 'fail'},
+    LOW: {get label() { return i18nText('Low'); }, className: 'bad'},
+    HIGH: {get label() { return i18nText('High'); }, className: 'bad'},
+    VERY_HIGH: {get label() { return i18nText('Very high'); }, className: 'bad'}
 };
 
 export default class LipidPanel {

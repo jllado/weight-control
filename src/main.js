@@ -1,4 +1,5 @@
 import './polyfills';
+import {installLanguage} from './i18n/primeLocale';
 import { createApp } from 'vue';
 import {reactive} from 'vue';
 import App from './App.vue';
@@ -95,6 +96,7 @@ const options = {
 app.use(GoogleSignInPlugin, { clientId: import.meta.env.VITE_GOOGLE_CLIENT_ID });
 app.provide(stateSymbol, createState());
 app.use(PrimeVue, {locale: {...defaultOptions.locale, firstDayOfWeek: 1}});
+installLanguage(app);
 app.use(VueLogger, options);
 app.use(VueConfetti);
 app.use(router);

@@ -1,7 +1,7 @@
 <template>
-  <section class="back-pain-trend-summary" aria-label="Back pain trends">
+  <section class="back-pain-trend-summary" :aria-label="$t('Back pain trends')">
     <div v-for="row in trends.rows" :key="row.value" class="back-pain-trend-row p-grid">
-      <div class="p-col-5">Trend {{ row.label }}:</div>
+      <div class="p-col-5">{{ $t('Trend') }} {{ row.label }}:</div>
       <div class="p-col-7 back-pain-trend-result">
         <span class="trend-average">{{ number(row.current.average) }}<template v-if="row.current.average !== null"> / 4</template></span>
         <span class="trend-change" :class="changeClass(row.delta)" aria-hidden="true">{{ delta(row.delta) }}</span>
@@ -12,6 +12,8 @@
 </template>
 
 <script>
+import {t as i18nText} from '../i18n/language.js';
+
 import {buildBackPainTrends, backPainTrendNumber, backPainTrendDelta} from '../model/BackPainTrends';
 
 export default {
@@ -25,7 +27,7 @@ export default {
     changeClass(delta) { return delta === null || this.number(delta) === '0' ? '' : delta < 0 ? 'good' : 'bad'; },
     description(row) {
       const {start, end, previousStart, previousEnd} = this.trends;
-      return `Current 30 days, ${start} to ${end}: ${row.current.days} observed ${row.current.days === 1 ? 'day' : 'days'}. Previous 30 days, ${previousStart} to ${previousEnd}: ${row.previous.days} observed ${row.previous.days === 1 ? 'day' : 'days'}. Change versus previous 30 days: ${row.delta === null ? 'unavailable' : this.delta(row.delta)}.`;
+      return i18nText('Current 30 days, {0} to {1}: {2} observed {3}. Previous 30 days, {4} to {5}: {6} observed {7}. Change versus previous 30 days: {8}.', start, end, row.current.days, i18nText(row.current.days === 1 ? 'day' : 'days'), previousStart, previousEnd, row.previous.days, i18nText(row.previous.days === 1 ? 'day' : 'days'), row.delta === null ? i18nText('unavailable') : this.delta(row.delta));
     }
   }
 };

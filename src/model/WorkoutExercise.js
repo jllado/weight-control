@@ -1,3 +1,5 @@
+
+import {t as i18nText} from '../i18n/language.js';
 export const ExerciseTrackingMode = {
     REPS: 'REPS',
     SECONDS: 'SECONDS',
@@ -8,7 +10,7 @@ export const primaryMuscleGroupOptions = ['Chest', 'Back', 'Shoulders', 'Biceps'
 export function primaryMuscleGroupLabel(group) { return primaryMuscleGroupOptions.find(option => option.value === group).label; }
 export function muscleGroupAssignmentsLabel(assignments) { return assignments.map(({muscleGroup, role}) => `${primaryMuscleGroupLabel(muscleGroup)} · ${role === 'PRIMARY' ? 'Primary' : 'Secondary'}`).join(', '); }
 
-export const stretchingUnitOptions = [{label: 'Time', value: 'SECONDS'}, {label: 'Breaths', value: 'BREATHS'}];
+export const stretchingUnitOptions = [{get label() { return i18nText('Time'); }, value: 'SECONDS'}, {get label() { return i18nText('Breaths'); }, value: 'BREATHS'}];
 
 export const ExerciseType = {
     WARM_UP: 'WARM_UP',
@@ -67,11 +69,11 @@ export function exerciseTypeLabel(type) {
 export function trackingModeLabel(mode) {
     switch (mode) {
         case ExerciseTrackingMode.REPS:
-            return 'Reps';
+            return i18nText('Reps');
         case ExerciseTrackingMode.SECONDS:
-            return 'Seconds';
+            return i18nText('Seconds');
         case ExerciseTrackingMode.CARDIO:
-            return 'Cardio';
+            return i18nText('Cardio');
         default:
             return mode;
     }

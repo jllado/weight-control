@@ -1,19 +1,21 @@
+
+import {t as i18nText} from '../i18n/language.js';
 import dayjs from 'dayjs';
 
 const HEALTH_CONSTRAINT_TYPE_OPTIONS = [
-    {value: 'INJURY', label: 'Injury'},
-    {value: 'CLINICIAN_GUIDANCE', label: 'Clinician guidance'},
-    {value: 'MEDICATION', label: 'Medication'},
-    {value: 'ALLERGY', label: 'Allergy'},
-    {value: 'DIETARY', label: 'Dietary'},
-    {value: 'OTHER', label: 'Other'}
+    {value: 'INJURY', get label() { return i18nText('Injury'); }},
+    {value: 'CLINICIAN_GUIDANCE', get label() { return i18nText('Clinician guidance'); }},
+    {value: 'MEDICATION', get label() { return i18nText('Medication'); }},
+    {value: 'ALLERGY', get label() { return i18nText('Allergy'); }},
+    {value: 'DIETARY', get label() { return i18nText('Dietary'); }},
+    {value: 'OTHER', get label() { return i18nText('Other'); }}
 ];
 
 const HEALTH_CONSTRAINT_SOURCE_OPTIONS = [
-    {value: 'SELF_REPORTED', label: 'Self-reported'},
-    {value: 'DOCTOR', label: 'Doctor'},
-    {value: 'PHYSIOTHERAPIST', label: 'Physiotherapist'},
-    {value: 'OTHER_CLINICIAN', label: 'Other clinician'}
+    {value: 'SELF_REPORTED', get label() { return i18nText('Self-reported'); }},
+    {value: 'DOCTOR', get label() { return i18nText('Doctor'); }},
+    {value: 'PHYSIOTHERAPIST', get label() { return i18nText('Physiotherapist'); }},
+    {value: 'OTHER_CLINICIAN', get label() { return i18nText('Other clinician'); }}
 ];
 
 export default class HealthConstraint {
@@ -42,20 +44,20 @@ export default class HealthConstraint {
 
     status() {
         if (!this.active) {
-            return 'Inactive';
+            return i18nText('Inactive');
         }
         if (dayjs(this.startDate).isAfter(dayjs(), 'day')) {
-            return 'Upcoming';
+            return i18nText('Upcoming');
         }
         if (this.endDate && dayjs(this.endDate).isBefore(dayjs(), 'day')) {
-            return 'Expired';
+            return i18nText('Expired');
         }
-        return 'Active';
+        return i18nText('Active');
     }
 
     dateRange() {
         const start = dayjs(this.startDate).format('DD/MM/YYYY');
-        return this.endDate ? `${start}–${dayjs(this.endDate).format('DD/MM/YYYY')}` : `${start}–ongoing`;
+        return this.endDate ? `${start}–${dayjs(this.endDate).format('DD/MM/YYYY')}` : i18nText('{0}–ongoing', start);
     }
 
     toObject() {

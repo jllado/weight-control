@@ -1,10 +1,10 @@
 <template>
   <div>
-    <p v-if="refresh_error" role="alert">{{ refresh_error }} <Button label="Retry" class="p-button-text" @click="load_sleeps" /></p>
+    <p v-if="refresh_error" role="alert">{{ refresh_error }} <Button :label="$t('Retry')" class="p-button-text" @click="load_sleeps" /></p>
     <Panel>
       <template #header>
         <div class="table-header">
-          Sleep Trend
+          {{ $t('Sleep Trend') }}
         </div>
       </template>
       <div class="sleep-trend-summary">
@@ -19,49 +19,49 @@
     </Panel>
     <DataTable :value="this.sleeps" :paginator="true" :rows="10" :loading="this.state.loading" responsiveLayout="scroll"
                paginatorTemplate="CurrentPageReport FirstPageLink PrevPageLink PageLinks NextPageLink LastPageLink RowsPerPageDropdown"
-               currentPageReportTemplate="{first} to {last} of {totalRecords}">
+               :currentPageReportTemplate="$t('{first} to {last} of {totalRecords}')">
       <template #header>
         <div class="table-header">
-          Sleep
+          {{ $t('Sleep') }}
           <CreateSleep @onSave="load_sleeps" />
         </div>
       </template>
-      <Column header="Date" headerStyle="width: 110px">
+      <Column :header="$t('Date')" headerStyle="width: 110px">
         <template #body="sleep">
           {{ sleep.data.dateFormat }}
         </template>
       </Column>
-      <Column header="Asleep (6 h minimum)">
+      <Column :header="$t('Asleep (6 h minimum)')">
         <template #body="sleep">
           <SleepGoalValue :sleep="sleep.data" />
         </template>
       </Column>
-      <Column header="In bed (7 h minimum)">
+      <Column :header="$t('In bed (7 h minimum)')">
         <template #body="sleep">
           <SleepGoalValue :sleep="sleep.data" inBed />
         </template>
       </Column>
-      <Column header="Both goals">
+      <Column :header="$t('Both goals')">
         <template #body="sleep">
-          <span class="sleep-goal-result" :class="sleepGoalClass(sleep.data.meetsNightlySleepGoals())">{{ sleep.data.meetsNightlySleepGoals() === null ? 'Not recorded' : sleep.data.meetsNightlySleepGoals() ? 'Yes' : 'No' }}</span>
+          <span class="sleep-goal-result" :class="sleepGoalClass(sleep.data.meetsNightlySleepGoals())">{{ sleep.data.meetsNightlySleepGoals() === null ? $t('Not recorded') : sleep.data.meetsNightlySleepGoals() ? $t('Yes') : $t('No') }}</span>
         </template>
       </Column>
-      <Column header="Deep / REM / Light" headerClass="mobile-none" bodyClass="mobile-none">
+      <Column :header="$t('Deep / REM / Light')" headerClass="mobile-none" bodyClass="mobile-none">
         <template #body="sleep">
           {{ sleep.data.deepSleepDurationFormat() }} / {{ sleep.data.remSleepDurationFormat() }} / {{ sleep.data.lightSleepDurationFormat() }}
         </template>
       </Column>
-      <Column header="Awake" headerClass="mobile-none" bodyClass="mobile-none">
+      <Column :header="$t('Awake')" headerClass="mobile-none" bodyClass="mobile-none">
         <template #body="sleep">
           {{ sleep.data.awakeTimeFormat() }}
         </template>
       </Column>
-      <Column header="HR / HRV" headerClass="mobile-none" bodyClass="mobile-none">
+      <Column :header="$t('HR / HRV')" headerClass="mobile-none" bodyClass="mobile-none">
         <template #body="sleep">
           {{ sleep.data.heartRateFormat() }} / {{ sleep.data.hrvFormat() }}
         </template>
       </Column>
-      <Column header="Bedtime" headerClass="mobile-none" bodyClass="mobile-none">
+      <Column :header="$t('Bedtime')" headerClass="mobile-none" bodyClass="mobile-none">
         <template #body="sleep">
           {{ sleep.data.bedtimeWindowFormat() }}
         </template>
@@ -69,8 +69,8 @@
       <Column headerStyle="width: 100px">
         <template #body="sleep">
           <div class="action-group action-group--compact">
-            <CompactAction icon="pi pi-pencil" @click="edit(sleep.data)" aria-label="Edit" />
-            <CompactAction icon="pi pi-trash" :action="() => remove(sleep.data)" busyLabel="Deleting…" aria-label="Delete" destructive />
+            <CompactAction icon="pi pi-pencil" @click="edit(sleep.data)" :aria-label="$t('Edit')" />
+            <CompactAction icon="pi pi-trash" :action="() => remove(sleep.data)" :busyLabel="$t('Deleting…')" :aria-label="$t('Delete')" destructive />
           </div>
         </template>
       </Column>
@@ -80,6 +80,8 @@
 </template>
 
 <script>
+import {t as i18nText} from '../i18n/language.js';
+
 import service from '../services/SleepService';
 import CreateSleep from "@/components/CreateSleep.vue";
 import SleepForm from "@/components/SleepForm.vue";
@@ -103,17 +105,17 @@ export default {
   computed: {
     trend_metrics() {
       if (!this.trend_summary) {
-        return ['Total sleep', 'Time in bed', 'Deep sleep', 'REM sleep', 'Light sleep', 'Awake time', 'Average heart rate', 'Average HRV'].map(label => ({label, format: () => 'Not enough data', formatChange: () => '', improves_when_increased: null}));
+        return [i18nText('Total sleep'), i18nText('Time in bed'), i18nText('Deep sleep'), 'REM sleep', i18nText('Light sleep'), i18nText('Awake time'), i18nText('Average heart rate'), i18nText('Average HRV')].map(label => ({label, format: () => i18nText('Not enough data'), formatChange: () => '', improves_when_increased: null}));
       }
       return [
-        this.duration_trend_metric('Total sleep', 'totalSleepDuration', 'lostTotalSleepDuration'),
-        {label: 'Time in bed', value: this.trend_summary.timeInBedSeconds, change: this.trend_summary.timeInBedChangeSeconds, improves_when_increased: null, format: formatTimeInBedAverage, formatChange: formatTimeInBedChange},
-        this.duration_trend_metric('Deep sleep', 'deepSleepDuration', 'lostDeepSleepDuration'),
+        this.duration_trend_metric(i18nText('Total sleep'), 'totalSleepDuration', 'lostTotalSleepDuration'),
+        {label: i18nText('Time in bed'), value: this.trend_summary.timeInBedSeconds, change: this.trend_summary.timeInBedChangeSeconds, improves_when_increased: null, format: formatTimeInBedAverage, formatChange: formatTimeInBedChange},
+        this.duration_trend_metric(i18nText('Deep sleep'), 'deepSleepDuration', 'lostDeepSleepDuration'),
         this.duration_trend_metric('REM sleep', 'remSleepDuration', 'lostRemSleepDuration'),
-        this.duration_trend_metric('Light sleep', 'lightSleepDuration', 'lostLightSleepDuration'),
-        this.duration_trend_metric('Awake time', 'awakeTime', 'lostAwakeTime', false),
-        this.numeric_trend_metric('Average heart rate', 'averageHeartRate', 'lostAverageHeartRate', 'bpm', false),
-        this.numeric_trend_metric('Average HRV', 'averageHrv', 'lostAverageHrv', 'ms')
+        this.duration_trend_metric(i18nText('Light sleep'), 'lightSleepDuration', 'lostLightSleepDuration'),
+        this.duration_trend_metric(i18nText('Awake time'), 'awakeTime', 'lostAwakeTime', false),
+        this.numeric_trend_metric(i18nText('Average heart rate'), 'averageHeartRate', 'lostAverageHeartRate', 'bpm', false),
+        this.numeric_trend_metric(i18nText('Average HRV'), 'averageHrv', 'lostAverageHrv', 'ms')
       ];
     }
   },
@@ -131,7 +133,7 @@ export default {
         this.sleeps = await service.get_all();
         this.trend_summary = this.sleeps.length > 0 ? summaryService.get_sleep_trend(this.sleeps) : null;
       } catch (error) {
-        this.refresh_error = 'Unable to refresh entries. ' + error.message;
+        this.refresh_error = i18nText('Unable to refresh entries. ') + error.message;
       } finally {
         this.state.loading = false;
       }
@@ -181,7 +183,7 @@ export default {
       return (change > 0) === improves_when_increased ? 'positive' : 'negative';
     },
     async remove(sleep) {
-      if (!confirm('Are you sure you want to delete this?')) {
+      if (!confirm(i18nText('Are you sure you want to delete this?'))) {
         return;
       }
       await service.delete(sleep)
@@ -201,7 +203,7 @@ export default {
     },
     handle_error(e) {
       this.$log.error(e);
-      this.$toast.add({severity:'error', summary: 'Failed', detail: e, life: 3000});
+      this.$toast.add({severity:'error', summary: i18nText('Failed'), detail: e, life: 3000});
     }
   }
 }

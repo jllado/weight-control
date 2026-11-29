@@ -1,9 +1,12 @@
+
+import {t as i18nText} from '../i18n/language.js';
 import dayjs from 'dayjs';
-import {BACK_PAIN_SEVERITIES} from './BackPainEpisode';
-import {datedBackPainRecords, backPainDailyAverages} from './BackPainDaily';
+import {displayLocale, displayNumber} from '../i18n/format.js';
+import {BACK_PAIN_SEVERITIES} from './BackPainEpisode.js';
+import {datedBackPainRecords, backPainDailyAverages} from './BackPainDaily.js';
 
 function observationLabel(point) {
-    return `${dayjs(point.date).format('DD/MM/YYYY')}: ${point.average.toFixed(2)}/4, ${point.count} check-in${point.count === 1 ? '' : 's'}`;
+    return i18nText('{0}: {1}/4, {2} check-in{3}', dayjs(point.date).format('DD/MM/YYYY'), displayNumber(point.average, {minimumFractionDigits: 2, maximumFractionDigits: 2}), point.count, point.count === 1 ? '' : 's');
 }
 
 export function buildBackPainChart(episodes, {chartType, today, area, period}) {
@@ -20,23 +23,23 @@ export function buildBackPainChart(episodes, {chartType, today, area, period}) {
         rows.push({date, current: point(date), previous});
     }
     const hasPrevious = rows.some(row => row.previous !== null);
-    const series = [{key: 'current', label: 'Current', color: '#1a36c1', dash: []}];
-    if (hasPrevious) series.push({key: 'previous', label: 'Year ago', color: 'gray', dash: [6, 4]});
+    const series = [{key: 'current', label: i18nText('Current'), color: '#1a36c1', dash: []}];
+    if (hasPrevious) series.push({key: 'previous', label: i18nText('Year ago'), color: 'gray', dash: [6, 4]});
     const datasets = series.map(({key, label, color, dash}) => ({
         label, borderColor: color, backgroundColor: color, borderDash: dash, fill: false, spanGaps: false, tension: 0,
         pointRadius: 3, pointHoverRadius: 5,
         data: rows.map(row => row[key]?.average ?? null),
         pointLabels: rows.map(row => row[key] ? observationLabel(row[key]) : null)
     }));
-    const description = [`Daily average severity, 0 No pain, 1 Mild, 2 Moderate, 3 Severe, 4 Extreme. ${dayjs(start).format('DD/MM/YYYY')} to ${dayjs(today).format('DD/MM/YYYY')}. Missing days are gaps.`,
-        ...datasets.map(dataset => `${dataset.label}: ${dataset.pointLabels.filter(Boolean).join('; ') || 'No matching check-ins.'}`)].join(' ');
+    const description = [i18nText('Daily average severity, 0 No pain, 1 Mild, 2 Moderate, 3 Severe, 4 Extreme. {0} to {1}. Missing days are gaps.', dayjs(start).format('DD/MM/YYYY'), dayjs(today).format('DD/MM/YYYY')),
+        ...datasets.map(dataset => `${dataset.label}: ${dataset.pointLabels.filter(Boolean).join('; ') || i18nText('No matching check-ins.')}`)].join(' ');
     return {
         rows, hasPrevious, hasData: rows.some(row => row.current !== null || row.previous !== null), description,
         data: {labels: rows.map(row => dayjs(row.date).format('DD/MM/YYYY')), datasets},
         options: {
-            responsive: true, maintainAspectRatio: false, animation: false,
+            locale: displayLocale(), responsive: true, maintainAspectRatio: false, animation: false,
             plugins: {
-                title: {display: true, text: 'Daily average back pain /4'},
+                title: {display: true, text: i18nText('Daily average back pain /4')},
                 tooltip: {callbacks: {title: () => '', label: context => `${context.dataset.label}: ${context.dataset.pointLabels[context.dataIndex]}`}}
             },
             scales: {

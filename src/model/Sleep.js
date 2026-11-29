@@ -1,3 +1,5 @@
+
+import {t as i18nText} from '../i18n/language.js';
 import dayjs from 'dayjs';
 import {sleepClock, sleepMidpointMinutes} from './SleepClock.js';
 
@@ -193,10 +195,10 @@ export function getSleepStatus(sleeps) {
     const averageEfficiencyPercentage = average(sleeps.map(sleep => sleep.totalSleepDuration * 100 / durationInSeconds(sleep.bedtimeStart, sleep.bedtimeEnd)));
     const midpointDeviation = getSleepMidpointDeviation(sleeps);
     const criteria = [
-        {key: 'timeInBed', label: 'Time in bed', value: averageTimeInBed, threshold: MIN_TIME_IN_BED_SECONDS, unit: 's', comparison: '>='},
-        {key: 'totalSleep', label: 'Total sleep', value: averageTotalSleep, threshold: MIN_TOTAL_SLEEP_SECONDS, unit: 's', comparison: '>='},
-        {key: 'efficiency', label: 'Efficiency', value: averageEfficiencyPercentage, threshold: MIN_SLEEP_EFFICIENCY_PERCENTAGE, unit: '%', comparison: '>='},
-        {key: 'midpointDeviation', label: 'Midpoint consistency', value: midpointDeviation, threshold: MAX_SLEEP_MIDPOINT_DEVIATION_MINUTES, unit: 'min', comparison: '<'}
+        {key: 'timeInBed', label: i18nText('Time in bed'), value: averageTimeInBed, threshold: MIN_TIME_IN_BED_SECONDS, unit: 's', comparison: '>='},
+        {key: 'totalSleep', label: i18nText('Total sleep'), value: averageTotalSleep, threshold: MIN_TOTAL_SLEEP_SECONDS, unit: 's', comparison: '>='},
+        {key: 'efficiency', label: i18nText('Efficiency'), value: averageEfficiencyPercentage, threshold: MIN_SLEEP_EFFICIENCY_PERCENTAGE, unit: '%', comparison: '>='},
+        {key: 'midpointDeviation', label: i18nText('Midpoint consistency'), value: midpointDeviation, threshold: MAX_SLEEP_MIDPOINT_DEVIATION_MINUTES, unit: 'min', comparison: '<'}
     ].map(criterion => ({...criterion, met: criterion.comparison === '>=' ? criterion.value >= criterion.threshold : criterion.value < criterion.threshold}));
     const score = criteria.filter(criterion => criterion.met).length;
     return {...SLEEP_STATUS_BY_SCORE[score], score, criteria};
@@ -210,7 +212,7 @@ function formatSleepGoalDeficit(seconds, minimum) {
 function formatSleepGoalDeficitAccessibleLabel(seconds, minimum, metric) {
     const minutes = sleepGoalDeficitMinutes(seconds, minimum);
     if (minutes === null) return null;
-    return `${minutes} ${minutes === 1 ? 'minute' : 'minutes'} below the ${metric} goal`;
+    return i18nText('{0} {1} below the {2} goal', minutes, i18nText(minutes === 1 ? 'minute' : 'minutes'), i18nText(metric));
 }
 
 export function sleepGoalDeficitMinutes(seconds, minimum) {

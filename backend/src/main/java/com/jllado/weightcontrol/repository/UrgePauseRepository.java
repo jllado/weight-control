@@ -13,7 +13,11 @@ public interface UrgePauseRepository extends JpaRepository<UrgePause, Long> {
     Optional<UrgePause> findFirstByUserAndStatusInOrderByStartedAtDesc(User user, List<UrgePause.Status> statuses);
     Optional<UrgePause> findByIdAndUser(Long id, User user);
     Optional<UrgePause> findByUserAndDecisionOutcome(User user, DecisionOutcome decisionOutcome);
-    List<UrgePause> findByStatusAndNotifiedAtIsNullAndEndsAtLessThanEqual(UrgePause.Status status, OffsetDateTime now);
+    @Query("""
+        select p from UrgePause p where p.user.accessRole = OWNER and p.status = :status
+        and p.notifiedAt is null and p.endsAt <= :now
+        """)
+    List<UrgePause> findDueOwnerPauses(UrgePause.Status status, OffsetDateTime now);
     long countByUser(User user);
     Optional<UrgePause> findFirstByUserOrderByStartedAtAsc(User user);
     Optional<UrgePause> findFirstByUserOrderByStartedAtDesc(User user);

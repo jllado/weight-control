@@ -1,5 +1,6 @@
 package com.jllado.weightcontrol.service;
 
+import com.jllado.weightcontrol.util.DeliveryLanguage;
 import com.jllado.weightcontrol.api.dto.UrgePauseDtos.*;
 import com.jllado.weightcontrol.api.dto.CoachDtos;
 import com.jllado.weightcontrol.api.dto.DecisionOutcomeDtos.DecisionOutcomeRequest;
@@ -145,7 +146,8 @@ public class UrgePauseService {
         if (candidate.getStatus() != UrgePause.Status.ACTIVE || candidate.getNotifiedAt() != null || candidate.getEndsAt().isAfter(now)) return;
         candidate.setNotifiedAt(now);
         var notification = notifications.recordUrgePause(candidate, now);
-        events.publishEvent(new PauseDue(candidate.getUser().getId(), notification.getId(), notification.getTitle(), notification.getMessage(), notification.getActionUrl(), notification.getDeduplicationKey()));
+        var copy = DeliveryLanguage.forLanguage(candidate.getUser().getLanguage());
+        events.publishEvent(new PauseDue(candidate.getUser().getId(), notification.getId(), copy.text(notification.getTitle()), copy.text(notification.getMessage()), notification.getActionUrl(), notification.getDeduplicationKey()));
     }
 
     @jakarta.persistence.PersistenceContext

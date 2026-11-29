@@ -1,32 +1,32 @@
 <template>
-  <Panel header="Health constraints" class="p-mt-3">
-    <DataTable :value="constraints" :loading="loading" responsiveLayout="scroll" emptyMessage="No health constraints recorded">
+  <Panel :header="$t('Health constraints')" class="p-mt-3">
+    <DataTable :value="constraints" :loading="loading" responsiveLayout="scroll" :emptyMessage="$t('No health constraints recorded')">
       <template #header>
         <div class="table-header">
-          <span>Constraints</span>
-          <Button label="New" icon="pi pi-plus" @click="create" />
+          <span>{{ $t('Constraints') }}</span>
+          <Button :label="$t('New')" icon="pi pi-plus" @click="create" />
         </div>
       </template>
-      <Column header="Status" headerStyle="width: 100px">
+      <Column :header="$t('Status')" headerStyle="width: 100px">
         <template #body="row">{{ row.data.status() }}</template>
       </Column>
-      <Column header="Title" field="title" headerStyle="min-width: 180px" />
-      <Column header="Type" headerStyle="min-width: 150px">
+      <Column :header="$t('Title')" field="title" headerStyle="min-width: 180px" />
+      <Column :header="$t('Type')" headerStyle="min-width: 150px">
         <template #body="row">{{ row.data.typeLabel() }}</template>
       </Column>
-      <Column header="Source" headerStyle="min-width: 140px">
+      <Column :header="$t('Source')" headerStyle="min-width: 140px">
         <template #body="row">{{ row.data.sourceLabel() }}</template>
       </Column>
-      <Column header="Dates" headerStyle="min-width: 190px">
+      <Column :header="$t('Dates')" headerStyle="min-width: 190px">
         <template #body="row">{{ row.data.dateRange() }}</template>
       </Column>
-      <Column header="Details" field="details" headerStyle="min-width: 240px" />
+      <Column :header="$t('Details')" field="details" headerStyle="min-width: 240px" />
       <Column headerStyle="min-width: 260px">
         <template #body="row">
           <div class="constraint-actions action-group action-group--compact">
-            <CompactAction icon="pi pi-pencil" @click="edit(row.data)" aria-label="Edit" />
-            <CompactAction :aria-label="row.data.active ? 'Deactivate' : 'Reactivate'" :icon="row.data.active ? 'pi pi-times' : 'pi pi-check'" @click="toggle(row.data)" />
-            <CompactAction icon="pi pi-trash" :action="() => remove(row.data)" busyLabel="Deleting…" aria-label="Delete" destructive />
+            <CompactAction icon="pi pi-pencil" @click="edit(row.data)" :aria-label="$t('Edit')" />
+            <CompactAction :aria-label="row.data.active ? $t('Deactivate') : $t('Reactivate')" :icon="row.data.active ? 'pi pi-times' : 'pi pi-check'" @click="toggle(row.data)" />
+            <CompactAction icon="pi pi-trash" :action="() => remove(row.data)" :busyLabel="$t('Deleting…')" :aria-label="$t('Delete')" destructive />
           </div>
         </template>
       </Column>
@@ -36,6 +36,8 @@
 </template>
 
 <script>
+import {t as i18nText} from '../i18n/language.js';
+
 import HealthConstraint from '../model/HealthConstraint';
 import healthConstraintService from '../services/HealthConstraintService';
 import HealthConstraintForm from './HealthConstraintForm.vue';
@@ -79,7 +81,7 @@ export default {
       }
     },
     async remove(constraint) {
-      if (!confirm(`Are you sure you want to delete “${constraint.title}”?`)) {
+      if (!confirm(i18nText('Are you sure you want to delete “{0}”?', constraint.title))) {
         return;
       }
       try {
@@ -98,7 +100,7 @@ export default {
     },
     handleError(e) {
       this.$log.error(e);
-      this.$toast.add({severity: 'error', summary: 'Health constraints failed', detail: e, life: 3000});
+      this.$toast.add({severity: 'error', summary: i18nText('Health constraints failed'), detail: e, life: 3000});
     }
   }
 };

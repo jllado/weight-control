@@ -1,5 +1,6 @@
 package com.jllado.weightcontrol.service;
 
+import com.jllado.weightcontrol.domain.AccessRole;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -121,6 +122,7 @@ class CoachPainTimingPersistenceTest {
 
     private User user(String email) {
         var user = new User();
+        user.setAccessRole(AccessRole.OWNER);
         user.setEmail(email);
         return users.save(user);
     }

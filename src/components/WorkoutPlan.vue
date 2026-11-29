@@ -1,31 +1,31 @@
 <template>
-  <section class="weekly-plan" aria-label="Weekly workout plan">
+  <section class="weekly-plan" :aria-label="$t('Weekly workout plan')">
     <div class="plan-toolbar">
-      <h2>{{ draft ? (creating ? 'New weekly plan' : 'Edit weekly plan') : viewed ? 'Previous weekly plan' : 'Weekly plan' }}</h2>
+      <h2>{{ draft ? (creating ? $t('New weekly plan') : $t('Edit weekly plan')) : viewed ? $t('Previous weekly plan') : $t('Weekly plan') }}</h2>
       <div class="plan-actions action-group" v-if="!draft">
-        <Button v-if="viewed" label="Current plan" icon="pi pi-arrow-left" class="p-button-outlined" @click="viewed = null" />
-        <Button v-else-if="current" label="Edit plan" icon="pi pi-pencil" class="p-button-outlined" :disabled="loading" @click="edit" />
-        <Button label="New plan" icon="pi pi-plus" :disabled="loading" @click="newDialog = true" />
-        <Button label="Previous plans" icon="pi pi-history" class="p-button-outlined" :disabled="loading" @click="showArchive" />
+        <Button v-if="viewed" :label="$t('Current plan')" icon="pi pi-arrow-left" class="p-button-outlined" @click="viewed = null" />
+        <Button v-else-if="current" :label="$t('Edit plan')" icon="pi pi-pencil" class="p-button-outlined" :disabled="loading" @click="edit" />
+        <Button :label="$t('New plan')" icon="pi pi-plus" :disabled="loading" @click="newDialog = true" />
+        <Button :label="$t('Previous plans')" icon="pi pi-history" class="p-button-outlined" :disabled="loading" @click="showArchive" />
       </div>
     </div>
-    <p v-if="loading" role="status">Loading workout plan…</p>
-    <p v-if="loadError" role="alert" class="error">{{ loadError }} <Button label="Retry" class="p-button-text" @click="load" /></p>
-    <p v-if="!loading && !displayed && !loadError">No weekly plan yet. Create a plan for your next commitment.</p>
+    <p v-if="loading" role="status">{{ $t('Loading workout plan…') }}</p>
+    <p v-if="loadError" role="alert" class="error">{{ loadError }} <Button :label="$t('Retry')" class="p-button-text" @click="load" /></p>
+    <p v-if="!loading && !displayed && !loadError">{{ $t('No weekly plan yet. Create a plan for your next commitment.') }}</p>
     <template v-if="displayed">
       <p>{{ periodLabel(displayWeek.start, displayWeek.end) }}</p>
       <SaveFields :saving="saving">
       <div v-if="draft" class="p-fluid p-formgrid p-grid">
-        <div class="p-field p-col-12 p-md-6"><label for="workout-plan-start">Start date</label><input id="workout-plan-start" v-model="draft.startDate" type="date" class="p-inputtext p-component" /></div>
-        <div class="p-field p-col-12 p-md-6"><label for="workout-plan-review">Review date</label><input id="workout-plan-review" v-model="draft.reviewDate" type="date" :min="draft.startDate" class="p-inputtext p-component" /></div>
-        <div class="p-field p-col-12"><label for="workout-plan-notes">Notes (optional)</label><textarea id="workout-plan-notes" v-model="draft.notes" rows="2" maxlength="500" class="p-inputtext p-component" /></div>
+        <div class="p-field p-col-12 p-md-6"><label for="workout-plan-start">{{ $t('Start date') }}</label><input id="workout-plan-start" v-model="draft.startDate" type="date" class="p-inputtext p-component" /></div>
+        <div class="p-field p-col-12 p-md-6"><label for="workout-plan-review">{{ $t('Review date') }}</label><input id="workout-plan-review" v-model="draft.reviewDate" type="date" :min="draft.startDate" class="p-inputtext p-component" /></div>
+        <div class="p-field p-col-12"><label for="workout-plan-notes">{{ $t('Notes (optional)') }}</label><textarea id="workout-plan-notes" v-model="draft.notes" rows="2" maxlength="500" class="p-inputtext p-component" /></div>
       </div>
       <template v-else>
-        <p>Start {{ date(displayed.startDate) }} · Review {{ date(displayed.reviewDate) }} <Tag v-if="!viewed && reviewDue" value="Review due" severity="warning" /></p>
-        <p v-if="viewed">Archived {{ date(viewed.archivedAt) }}</p>
+        <p>{{ $t('Start') }} {{ date(displayed.startDate) }} {{ $t('· Review') }} {{ date(displayed.reviewDate) }} <Tag v-if="!viewed && reviewDue" value="Review due" severity="warning" /></p>
+        <p v-if="viewed">{{ $t('Archived') }} {{ date(viewed.archivedAt) }}</p>
         <p v-if="displayed.notes" class="plan-note">{{ displayed.notes }}</p>
       </template>
-      <p v-if="!draft && !viewed && !exercisesReady" class="plan-help" role="status">{{ exercisesLoading ? 'Loading exercises…' : 'Load exercises before starting a guided workout. Use Retry exercises above.' }}</p>
+      <p v-if="!draft && !viewed && !exercisesReady" class="plan-help" role="status">{{ exercisesLoading ? $t('Loading exercises…') : $t('Load exercises before starting a guided workout. Use Retry exercises above.') }}</p>
       <div class="plan-days">
         <article v-for="{day, index} in orderedDays" :key="day.day" :data-weekday="day.day" class="plan-day">
           <div class="plan-day-header">
@@ -34,24 +34,24 @@
               <span><strong>{{ dayLabel(day.day) }}</strong><span class="plan-day-summary">{{ summary(day) }}</span></span>
             </button>
             <div v-if="draft" class="plan-actions action-group">
-              <Button label="Add session" icon="pi pi-plus" class="p-button-outlined p-button-sm" @click="addSession(index)" />
-              <Button label="Rest" icon="pi pi-pause" :class="day.rest === true ? 'p-button-secondary p-button-sm' : 'p-button-outlined p-button-sm'" @click="setRest(index)" />
-              <Button label="Copy" icon="pi pi-copy" class="p-button-outlined p-button-sm" @click="copyIndex = index; copySource = null" />
+              <Button :label="$t('Add session')" icon="pi pi-plus" class="p-button-outlined p-button-sm" @click="addSession(index)" />
+              <Button :label="$t('Rest')" icon="pi pi-pause" :class="day.rest === true ? 'p-button-secondary p-button-sm' : 'p-button-outlined p-button-sm'" @click="setRest(index)" />
+              <Button :label="$t('Copy')" icon="pi pi-copy" class="p-button-outlined p-button-sm" @click="copyIndex = index; copySource = null" />
             </div>
           </div>
           <div v-show="expanded.includes(day.day)" :id="`planned-${day.day}`" class="plan-day-details">
-            <p v-if="day.rest" class="plan-note">Rest day<span v-if="day.note"> · {{ day.note }}</span></p>
+            <p v-if="day.rest" class="plan-note">{{ $t('Rest day') }}<span v-if="day.note"> · {{ day.note }}</span></p>
             <section v-for="(session, sessionIndex) in day.sessions" :key="sessionIndex" class="planned-session" :aria-label="sessionTitle(session, sessionIndex)">
               <div class="planned-session-heading">
                 <strong>{{ sessionTitle(session, sessionIndex) }}</strong>
                 <Tag v-if="session.saunaSession" value="Sauna" class="sauna-tag" />
                 <div v-if="draft" class="plan-actions action-group action-group--compact">
-                  <CompactAction aria-label="Move up" icon="pi pi-arrow-up" :disabled="sessionIndex === 0" @click="moveSession(index, sessionIndex, -1)" />
-                  <CompactAction aria-label="Move down" icon="pi pi-arrow-down" :disabled="sessionIndex === day.sessions.length - 1" @click="moveSession(index, sessionIndex, 1)" />
-                  <CompactAction :aria-label="`Edit ${sessionTitle(session, sessionIndex)}`" icon="pi pi-pencil" @click="editDay(index, sessionIndex)" />
-                  <CompactAction aria-label="Remove" icon="pi pi-trash" destructive @click="removeSession(index, sessionIndex)" />
+                  <CompactAction :aria-label="$t('Move up')" icon="pi pi-arrow-up" :disabled="sessionIndex === 0" @click="moveSession(index, sessionIndex, -1)" />
+                  <CompactAction :aria-label="$t('Move down')" icon="pi pi-arrow-down" :disabled="sessionIndex === day.sessions.length - 1" @click="moveSession(index, sessionIndex, 1)" />
+                  <CompactAction :aria-label="$t('Edit {0}', sessionTitle(session, sessionIndex))" icon="pi pi-pencil" @click="editDay(index, sessionIndex)" />
+                  <CompactAction :aria-label="$t('Remove')" icon="pi pi-trash" destructive @click="removeSession(index, sessionIndex)" />
                 </div>
-                <Button v-else-if="current && !viewed && day.day === todayDay" label="Start guided" icon="pi pi-play" class="p-button-outlined p-button-sm" :loading="exercisesLoading" :aria-busy="exercisesLoading" :disabled="!!guidedWorkoutState.draft || !exercisesReady" @click="startGuidedSession(session)" />
+                <Button v-else-if="current && !viewed && day.day === todayDay" :label="$t('Start guided')" icon="pi pi-play" class="p-button-outlined p-button-sm" :loading="exercisesLoading" :aria-busy="exercisesLoading" :disabled="!!guidedWorkoutState.draft || !exercisesReady" @click="startGuidedSession(session)" />
               </div>
               <p v-if="session.note" class="plan-note">{{ session.note }}</p>
               <p v-if="session.saunaSession" class="plan-note">{{ saunaSummary(session.saunaRoundsMinutes) }} · {{ session.saunaRoundsMinutes.map((minutes, index) => `Round ${index + 1}: ${minutes} min`).join(' · ') }}</p>
@@ -70,27 +70,27 @@
       <div v-if="draft" class="plan-footer">
         <p v-if="saveError" class="error plan-save-error" role="alert">{{ saveError }}</p>
         <div class="plan-actions action-group">
-          <Button :label="saving ? 'Saving…' : 'Save plan'" icon="pi pi-check" :loading="saving" :disabled="saving" :aria-busy="saving" @click="save" />
-          <Button label="Cancel" class="p-button-secondary" :disabled="saving" @click="cancel" />
+          <Button :label="saving ? $t('Saving…') : $t('Save plan')" icon="pi pi-check" :loading="saving" :disabled="saving" :aria-busy="saving" @click="save" />
+          <Button :label="$t('Cancel')" class="p-button-secondary" :disabled="saving" @click="cancel" />
         </div>
       </div>
     </template>
-    <Dialog header="New weekly plan" appendTo="body" v-model:visible="newDialog" :modal="true" :style="{width: 'min(480px, 94vw)'}">
-      <p v-if="current">Saving a new plan archives your current commitment. You can review it in Previous plans.</p><p v-else>Choose a workout or rest for every weekday.</p>
-      <template #footer><div class="plan-actions action-group"><Button label="Start blank" @click="create(false)" /><Button v-if="current" label="Copy current plan" class="p-button-outlined" @click="create(true)" /><Button label="Cancel" class="p-button-secondary" @click="newDialog = false" /></div></template>
+    <Dialog :header="$t('New weekly plan')" appendTo="body" v-model:visible="newDialog" :modal="true" :style="{width: 'min(480px, 94vw)'}">
+      <p v-if="current">{{ $t('Saving a new plan archives your current commitment. You can review it in Previous plans.') }}</p><p v-else>{{ $t('Choose a workout or rest for every weekday.') }}</p>
+      <template #footer><div class="plan-actions action-group"><Button :label="$t('Start blank')" @click="create(false)" /><Button v-if="current" :label="$t('Copy current plan')" class="p-button-outlined" @click="create(true)" /><Button :label="$t('Cancel')" class="p-button-secondary" @click="newDialog = false" /></div></template>
     </Dialog>
-    <Dialog header="Copy a day" appendTo="body" :visible="copyIndex !== null" @update:visible="copyIndex = null" :modal="true" :style="{width: 'min(420px, 94vw)'}">
-      <label for="plan-copy-source">Copy from</label><Dropdown inputId="plan-copy-source" aria-label="Copy from" v-model="copySource" :options="copyOptions" optionLabel="label" optionValue="value" placeholder="Select a day" class="plan-copy-select" />
-      <p>This replaces all sessions and notes on the destination day.</p>
-      <template #footer><div class="action-group"><Button label="Copy" :disabled="copySource === null" @click="copyDay" /><Button label="Cancel" class="p-button-secondary" @click="copyIndex = null" /></div></template>
+    <Dialog :header="$t('Copy a day')" appendTo="body" :visible="copyIndex !== null" @update:visible="copyIndex = null" :modal="true" :style="{width: 'min(420px, 94vw)'}">
+      <label for="plan-copy-source">{{ $t('Copy from') }}</label><Dropdown inputId="plan-copy-source" :aria-label="$t('Copy from')" v-model="copySource" :options="copyOptions" optionLabel="label" optionValue="value" :placeholder="$t('Select a day')" class="plan-copy-select" />
+      <p>{{ $t('This replaces all sessions and notes on the destination day.') }}</p>
+      <template #footer><div class="action-group"><Button :label="$t('Copy')" :disabled="copySource === null" @click="copyDay" /><Button :label="$t('Cancel')" class="p-button-secondary" @click="copyIndex = null" /></div></template>
     </Dialog>
-    <Dialog header="Previous plans" appendTo="body" v-model:visible="archiveDialog" :modal="true" :style="{width: 'min(640px, 94vw)'}">
-      <p v-if="archiveError" class="error" role="alert">{{ archiveError }} <Button label="Retry" class="p-button-text" @click="loadArchive(archive.page)" /></p>
+    <Dialog :header="$t('Previous plans')" appendTo="body" v-model:visible="archiveDialog" :modal="true" :style="{width: 'min(640px, 94vw)'}">
+      <p v-if="archiveError" class="error" role="alert">{{ archiveError }} <Button :label="$t('Retry')" class="p-button-text" @click="loadArchive(archive.page)" /></p>
       <DataTable :value="archive.items" :loading="archiveLoading" :paginator="true" :lazy="true" :rows="10" :first="archive.page * 10" :totalRecords="archive.totalElements" @page="loadArchive($event.page)" responsiveLayout="scroll">
-        <template #empty>No previous plans.</template>
-        <Column header="Start"><template #body="{data}">{{ date(data.startDate) }}</template></Column>
-        <Column header="Review"><template #body="{data}">{{ date(data.reviewDate) }}</template></Column>
-        <Column header=""><template #body="{data}"><CompactAction icon="pi pi-eye" aria-label="View" @click="viewArchive(data.id)" /></template></Column>
+        <template #empty>{{ $t('No previous plans.') }}</template>
+        <Column :header="$t('Start')"><template #body="{data}">{{ date(data.startDate) }}</template></Column>
+        <Column :header="$t('Review')"><template #body="{data}">{{ date(data.reviewDate) }}</template></Column>
+        <Column header=""><template #body="{data}"><CompactAction icon="pi pi-eye" :aria-label="$t('View')" @click="viewArchive(data.id)" /></template></Column>
       </DataTable>
     </Dialog>
     <WorkoutEditor v-if="dayIndex !== null" :show="true" :planning="true" :workout="dayWorkout" @onSave="saveDay" @onClose="dayIndex = null" />
@@ -98,6 +98,8 @@
 </template>
 
 <script>
+import {t as i18nText} from '../i18n/language.js';
+
 import dayjs from 'dayjs';
 import Tag from 'primevue/tag';
 import {planningWeek, weekdaysFrom, madridDate, dayLabel, periodLabel} from '../model/PlanningWeek';
@@ -140,8 +142,8 @@ export default {
       const targets = lines.map(line => ({exerciseName: line.exerciseName, exerciseDescription: line.exerciseDescription, trackingMode: line.trackingMode, exerciseType: line.exerciseType, cardioMetric: line.cardioMetric, stretchingUnit: line.stretchingUnit, supersetGroupId: line.supersetGroupId, segments: line.segments.map(segment => ({...segment}))}));
       startGuidedWorkout({workoutDate: dayjs().format('YYYY-MM-DD'), note: session.note || null, plannedSessionName: session.name || null, startTime: dayjs().format('HH:mm'), durationMinutes: null, warmUpMinutes: null, trainingMinutes: null, stretchingMinutes: null, cardioMinutes: null, plannedTargets: targets, estimatedSecondsPerSetByLine: lines.map(line => this.exercises.find(exercise => exercise.id === line.exerciseId)?.estimatedSecondsPerSet ?? null), saunaSession: !!session.saunaSession, saunaRoundsMinutes: [...(session.saunaRoundsMinutes || [])], plannedSaunaRoundsMinutes: session.saunaSession ? [...session.saunaRoundsMinutes] : null, lines});
     },
-    sessionTitle(session, index) { return session.name || session.lines.find(line => (line.exerciseType || this.exercises.find(exercise => exercise.id === line.exerciseId)?.exerciseType) === 'TRAINING')?.exerciseName || session.lines[0]?.exerciseName || (session.saunaSession ? 'Sauna' : `Session ${index + 1}`); },
-    summary(day) { if (day.rest === null) return 'Choose workout or rest'; if (day.rest) return 'Rest'; return day.sessions.map((session, index) => `${this.sessionTitle(session, index)}${session.saunaSession ? ` (${saunaSummary(session.saunaRoundsMinutes)})` : ''}`).join(' · '); },
+    sessionTitle(session, index) { return session.name || session.lines.find(line => (line.exerciseType || this.exercises.find(exercise => exercise.id === line.exerciseId)?.exerciseType) === 'TRAINING')?.exerciseName || session.lines[0]?.exerciseName || (session.saunaSession ? i18nText('Sauna') : i18nText('Session {0}', index + 1)); },
+    summary(day) { if (day.rest === null) return i18nText('Choose workout or rest'); if (day.rest) return i18nText('Rest'); return day.sessions.map((session, index) => `${this.sessionTitle(session, index)}${session.saunaSession ? ` (${saunaSummary(session.saunaRoundsMinutes)})` : ''}`).join(' · '); },
     toggle(day) { this.expanded = this.expanded.includes(day) ? this.expanded.filter(value => value !== day) : [...this.expanded, day]; },
     async load() { this.loading = true; this.loadError = ''; try { this.current = await service.current(); } catch (e) { this.loadError = e.message; } finally { this.loading = false; } },
     edit() { this.draft = new WorkoutPlan(this.current); this.creating = false; this.saveError = ''; },
@@ -151,20 +153,20 @@ export default {
     addSession(index) { this.dayIndex = index; this.sessionIndex = null; },
     saveDay(workout) { const day = this.draft.days[this.dayIndex], session = {name: workout.plannedSessionName || null, note: workout.note || null, lines: workout.lines, saunaSession: workout.saunaSession, saunaRoundsMinutes: workout.saunaRoundsMinutes}; if (this.sessionIndex === null) day.sessions.push(session); else day.sessions.splice(this.sessionIndex, 1, session); day.rest = false; day.note = null; this.dayIndex = null; this.sessionIndex = null; if (!this.expanded.includes(day.day)) this.expanded.push(day.day); },
     moveSession(dayIndex, sessionIndex, offset) { const sessions = this.draft.days[dayIndex].sessions, [session] = sessions.splice(sessionIndex, 1); sessions.splice(sessionIndex + offset, 0, session); },
-    removeSession(dayIndex, sessionIndex) { const day = this.draft.days[dayIndex]; if (day.sessions.length === 1 && !confirm('Remove the last session and mark this day as rest?')) return; day.sessions.splice(sessionIndex, 1); if (!day.sessions.length) { day.rest = true; day.note = null; } },
-    setRest(index) { const day = this.draft.days[index]; if (day.rest) { day.rest = false; day.note = null; return; } if (day.sessions.length && !confirm('Replace all sessions with a rest day?')) return; day.rest = true; day.sessions = []; day.note = null; },
-    copyDay() { const destinationDay = this.draft.days[this.copyIndex]; if ((destinationDay.sessions.length || destinationDay.note) && !confirm('Replace all sessions and notes on the destination day?')) return; const destination = destinationDay.day; this.draft.days[this.copyIndex] = {...copyPlan(this.draft.days[this.copySource]), day: destination}; this.copyIndex = null; },
+    removeSession(dayIndex, sessionIndex) { const day = this.draft.days[dayIndex]; if (day.sessions.length === 1 && !confirm(i18nText('Remove the last session and mark this day as rest?'))) return; day.sessions.splice(sessionIndex, 1); if (!day.sessions.length) { day.rest = true; day.note = null; } },
+    setRest(index) { const day = this.draft.days[index]; if (day.rest) { day.rest = false; day.note = null; return; } if (day.sessions.length && !confirm(i18nText('Replace all sessions with a rest day?'))) return; day.rest = true; day.sessions = []; day.note = null; },
+    copyDay() { const destinationDay = this.draft.days[this.copyIndex]; if ((destinationDay.sessions.length || destinationDay.note) && !confirm(i18nText('Replace all sessions and notes on the destination day?'))) return; const destination = destinationDay.day; this.draft.days[this.copyIndex] = {...copyPlan(this.draft.days[this.copySource]), day: destination}; this.copyIndex = null; },
     reportSaveError(message) {
       this.saveError = message;
-      this.$toast.add({severity: 'error', summary: 'Workout plan not saved', detail: message, life: 4000});
+      this.$toast.add({severity: 'error', summary: i18nText('Workout plan not saved'), detail: message, life: 4000});
     },
     async save() {
       if (this.saving) return;
       this.saveError = '';
-      if (!this.draft.startDate || !this.draft.reviewDate || this.draft.reviewDate < this.draft.startDate) { this.reportSaveError('Enter start and review dates, with review on or after start.'); return; }
-      if (this.draft.days.some(day => day.rest === null || (!day.rest && (!day.sessions.length || day.sessions.some(session => !session.lines.length && !session.saunaSession))))) { this.reportSaveError('Choose a workout or rest for all seven days.'); return; }
+      if (!this.draft.startDate || !this.draft.reviewDate || this.draft.reviewDate < this.draft.startDate) { this.reportSaveError(i18nText('Enter start and review dates, with review on or after start.')); return; }
+      if (this.draft.days.some(day => day.rest === null || (!day.rest && (!day.sessions.length || day.sessions.some(session => !session.lines.length && !session.saunaSession))))) { this.reportSaveError(i18nText('Choose a workout or rest for all seven days.')); return; }
       this.saving = true;
-      try { this.current = await (this.creating ? service.create(this.draft) : service.update(this.draft)); this.draft = null; this.saveError = ''; this.$toast.add({severity: 'success', summary: 'Workout plan saved', life: 3000}); }
+      try { this.current = await (this.creating ? service.create(this.draft) : service.update(this.draft)); this.draft = null; this.saveError = ''; this.$toast.add({severity: 'success', summary: i18nText('Workout plan saved'), life: 3000}); }
       catch (e) { this.reportSaveError(e.message); }
       finally { this.saving = false; }
     },

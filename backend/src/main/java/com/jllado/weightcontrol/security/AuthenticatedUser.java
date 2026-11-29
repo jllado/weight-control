@@ -9,4 +9,9 @@ import lombok.Getter;
 public class AuthenticatedUser implements Serializable {
     private final Long userId;
     private final String email;
+    private final long sessionVersion;
+
+    public AuthenticatedUser(Long userId, String email) {
+        this(userId, email, 0);
+    }
 }

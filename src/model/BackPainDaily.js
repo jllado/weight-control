@@ -1,8 +1,8 @@
-import {BACK_REGIONS, BACK_SIDES, getBackPainSeverityRank} from './BackPainEpisode';
+import {BACK_REGIONS, BACK_SIDES, getBackPainSeverityRank} from './BackPainEpisode.js';
 
 const backPainDateFormatter = new Intl.DateTimeFormat('en-CA', {timeZone: 'Europe/Madrid', year: 'numeric', month: '2-digit', day: '2-digit'});
 
-export const BACK_PAIN_AREAS = BACK_REGIONS.flatMap(region => BACK_SIDES.map(side => ({label: `${region.label} ${side.label.toLowerCase()}`, value: `${region.value}_${side.value}`})));
+export const BACK_PAIN_AREAS = BACK_REGIONS.flatMap(region => BACK_SIDES.map(side => ({get label() { return `${region.label} ${side.label.toLowerCase()}`; }, value: `${region.value}_${side.value}`})));
 
 export function datedBackPainRecords(episodes) {
     return episodes.map(episode => ({...episode, date: backPainDateFormatter.format(episode.date)}));

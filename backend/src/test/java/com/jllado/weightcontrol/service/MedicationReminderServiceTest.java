@@ -1,5 +1,6 @@
 package com.jllado.weightcontrol.service;
 
+import com.jllado.weightcontrol.domain.AccessRole;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
@@ -69,9 +70,9 @@ class MedicationReminderServiceTest {
         Medication medication = medication(user, LocalDate.of(2026, 8, 1), LocalDate.of(2026, 8, 29), 2, MedicationRepeatUnit.WEEK);
         MedicationReminderTime reminder = reminder(medication, LocalTime.of(8, 0));
         PushSubscription subscription = subscription(user);
-        when(reminderRepository.findByReminderTime(LocalTime.of(8, 0))).thenReturn(List.of(reminder));
+        when(reminderRepository.findOwnerReminders(LocalTime.of(8, 0))).thenReturn(List.of(reminder));
         when(doseRepository.findByMedicationAndScheduledAt(medication, now.toOffsetDateTime())).thenReturn(Optional.empty());
-        when(subscriptionRepository.findAll()).thenReturn(List.of(subscription));
+        when(subscriptionRepository.findByUserAccessRole(AccessRole.OWNER)).thenReturn(List.of(subscription));
         when(gateway.send(any(), anyString(), eq(PushNotificationService.REMINDER_TTL_SECONDS))).thenReturn(201);
 
         service.sendMedicationReminders(now);
@@ -97,7 +98,7 @@ class MedicationReminderServiceTest {
         Medication expired = medication(user, LocalDate.of(2026, 7, 1), LocalDate.of(2026, 8, 21), 1, MedicationRepeatUnit.DAY);
         Medication inactive = medication(user, LocalDate.of(2026, 8, 1), LocalDate.of(2026, 9, 1), 1, MedicationRepeatUnit.DAY);
         inactive.setActive(false);
-        when(reminderRepository.findByReminderTime(LocalTime.of(8, 0))).thenReturn(List.of(
+        when(reminderRepository.findOwnerReminders(LocalTime.of(8, 0))).thenReturn(List.of(
             reminder(offCadence, LocalTime.of(8, 0)),
             reminder(expired, LocalTime.of(8, 0)),
             reminder(inactive, LocalTime.of(8, 0))
@@ -117,7 +118,7 @@ class MedicationReminderServiceTest {
         Medication medication = medication(user, LocalDate.of(2026, 8, 1), LocalDate.of(2026, 9, 1), 1, MedicationRepeatUnit.DAY);
         MedicationDose earlier = MedicationService.newDose(medication, OffsetDateTime.parse("2026-08-22T08:00:00+02:00"), MedicationDoseSource.SCHEDULED);
         earlier.setId(40L);
-        when(reminderRepository.findByReminderTime(LocalTime.of(20, 0))).thenReturn(List.of(reminder(medication, LocalTime.of(20, 0))));
+        when(reminderRepository.findOwnerReminders(LocalTime.of(20, 0))).thenReturn(List.of(reminder(medication, LocalTime.of(20, 0))));
         when(doseRepository.findByMedicationAndScheduledAt(medication, now.toOffsetDateTime())).thenReturn(Optional.empty());
         when(doseRepository.findByMedicationAndStatusInAndScheduledAtBefore(eq(medication), any(), eq(now.toOffsetDateTime()))).thenReturn(List.of(earlier));
 
@@ -134,7 +135,7 @@ class MedicationReminderServiceTest {
         User user = user(1L);
         Medication medication = medication(user, LocalDate.of(2026, 8, 1), LocalDate.of(2026, 9, 1), 1, MedicationRepeatUnit.DAY);
         MedicationDose existing = MedicationService.newDose(medication, now.toOffsetDateTime(), MedicationDoseSource.SCHEDULED);
-        when(reminderRepository.findByReminderTime(LocalTime.of(8, 0))).thenReturn(List.of(reminder(medication, LocalTime.of(8, 0))));
+        when(reminderRepository.findOwnerReminders(LocalTime.of(8, 0))).thenReturn(List.of(reminder(medication, LocalTime.of(8, 0))));
         when(doseRepository.findByMedicationAndScheduledAt(medication, now.toOffsetDateTime())).thenReturn(Optional.of(existing));
 
         service.sendMedicationReminders(now);
@@ -153,8 +154,8 @@ class MedicationReminderServiceTest {
         dose.setStatus(MedicationDoseStatus.SNOOZED);
         dose.setSnoozedUntil(now.toOffsetDateTime());
         PushSubscription subscription = subscription(user);
-        when(doseRepository.findByStatusAndSnoozedUntilLessThanEqual(MedicationDoseStatus.SNOOZED, now.toOffsetDateTime())).thenReturn(List.of(dose));
-        when(subscriptionRepository.findAll()).thenReturn(List.of(subscription));
+        when(doseRepository.findSnoozedOwnerDoses(MedicationDoseStatus.SNOOZED, now.toOffsetDateTime())).thenReturn(List.of(dose));
+        when(subscriptionRepository.findByUserAccessRole(AccessRole.OWNER)).thenReturn(List.of(subscription));
 
         service.sendMedicationReminders(now);
 

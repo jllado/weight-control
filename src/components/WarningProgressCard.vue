@@ -1,5 +1,5 @@
 <template>
-  <article class="warning-progress-card" :aria-label="`${label} warning progress`">
+  <article class="warning-progress-card" :aria-label="$t('{0} warning progress', label)">
     <header class="warning-progress-heading">
       <h3 class="warning-title"><i class="pi pi-exclamation-triangle" aria-hidden="true"></i>{{ label }}</h3>
       <span class="warning-goal-status" :class="`goal-${goal_status.toLowerCase()}`">
@@ -7,36 +7,34 @@
       </span>
     </header>
     <div class="warning-dates">
-      <p>Triggered <time v-if="warning.createdAt" :datetime="warning.createdAt">{{ trigger_date }}</time><span v-else>Not recorded</span></p>
+      <p>{{ $t('Triggered') }} <time v-if="warning.createdAt" :datetime="warning.createdAt">{{ trigger_date }}</time><span v-else>{{ $t('Not recorded') }}</span></p>
       <p v-if="review" :aria-label="assessment_label" :title="assessment_label">{{ review_period }}</p>
     </div>
     <div class="warning-metrics">
-      <table v-if="review && !is_weight_trend" class="warning-goal-table" :aria-label="`${label} current metrics and goals`">
-        <thead><tr><th scope="col">{{ metric_heading }}</th><th scope="col">Current</th><th scope="col">Goal</th></tr></thead>
+      <table v-if="review && !is_weight_trend" class="warning-goal-table" :aria-label="$t('{0} current metrics and goals', label)">
+        <thead><tr><th scope="col">{{ metric_heading }}</th><th scope="col">{{ $t('Current') }}</th><th scope="col">{{ $t('Goal') }}</th></tr></thead>
         <tbody>
           <tr v-for="metric in review.metrics" :key="metric.key">
-            <th scope="row">{{ metric.label }}<small v-if="!is_seconds(metric.unit)">{{ metric.unit }}</small></th>
+            <th scope="row">{{ $t(metric.label) }}<small v-if="!is_seconds(metric.unit)">{{ $t(metric.unit) }}</small></th>
             <td class="warning-current" :class="`goal-${metric_status(metric).toLowerCase()}`" :aria-label="metric_accessible_label(metric)">{{ format_value(metric.value, metric.unit) }}</td>
             <td class="warning-goal">{{ format_goal(metric) }}</td>
           </tr>
         </tbody>
       </table>
-      <p v-if="!is_weight_trend" class="warning-short-status">{{ review ? review.shortStatus : 'Progress not recorded.' }}</p>
+      <p v-if="!is_weight_trend" class="warning-short-status">{{ review ? review.shortStatus : $t('Progress not recorded.') }}</p>
       <p v-if="has_dated_evidence" class="warning-short-status warning-evidence">{{ progress.evidence }}</p>
     </div>
   </article>
 </template>
 
 <script>
-import dayjs from 'dayjs';
+import {t as i18nText} from '../i18n/language.js';
+import {displayNumber, localizedDay, madridDateTime} from '../i18n/format.js';
 import {warningLabel} from '@/model/CoachWarning';
 
 const statusLabels = {MET: 'Goals met', NOT_MET: 'Goals not met', UNKNOWN: 'Unknown'};
 const metricStatusLabels = {MET: 'Goal met', NOT_MET: 'Goal not met', UNKNOWN: 'Unknown'};
-const madridDate = new Intl.DateTimeFormat('en-GB', {timeZone: 'Europe/Madrid', day: 'numeric', month: 'short', year: 'numeric'});
-const madridTimestamp = new Intl.DateTimeFormat('en-GB', {timeZone: 'Europe/Madrid', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit'});
-const number = new Intl.NumberFormat('en-GB', {maximumFractionDigits: 2});
-
+const dateOptions = {day: 'numeric', month: 'short', year: 'numeric'};
 export default {
   name: 'WarningProgressCard',
   props: {warning: {type: Object, required: true}},
@@ -46,38 +44,38 @@ export default {
     is_weight_trend() { return this.warning.type === 'WEIGHT_TREND'; },
     has_dated_evidence() { return this.is_weight_trend || this.warning.type === 'BLOOD_PRESSURE_TREND'; },
     label() { return warningLabel(this.warning.type); },
-    trigger_date() { return this.warning.createdAt ? madridDate.format(new Date(this.warning.createdAt)) : null; },
+    trigger_date() { return this.warning.createdAt ? madridDateTime(this.warning.createdAt, dateOptions) : null; },
     goal_status() { return this.review ? this.progress.goalStatus : 'UNKNOWN'; },
-    status_label() { return statusLabels[this.goal_status]; },
+    status_label() { return i18nText(statusLabels[this.goal_status]); },
     status_icon() { return {MET: 'pi pi-check', NOT_MET: 'pi pi-exclamation-circle', UNKNOWN: 'pi pi-question-circle'}[this.goal_status]; },
     review_period() {
-      return this.has_dated_evidence ? `Reviewed ${dayjs(this.progress.reviewedDate).format('D MMM YYYY')}` : `Last ${this.review.windowDays} days`;
+      return this.has_dated_evidence ? i18nText('Reviewed {0}', localizedDay(this.progress.reviewedDate).format('D MMM YYYY')) : i18nText('Last {0} days', this.review.windowDays);
     },
     metric_heading() {
       const aggregations = new Set(this.review.metrics.map(metric => metric.aggregation));
-      return aggregations.size === 1 ? {SUM: 'Total', MEAN: 'Daily average', COUNT: 'Count', LATEST: 'Latest'}[this.review.metrics[0].aggregation] : 'Metric';
+      return i18nText(aggregations.size === 1 ? {SUM: 'Total', MEAN: 'Daily average', COUNT: 'Count', LATEST: 'Latest'}[this.review.metrics[0].aggregation] : 'Metric');
     },
     assessment_label() {
-      const assessed = this.progress.reviewedAt ? `${madridTimestamp.format(new Date(this.progress.reviewedAt))} Europe/Madrid` : dayjs(`${this.progress.reviewedDate}T00:00:00`).format('D MMM YYYY');
-      if (this.has_dated_evidence) return `${this.is_weight_trend ? this.label : 'Home trend'} reviewed ${assessed}.`;
-      const end = dayjs(`${this.review.windowEnd}T00:00:00`);
+      const assessed = this.progress.reviewedAt ? `${madridDateTime(this.progress.reviewedAt, {...dateOptions, hour: '2-digit', minute: '2-digit', second: '2-digit'})} Europe/Madrid` : localizedDay(`${this.progress.reviewedDate}T00:00:00`).format('D MMM YYYY');
+      if (this.has_dated_evidence) return i18nText('{0} reviewed {1}.', this.is_weight_trend ? this.label : i18nText('Home trend'), assessed);
+      const end = localizedDay(`${this.review.windowEnd}T00:00:00`);
       const start = end.subtract(this.review.windowDays - 1, 'day');
-      return `${start.format('D MMM YYYY')} – ${end.format('D MMM YYYY')}. Assessed ${assessed}.`;
+      return i18nText('{0} – {1}. Assessed {2}.', start.format('D MMM YYYY'), end.format('D MMM YYYY'), assessed);
     }
   },
   methods: {
     is_seconds(unit) { return unit.toLowerCase() === 'seconds'; },
     format_value(value, unit) {
-      if (value == null) return 'Not recorded';
-      if (!this.is_seconds(unit)) return number.format(value);
+      if (value == null) return i18nText('Not recorded');
+      if (!this.is_seconds(unit)) return displayNumber(value, {maximumFractionDigits: 2});
       const hours = Math.floor(value / 3600);
       const minutes = Math.floor(value % 3600 / 60);
       const seconds = value % 60;
-      return [hours ? `${hours}h` : '', minutes ? `${minutes}m` : '', seconds || !hours && !minutes ? `${number.format(seconds)}s` : ''].filter(Boolean).join(' ');
+      return [hours ? `${hours}h` : '', minutes ? `${minutes}m` : '', seconds || !hours && !minutes ? `${displayNumber(seconds, {maximumFractionDigits: 2})}s` : ''].filter(Boolean).join(' ');
     },
     format_goal(metric) {
       const {minimum, maximum, unit} = metric;
-      if (minimum == null && maximum == null) return 'Not recorded';
+      if (minimum == null && maximum == null) return i18nText('Not recorded');
       if (minimum != null && maximum != null) return `${this.format_value(minimum, unit)}–${this.format_value(maximum, unit)}`;
       return minimum != null ? `≥${this.format_value(minimum, unit)}` : `≤${this.format_value(maximum, unit)}`;
     },
@@ -86,8 +84,8 @@ export default {
       return (metric.minimum == null || metric.value >= metric.minimum) && (metric.maximum == null || metric.value <= metric.maximum) ? 'MET' : 'NOT_MET';
     },
     metric_accessible_label(metric) {
-      const current = `Current ${metric.label}: ${metric.value == null ? 'Not recorded' : `${metric.value} ${metric.unit}`}. ${metricStatusLabels[this.metric_status(metric)]}.`;
-      return this.has_dated_evidence ? current : `${current} ${metric.coveredDays} of ${this.review.windowDays} days recorded.`;
+      const current = i18nText('Current {0}: {1}. {2}.', i18nText(metric.label), metric.value == null ? i18nText('Not recorded') : displayNumber(metric.value) + ' ' + i18nText(metric.unit), i18nText(metricStatusLabels[this.metric_status(metric)]));
+      return this.has_dated_evidence ? current : i18nText('{0} {1} of {2} days recorded.', current, metric.coveredDays, this.review.windowDays);
     }
   }
 };
