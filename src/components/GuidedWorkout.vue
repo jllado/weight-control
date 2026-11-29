@@ -16,10 +16,11 @@
 
 <script>
 import {defaultsToNoRest} from '@/model/WorkoutExercise';
+import {formatMadridWorkoutEnd, madridWallDate} from '@/model/WorkoutTiming';
 import WorkoutEditor from './WorkoutEditor.vue';
 import {userState} from '@/state';
 import workoutService from '@/services/WorkoutService';
-import {guidedWorkoutState, guidedPhaseKey, guidedWorkoutSteps, unfinishedGuidedSteps, guidedWorkoutProgressLabel, guidedWorkoutExerciseProgress, selectGuidedWorkoutAccount, openGuidedWorkoutEditor, closeGuidedWorkoutEditor, createGuidedWorkoutDraft, estimateGuidedWorkout, ensureGuidedDraftIdentity, applyGuidedWorkoutEdit, prepareManualWorkoutTransfer, exerciseDurationMilliseconds, saveGuidedWorkoutDraft, discardGuidedWorkoutDraft, discardSavedGuidedWorkoutDraft} from '@/services/GuidedWorkoutService';
+import {guidedWorkoutState, guidedPhaseKey, guidedWorkoutSteps, unfinishedGuidedSteps, guidedWorkoutProgressLabel, guidedWorkoutExerciseProgress, selectGuidedWorkoutAccount, openGuidedWorkoutEditor, closeGuidedWorkoutEditor, createGuidedWorkoutDraft, estimateGuidedWorkout, remainingGuidedWorkoutSeconds, guidedDefaultRestSeconds, ensureGuidedDraftIdentity, applyGuidedWorkoutEdit, prepareManualWorkoutTransfer, exerciseDurationMilliseconds, saveGuidedWorkoutDraft, discardGuidedWorkoutDraft, discardSavedGuidedWorkoutDraft} from '@/services/GuidedWorkoutService';
 import {workoutPhases, phaseMilliseconds, formatElapsed as formatElapsedValue, pausePhaseTimer, switchPhaseTimer, roundedPhaseMinutes} from '@/services/WorkoutTimerService';
 import {createScreenWakeLockController} from '@/services/ScreenWakeLockService';
 import {loadWorkoutRecordContext, metricRecords, loadMetricRecords, segmentMetricRecords, formatRecordValue} from '@/services/WorkoutRecordContext';
@@ -28,7 +29,7 @@ export default {
   name: 'GuidedWorkout',
   components: {WorkoutEditor},
   provide() { return {guidedWorkout: this}; },
-  data() { return {state: userState(), guidedWorkoutState, editor: Symbol('guided-workout'), visible: false, minimized: false, opening: false, openGeneration: 0, editDialog: false, editWorkoutDialog: false, restDialog: false, restNowSetup: null, editSegment: null, editLine: null, editError: '', saving: false, manualTransfer: null, handingOff: false, transferError: '', saveError: '', lockError: '', discardPrompt: null, keepScreenOn: false, keepScreenOnStorageKey: null, defaultRestDuration: 60, restDurationStorageKey: null, wakeLockStatus: 'off', wakeLockController: null, exerciseRecords: {}, phases: workoutPhases, now: Date.now(), tick: null, cardioFields: [{key: 'speedKph', label: 'Speed (km/h)', metric: 'CARDIO_SPEED'}, {key: 'cadenceRpm', label: 'Cadence (rpm)', metric: 'CARDIO_CADENCE'}, {key: 'distanceKm', label: 'Distance (km)', metric: 'CARDIO_DISTANCE'}, {key: 'inclinePercent', label: 'Incline (%)', metric: 'CARDIO_INCLINE'}, {key: 'resistanceLevel', label: 'Resistance', metric: 'CARDIO_RESISTANCE'}]}; },
+  data() { return {state: userState(), guidedWorkoutState, editor: Symbol('guided-workout'), visible: false, minimized: false, opening: false, openGeneration: 0, editDialog: false, editWorkoutDialog: false, restDialog: false, restNowSetup: null, editSegment: null, editLine: null, editError: '', saving: false, manualTransfer: null, handingOff: false, transferError: '', saveError: '', lockError: '', discardPrompt: null, keepScreenOn: false, keepScreenOnStorageKey: null, defaultRestDuration: 60, wakeLockStatus: 'off', wakeLockController: null, exerciseRecords: {}, phases: workoutPhases, now: Date.now(), tick: null, cardioFields: [{key: 'speedKph', label: 'Speed (km/h)', metric: 'CARDIO_SPEED'}, {key: 'cadenceRpm', label: 'Cadence (rpm)', metric: 'CARDIO_CADENCE'}, {key: 'distanceKm', label: 'Distance (km)', metric: 'CARDIO_DISTANCE'}, {key: 'inclinePercent', label: 'Incline (%)', metric: 'CARDIO_INCLINE'}, {key: 'resistanceLevel', label: 'Resistance', metric: 'CARDIO_RESISTANCE'}]}; },
   computed: {
     steps() {
       return this.guidedWorkoutState.draft ? guidedWorkoutSteps(this.guidedWorkoutState.draft.workout) : [];
@@ -68,6 +69,11 @@ export default {
     },
     phaseLabel() { return this.phases.find(phase => phase.key === guidedPhaseKey(this.currentLine)).label; },
     phaseElapsed() { return formatElapsedValue(phaseMilliseconds(this.guidedTimer, guidedPhaseKey(this.currentLine), this.now)); },
+    finishAround() {
+      if (!this.guidedTimer || this.reviewing || (!this.currentStep && !this.restPrepared && !this.restActive)) return null;
+      const remaining = remainingGuidedWorkoutSeconds(this.guidedWorkoutState.draft, this.now);
+      return formatMadridWorkoutEnd(this.now + remaining * 1000, madridWallDate(this.now));
+    },
     totalElapsed() { return formatElapsedValue(this.phases.reduce((sum, {key}) => sum + phaseMilliseconds(this.guidedTimer, key, this.now), 0)); },
     savedPhaseMinutes() { return this.guidedTimer ? roundedPhaseMinutes(this.guidedTimer) : null; },
     savedDurationMinutes() { return this.savedPhaseMinutes ? this.phases.reduce((sum, {key}) => sum + this.savedPhaseMinutes[key], 0) : 0; },
@@ -178,8 +184,7 @@ export default {
       selectGuidedWorkoutAccount(email);
       this.keepScreenOnStorageKey = email ? `guided-workout-screen-lock-v1:${email}` : null;
       this.keepScreenOn = this.keepScreenOnStorageKey ? localStorage.getItem(this.keepScreenOnStorageKey) === 'true' : false;
-      this.restDurationStorageKey = email ? `guided-workout-rest-duration-v1:${email}` : null;
-      this.defaultRestDuration = this.restDurationStorageKey && localStorage.getItem(this.restDurationStorageKey) != null ? Number(localStorage.getItem(this.restDurationStorageKey)) : 60;
+      this.defaultRestDuration = guidedDefaultRestSeconds(email);
       this.exerciseRecords = {};
       this.wakeLockController.setEnabled(this.keepScreenOn);
     },
@@ -204,7 +209,10 @@ export default {
         guidedWorkoutState.draft.exerciseTimer = {lineIndex: step?.lineIndex ?? null, segmentIndex: step?.segmentIndex ?? null, pendingMilliseconds: 0, startedAt: guidedWorkoutState.draft.timer?.runningPhase ? Date.now() : null};
         guidedWorkoutState.draft.workout.lines.forEach(line => Object.assign(line, {exerciseDurationMilliseconds: (line.exerciseDurationSeconds || 0) * 1000, exerciseElapsedBySegment: [], omitFromActual: false}));
       }
-      if (guidedWorkoutState.draft && !guidedWorkoutState.draft.estimatedSecondsByLine) guidedWorkoutState.draft.estimatedSecondsByLine = estimateGuidedWorkout(guidedWorkoutState.draft.workout);
+      if (guidedWorkoutState.draft && !guidedWorkoutState.draft.estimatedSecondsByLine) {
+        guidedWorkoutState.draft.estimatedSecondsByLine = estimateGuidedWorkout(guidedWorkoutState.draft.workout);
+        guidedWorkoutState.draft.catalogSetSeconds = Object.fromEntries(guidedWorkoutState.draft.workout.lines.map(line => [line.exerciseId, null]));
+      }
       if (guidedWorkoutState.draft) {
         ensureGuidedDraftIdentity(guidedWorkoutState.draft);
         guidedWorkoutState.draft.defaultRestSeconds ??= this.defaultRestDuration;

@@ -1,5 +1,7 @@
 # Weight Control lessons
 
+- When projecting workout finish time, use fixed interval durations and the active remainder of the current set or rest. Verify that a plan and its newly started guided workout agree, that extending a rest changes the estimate, and that a previous workout shows its recorded duration.
+
 - When clearing a workout phase, count exercise entries across its subgroups, including supersets. Apply the removal to completed and unfinished sets together. Verify cancellation at both dialogs, the next surviving set, and the saved plan after reopening the workout.
 
 - Use the original creation instant when describing when a back check-in was logged. Compare it with each workout’s recorded start and end, including a session spanning midnight in Madrid. One timed session can establish “after” while another establishes “before”. Keep an untimed session unknown even when other comparisons are available. A backdated check-in records when the entry was made, but leaves its workout sequence on the reported day unknown. Verify an edit preserves the original instant, and keep symptom onset and cause separate from the logging order.

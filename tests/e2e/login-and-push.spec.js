@@ -1240,10 +1240,11 @@ async function openGuidedSetEdit(page, guided) {
     return page.getByRole('dialog', {name: 'Edit current set', exact: true});
 }
 
-async function applyGuidedSetEdit(page, guided, fields) {
+async function applyGuidedSetEdit(page, guided, fields, {clockPaused = false} = {}) {
     const edit = await openGuidedSetEdit(page, guided);
     for (const [label, value] of Object.entries(fields)) await edit.getByLabel(label, {exact: true}).fill(value);
     await edit.getByRole('button', {name: 'Apply', exact: true}).click();
+    if (clockPaused) await page.clock.runFor(300);
     await expect(edit).toBeHidden();
 }
 
@@ -1916,7 +1917,7 @@ test('workout preloads show the latest 40 sessions through the selected date wit
     }));
     const workouts = Array.from({length: 43}, (_, index) => {
         const date = new Date(Date.UTC(2026, 7, 20 - index));
-        return {id: index + 1, workoutDate: date.toISOString().slice(0, 10), note: '', lines};
+        return {id: index + 1, workoutDate: date.toISOString().slice(0, 10), durationMinutes: index === 0 ? 52 : index === 1 ? 0 : null, note: '', lines};
     }).reverse();
     await page.clock.setFixedTime(new Date('2026-08-20T08:00:00Z'));
     await mockAuthenticatedWorkouts(page, workouts, exercises);
@@ -1929,15 +1930,19 @@ test('workout preloads show the latest 40 sessions through the selected date wit
         await picker.click();
         const options = page.getByRole('option');
         await expect(options).toHaveCount(40);
-        await expect(options.first()).toHaveText(`Thu, 20/08/2026 - ${longName} (2 exercises)`);
+        await expect(options.first()).toHaveText(`Thu, 20/08/2026 - ${longName} (2 exercises) · 52 min`);
+        await expect(options.nth(1)).toHaveText(`Wed, 19/08/2026 - ${longName} (2 exercises) · 0 min`);
         await expect(options.last()).toHaveText(`Sun, 12/07/2026 - ${longName} (2 exercises)`);
         await page.screenshot({path: testInfo.outputPath(`workout-preloads-${width}.png`), animations: 'disabled'});
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
         await picker.press('Escape');
     }
+    await page.setViewportSize({width: 390, height: 950});
     await picker.click();
     await page.getByRole('option').first().click();
-    await expect(picker).toContainText(`Thu, 20/08/2026 - ${longName} (2 exercises)`);
+    await expect(picker).toHaveText(`Thu, 20/08/2026 - ${longName} (2 exercises) · 52 min`);
+    expect(await picker.evaluate(element => element.scrollWidth <= element.clientWidth && element.scrollHeight <= element.clientHeight + 1)).toBe(true);
+    await starter.screenshot({path: testInfo.outputPath('workout-preload-duration-selected-390.png'), animations: 'disabled'});
     const dialog = await continueWorkoutStarter(page);
     await expect(dialog.locator('#workout-date')).toHaveValue('20/08/2026');
     await expect(dialog.locator('.workout-line-card')).toHaveCount(4);
@@ -12554,8 +12559,8 @@ test('weekly workout plan stores multiple named sessions and recording snapshots
     const starter = page.getByRole('dialog', {name: 'New workout', exact: true});
     const picker = starter.getByRole('combobox', {name: 'Planned workout', exact: true});
     await picker.click();
-    await expect(page.getByRole('option', {name: 'Sunday · Evening strength', exact: true})).toBeVisible();
-    await page.getByRole('option', {name: 'Sunday · Evening strength', exact: true}).click();
+    await expect(page.getByRole('option', {name: 'Sunday · Evening strength · ~1 min', exact: true})).toBeVisible();
+    await page.getByRole('option', {name: 'Sunday · Evening strength · ~1 min', exact: true}).click();
     await continueWorkoutStarter(page);
     const editor = page.getByRole('dialog', {name: 'Workout', exact: true});
     await expect(editor.getByRole('combobox', {name: 'Planned workout', exact: true})).toHaveCount(0);
@@ -15474,8 +15479,8 @@ test('nutrient meal edits refresh same totals and estimate provenance', async ({
     await expect(refreshedChart).toHaveAccessibleDescription(/2026-08-12: 15 µg \(includes estimates\)/);
 });
 
-async function estimatedWorkoutPlan(page, makeLines) {
-    await page.clock.install({time: new Date('2026-09-27T12:00:00')});
+async function estimatedWorkoutPlan(page, makeLines, time = new Date('2026-09-27T12:00:00')) {
+    await page.clock.install({time});
     const days = ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY'].map(day => ({day, rest: true, note: null, sessions: []}));
     const state = await mockWeeklyPlans(page, {id: 1, startDate: '2026-09-27', reviewDate: '2026-10-26', updateToken: 'estimate-token', days});
     const session = {name: 'Exercise estimates', lines: makeLines(state.exercises)};
@@ -17344,6 +17349,154 @@ test('guided workout edit reorders sets while keeping the current segment by ide
     await expect(guided.locator('.guided-card')).toContainText('10 reps · 20 kg');
 });
 
+test('guided finish time follows remaining work and rest directly below Total and is absent in manual mode', async ({page}, testInfo) => {
+    const state = await estimatedWorkoutPlan(page, exercises => [
+        estimatedLine(exercises[4], [{durationSeconds: 180, speedKph: 8}, {durationSeconds: 120, speedKph: 8}], {restSeconds: 60}),
+        estimatedLine(exercises[3], [{durationSeconds: 240}], {restSeconds: 180})
+    ], new Date('2026-09-27T12:00:00+02:00'));
+    state.exercises[4].estimatedSecondsPerSet = 600;
+    await page.clock.pauseAt(new Date('2026-09-27T12:00:10+02:00'));
+    const guided = await startEstimatedPlan(page);
+    const total = guided.getByRole('timer', {name: 'Total elapsed time', exact: true});
+    const finish = guided.getByText(/^Finish around \d{2}:\d{2}$/);
+    // Two inter-set rests add 120 seconds to 540 seconds of timed work. No rest follows the final plank.
+    await expect(finish).toHaveText('Finish around 12:11');
+    for (const width of [376, 1280]) {
+        await page.setViewportSize({width, height: 900});
+        const totalBox = await total.boundingBox();
+        const finishBox = await finish.boundingBox();
+        expect(finishBox.y).toBeGreaterThanOrEqual(totalBox.y + totalBox.height - 1);
+        expect(finishBox.y - (totalBox.y + totalBox.height)).toBeLessThanOrEqual(16);
+        expect(await guided.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+        await guided.getByRole('region', {name: 'Guided workout timer'}).screenshot({animations: 'disabled', path: testInfo.outputPath(`guided-finish-time-${width}.png`)});
+    }
+    await page.clock.fastForward(60000);
+    await expect(total).toContainText('00:01:00');
+    await expect(finish).toHaveText('Finish around 12:11');
+    const choice = await openGuidedRest(page, guided);
+    await choice.getByRole('button', {name: 'Decide later', exact: true}).click();
+    await page.clock.runFor(300);
+    await expect(finish).toHaveText('Finish around 12:09');
+    await guided.getByRole('button', {name: 'Choose rest', exact: true}).click();
+    await choice.getByRole('button', {name: 'Start rest', exact: true}).click();
+    const active = page.getByRole('dialog', {name: 'Rest', exact: true});
+    await active.getByRole('button', {name: '+30 sec', exact: true}).click();
+    await active.getByRole('button', {name: '+30 sec', exact: true}).click();
+    await active.getByRole('button', {name: 'Close', exact: true}).last().click();
+    await page.clock.runFor(300);
+    await expect(finish).toHaveText('Finish around 12:10');
+    await page.clock.fastForward(60000);
+    await expect(finish).toHaveText('Finish around 12:10');
+    await guided.getByRole('button', {name: 'View rest timer', exact: true}).click();
+    await active.getByRole('button', {name: 'Continue', exact: true}).click();
+    await page.clock.runFor(300);
+    await expect(finish).toHaveText('Finish around 12:09');
+    await confirmGuidedMove(page, guided, 'Remove', state.exercises[4].name, 1);
+    await expect(guided.locator('.guided-card')).toHaveAccessibleName(`${state.exercises[3].name}, set 1`);
+    await expect(finish).toHaveText('Finish around 12:06');
+    await guided.getByRole('button', {name: 'Continue manually', exact: true}).click();
+    const editor = page.getByRole('dialog', {name: 'Workout', exact: true});
+    await expect(editor).toBeVisible();
+    await expect(page.getByText(/^Finish around /)).toHaveCount(0);
+});
+
+test('guided finish time follows edited intervals and repetitions across Apply and reload while planned targets stay fixed', async ({page}) => {
+    const state = await estimatedWorkoutPlan(page, exercises => {
+        const row = {...exercises[0], id: 14, name: 'Cable row', estimatedSecondsPerSet: 60};
+        exercises.push(row);
+        return [
+            estimatedLine(exercises[4], [{durationSeconds: 180, speedKph: 8}], {restSeconds: 0}),
+            estimatedLine(exercises[0], [{repetitions: 20}], {restSeconds: 0}),
+            estimatedLine(row, [{repetitions: 20}], {restSeconds: 0})
+        ];
+    }, new Date('2026-09-27T12:00:00+02:00'));
+    state.exercises[4].estimatedSecondsPerSet = 600;
+    await page.route(url => url.pathname.startsWith('/workouts'), route => route.request().resourceType() === 'document'
+        ? route.fulfill({path: path.resolve(__dirname, '../../dist/index.html')}) : route.fallback());
+    await page.clock.pauseAt(new Date('2026-09-27T12:00:10+02:00'));
+    const guided = await startEstimatedPlan(page);
+    const finish = guided.getByText(/^Finish around /);
+    const draft = () => page.evaluate(() => JSON.parse(localStorage.getItem('guided-workout-v1:jllado@gmail.com')));
+    const planned = (await draft()).workout.plannedTargets;
+    await expect(finish).toHaveText('Finish around 12:05');
+    await applyGuidedSetEdit(page, guided, {'Duration (minutes)': '8'}, {clockPaused: true});
+    await expect(finish).toHaveText('Finish around 12:10');
+    await guided.getByRole('button', {name: 'Edit workout', exact: true}).click();
+    const editor = page.getByRole('dialog', {name: 'Workout', exact: true});
+    await editor.getByRole('button', {name: /^Expand Cardio,/}).click();
+    await editor.getByRole('button', {name: /Expand Exercise 1:/}).click();
+    await editor.getByLabel('Minutes', {exact: true}).fill('6');
+    await editor.getByRole('button', {name: 'Apply', exact: true}).click();
+    await page.clock.runFor(300);
+    await expect(finish).toHaveText('Finish around 12:08');
+    await page.reload();
+    await page.getByRole('button', {name: 'Resume guided workout', exact: true}).click();
+    await expect(finish).toHaveText('Finish around 12:08');
+    expect((await draft()).workout.plannedTargets).toEqual(planned);
+    await completeGuidedSetWithoutRest(page, guided);
+    await expect(finish).toHaveText('Finish around 12:02');
+    await applyGuidedSetEdit(page, guided, {Repetitions: '40'}, {clockPaused: true});
+    await expect(finish).toHaveText('Finish around 12:03');
+    await completeGuidedSetWithoutRest(page, guided);
+    await expect(finish).toHaveText('Finish around 12:01');
+    await applyGuidedSetEdit(page, guided, {Repetitions: '40'}, {clockPaused: true});
+    await expect(finish).toHaveText('Finish around 12:01');
+    await completeGuidedSetWithoutRest(page, guided);
+    await guided.getByRole('button', {name: 'Review', exact: true}).click();
+    const saving = page.waitForRequest(request => request.url().endsWith('/api/workouts') && request.method() === 'POST');
+    await guided.getByRole('button', {name: 'Save workout', exact: true}).click();
+    const payload = (await saving).postDataJSON();
+    expect(payload.lines.map(line => line.segments[0])).toMatchObject([{durationSeconds: 360}, {repetitions: 40}, {repetitions: 40}]);
+    expect(payload.plannedTargets).toEqual(planned);
+    expect(planned.map(line => line.segments[0])).toMatchObject([{durationSeconds: 180}, {repetitions: 20}, {repetitions: 20}]);
+});
+
+test('guided finish time uses a newly added exercise catalog duration and retains the original exercise estimate', async ({page}) => {
+    const state = await estimatedWorkoutPlan(page, exercises => {
+        exercises[0].estimatedSecondsPerSet = 60;
+        return [estimatedLine(exercises[0], [{repetitions: 10}], {restSeconds: 0})];
+    }, new Date('2026-09-27T12:00:00+02:00'));
+    await page.clock.pauseAt(new Date('2026-09-27T12:00:10+02:00'));
+    const guided = await startEstimatedPlan(page);
+    const finish = guided.getByText(/^Finish around /);
+    await expect(finish).toHaveText('Finish around 12:01');
+    state.exercises[0].estimatedSecondsPerSet = 300;
+    state.exercises.push({...state.exercises[0], id: 14, name: 'Cable row', estimatedSecondsPerSet: 120});
+    await guided.getByRole('button', {name: 'Edit workout', exact: true}).click();
+    const editor = page.getByRole('dialog', {name: 'Workout', exact: true});
+    await editor.getByRole('button', {name: 'Add exercise', exact: true}).click();
+    const added = editor.locator('.workout-line-card').last();
+    await added.getByRole('combobox', {name: 'Exercise', exact: true}).click();
+    await page.getByRole('option', {name: 'Cable row', exact: true}).click();
+    await added.getByLabel('Repetitions', {exact: true}).fill('10');
+    await editor.getByRole('button', {name: 'Apply', exact: true}).click();
+    await page.clock.runFor(300);
+    await expect(finish).toHaveText('Finish around 12:03');
+    await completeGuidedSetWithoutRest(page, guided);
+    await expect(guided.locator('.guided-card')).toHaveAccessibleName('Cable row, set 1');
+    await expect(finish).toHaveText('Finish around 12:02');
+    await applyGuidedSetEdit(page, guided, {Repetitions: '20'}, {clockPaused: true});
+    await expect(finish).toHaveText('Finish around 12:02');
+});
+
+test('guided finish time includes the Madrid date across midnight and updates during a pause', async ({page}) => {
+    await estimatedWorkoutPlan(page, exercises => [estimatedLine(exercises[3], [{durationSeconds: 180}])],
+        new Date('2026-09-27T23:58:00+02:00'));
+    await page.clock.pauseAt(new Date('2026-09-27T23:58:10+02:00'));
+    const guided = await startEstimatedPlan(page);
+    const finish = guided.getByText(/^Finish around /);
+    await expect(finish).toHaveText('Finish around 28/09/2026 00:01');
+    await guided.getByRole('button', {name: 'Pause', exact: true}).click();
+    await page.clock.fastForward(120000);
+    await expect(finish).toHaveText('Finish around 00:03');
+    await guided.getByRole('button', {name: 'Resume', exact: true}).click();
+    await page.clock.fastForward(120000);
+    await expect(finish).toHaveText('Finish around 00:03');
+    await completeGuidedSetWithoutRest(page, guided);
+    await expect(guided.getByRole('heading', {name: 'Workout complete', exact: true})).toBeVisible();
+    await expect(finish).toHaveCount(0);
+});
+
 test('exercise estimates use planned reps, timed sets, cardio and breath rules without changing recorded seconds', async ({page}, testInfo) => {
     const state = await estimatedWorkoutPlan(page, exercises => {
         exercises.push({id: 10, name: 'Supported hamstring stretch', description: 'Breathe comfortably.', trackingMode: 'SECONDS', exerciseType: 'STRETCHING', estimatedSecondsPerSet: 60});
@@ -18023,13 +18176,14 @@ test('workout starter offers every current-plan weekday with distinct source ide
     const planned = starter.getByRole('combobox', {name: 'Planned workout', exact: true});
     await expect(planned).toHaveAccessibleDescription('Optional. Clear with Delete or the clear button.');
     await planned.click();
-    await expect(page.getByRole('option')).toHaveText(['Saturday · saturday session', 'Sunday · sunday session', 'Monday · Strength · Session 1', 'Monday · Strength · Session 2', 'Tuesday · tuesday session', 'Wednesday · wednesday session', 'Thursday · thursday session', 'Friday · friday session']);
-    await page.getByRole('option', {name: 'Tuesday · tuesday session', exact: true}).click();
+    await expect(page.getByRole('option')).toHaveText(['Saturday · saturday session · ~21 min', 'Sunday · sunday session · ~21 min', 'Monday · Strength · Session 1 · ~21 min', 'Monday · Strength · Session 2 · ~21 min', 'Tuesday · tuesday session · ~21 min', 'Wednesday · wednesday session · ~21 min', 'Thursday · thursday session · ~21 min', 'Friday · friday session · ~21 min']);
+    await page.getByRole('option', {name: 'Tuesday · tuesday session · ~21 min', exact: true}).click();
     const previous = starter.getByRole('combobox', {name: 'Previous workout', exact: true});
     await previous.click(); await page.getByRole('option').first().click();
     await expect(planned).toHaveText('Select a planned workout');
-    await planned.click(); await page.getByRole('option', {name: 'Tuesday · tuesday session', exact: true}).click();
+    await planned.click(); await page.getByRole('option', {name: 'Tuesday · tuesday session · ~21 min', exact: true}).click();
     await expect(previous).toHaveText('Select a previous workout');
+    await expect(planned).toHaveText('Tuesday · tuesday session · ~21 min');
     for (const width of [376, 390, 575, 640, 960, 1280]) {
         await page.setViewportSize({width, height: 900});
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -18181,7 +18335,7 @@ test('workout starter retires cancelled source responses before reopening a new 
     await expect(trigger).toBeFocused();
     await trigger.click();
     const planned = starter.getByRole('combobox', {name: 'Planned workout', exact: true});
-    await planned.click(); await page.getByRole('option', {name: 'Tuesday · tuesday session', exact: true}).click();
+    await planned.click(); await page.getByRole('option', {name: 'Tuesday · tuesday session · ~21 min', exact: true}).click();
     release();
     await expect(starter).toContainText('No previous workouts through this date.');
     await planned.click();
@@ -18247,7 +18401,7 @@ test('workout source copied planned 35-second targets remain immutable when guid
     await page.getByRole('button', {name: 'New', exact: true}).click();
     const starter = page.getByRole('dialog', {name: 'New workout', exact: true});
     await starter.getByRole('combobox', {name: 'Planned workout', exact: true}).click();
-    await page.getByRole('option', {name: 'Tuesday · tuesday session', exact: true}).click();
+    await page.getByRole('option', {name: 'Tuesday · tuesday session · ~21 min', exact: true}).click();
     const editor = await continueWorkoutStarter(page);
     await editor.locator('label[for="workout-sauna-session"]').click();
     await editor.getByRole('button', {name: 'Start guided workout', exact: true}).click();
@@ -18326,7 +18480,7 @@ test('workout starter is shared by Home Add session with all planned sources and
     await expect(trigger).toBeFocused();
     await trigger.click();
     await starter.getByRole('combobox', {name: 'Planned workout', exact: true}).click();
-    await page.getByRole('option', {name: 'Friday · friday session', exact: true}).click();
+    await page.getByRole('option', {name: 'Friday · friday session · ~21 min', exact: true}).click();
     const editor = await continueWorkoutStarter(page);
     await expect(editor.getByRole('combobox', {name: 'Date', exact: true})).toHaveCount(0);
     const saving = page.waitForRequest(request => request.url().endsWith('/api/workouts') && request.method() === 'POST');
@@ -18379,7 +18533,7 @@ test('workout source copies an off-day mixed cardio breath and superset session 
     await page.getByRole('button', {name: 'New', exact: true}).click();
     const starter = page.getByRole('dialog', {name: 'New workout', exact: true});
     await starter.getByRole('combobox', {name: 'Planned workout', exact: true}).click();
-    await page.getByRole('option', {name: 'Wednesday · Mixed Wednesday targets', exact: true}).click();
+    await page.getByRole('option', {name: 'Wednesday · Mixed Wednesday targets · ~25 min', exact: true}).click();
     const editor = await continueWorkoutStarter(page);
     await expect(editor.locator('.workout-line-card')).toHaveCount(4);
     await expect(editor.getByLabel('Note', {exact: true})).toHaveValue('');

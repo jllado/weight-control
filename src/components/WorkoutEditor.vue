@@ -322,7 +322,8 @@ import exerciseService from '../services/WorkoutExerciseService';
 import Workout from "@/model/Workout";
 import {ExerciseTrackingMode, ExerciseType, defaultsToNoRest, exerciseTypeLabel, trackingModeLabel, stretchingUnitOptions} from "@/model/WorkoutExercise";
 import {loadWorkoutRecordContext, recordsForLine, metricRecords, loadMetricRecords, segmentMetricRecords, formatRecordValue} from "@/services/WorkoutRecordContext";
-import {guidedWorkoutState, startGuidedWorkout, returnManualWorkoutToGuided, resumeGuidedWorkout} from '@/services/GuidedWorkoutService';
+import {guidedWorkoutState, startGuidedWorkout, returnManualWorkoutToGuided, resumeGuidedWorkout, plannedWorkoutDurationSeconds, guidedDefaultRestSeconds} from '@/services/GuidedWorkoutService';
+import {userState} from '@/state';
 import {madridInstant, madridWallDate} from '@/model/WorkoutTiming';
 
 let nextLocalId = 1;
@@ -356,6 +357,7 @@ export default {
       weekHeader: 'Wk'
     };
     return {
+      state: userState(),
       ExerciseTrackingMode,
       ExerciseType,
       custom_locale: locale,
@@ -553,14 +555,26 @@ export default {
           || this.workout_form.lines.some(line => this.editorOverlays[`exercise-${line.localId}`] || this.editorOverlays[`mode-${line.localId}`] || line.segments.some(segment => this.editorOverlays[`seconds-${segment.localId}`]));
     },
     newManualWorkout() { return !this.planning && !this.workout && !this.resume_timer && !this.guided_transfer; },
-    previousSourceOptions() { return this.preload_options.map(option => ({...option, workout: this.preload_workouts.find(workout => workout.id === option.id)})); },
+    previousSourceOptions() {
+      return this.preload_options.map(option => {
+        const workout = this.preload_workouts.find(workout => workout.id === option.id);
+        const label = workout.durationMinutes == null ? option.label : `${option.label} · ${workout.durationMinutes} min`;
+        return {...option, label, workout};
+      });
+    },
     plannedSourceOptions() {
       if (!this.active_plan) return [];
+      const defaultRest = guidedDefaultRestSeconds(this.state.user.mail);
       return weekdaysFrom(planningWeek(this.workout_form.workoutDate).firstDay).flatMap(weekday => {
         const day = this.active_plan.days.find(candidate => candidate.day === weekday);
         const titles = day.sessions.map((session, index) => this.planSessionTitle(session, index));
-        return day.sessions.map((session, index) => ({id: `${this.active_plan.id}:${day.day}:${index}`, session,
-          label: `${dayLabel(day.day)} · ${titles[index]}${titles.filter(title => title === titles[index]).length > 1 ? ` · Session ${index + 1}` : ''}`}));
+        return day.sessions.map((session, index) => {
+          const duplicate = titles.filter(title => title === titles[index]).length > 1 ? ` · Session ${index + 1}` : '';
+          const seconds = plannedWorkoutDurationSeconds(session, this.exercises, defaultRest);
+          const duration = seconds > 0 ? ` · ~${Math.ceil(seconds / 60)} min` : '';
+          return {id: `${this.active_plan.id}:${day.day}:${index}`, session,
+            label: `${dayLabel(day.day)} · ${titles[index]}${duplicate}${duration}`};
+        });
       });
     }
   },
@@ -599,12 +613,17 @@ export default {
   },
     methods: {
     defaultsToNoRest,
+    catalogSetEstimates(lines) {
+      const estimates = new Map(this.exercises.map(exercise => [exercise.id, exercise.estimatedSecondsPerSet]));
+      return lines.map(line => estimates.get(line.exerciseId) ?? null);
+    },
     async returnToGuided() {
       if (this.returningToGuided || this.saving || !this.timerDraft?.form.recordingKey) return;
       this.returningToGuided = true;
       this.timerError = '';
       try {
-        if (await returnManualWorkoutToGuided(this.timerEditor, this.workout_form, this.buildWorkoutTiming())) {
+        const form = {...this.workout_form, estimatedSecondsPerSetByLine: this.catalogSetEstimates(this.workout_form.lines)};
+        if (await returnManualWorkoutToGuided(this.timerEditor, form, this.buildWorkoutTiming())) {
           this.close_modal();
           resumeGuidedWorkout();
         }
@@ -629,7 +648,7 @@ export default {
         cardioMetric: this.workout_form.lines[index].cardioMetric,
         imageUrl: this.exercises.find(exercise => exercise.id === line.exerciseId)?.imageUrl
       }));
-      source.estimatedSecondsPerSetByLine = source.lines.map(line => this.exercises.find(exercise => exercise.id === line.exerciseId)?.estimatedSecondsPerSet ?? null);
+      source.estimatedSecondsPerSetByLine = this.catalogSetEstimates(source.lines);
       startGuidedWorkout(source);
       this.close_modal();
     },
@@ -1379,7 +1398,7 @@ export default {
     },
     applyGuidedEdit() {
       if (!this.validateWorkoutForm('Workout not applied')) return;
-      const form = {...this.workout_form, timing: this.reviewTimingChanged ? this.buildWorkoutTiming() : null};
+      const form = {...this.workout_form, estimatedSecondsPerSetByLine: this.catalogSetEstimates(this.workout_form.lines), timing: this.reviewTimingChanged ? this.buildWorkoutTiming() : null};
       this.$emit('onApply', JSON.parse(JSON.stringify(form)));
       this.close_modal();
     },
