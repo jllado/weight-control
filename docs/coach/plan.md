@@ -52,7 +52,7 @@ When drafting a weekly reflection, send [the routine question](coach-gpt.md#week
 
 ## Weekly review and shared nutrient assessments
 
-The report now separates Overview, Measurements and Reflection & actions. Daily routines lead; only three low-completion routines and three next-week priorities appear initially. Searchable routines, separate weekly habits, all saved recommendations and detailed evidence remain accessible. Measurements group body/pressure, sleep/mood, training/back pain, nutrition, routines and other evidence. Existing classification colors describe absolute status independently of signed changes.
+The saved report follows the weekly email in one scrollable view. Routine completion leads into Your week at a glance, Workout activity, Nutrition and Weekly reflection. Detailed measurements, searchable routines, historical comparisons, recommendations and weekly actions remain accessible. Both the app and email place each signed weekly change beside its current value. Status text and goal-aware colors explain the assessment. Informational changes use a neutral color.
 
 Schema 10 adds optional dated workout targets for all three periods and frozen body-fat/sleep classification stages; ambiguous plan history remains unknown. The optional sleep statusScore reuses the existing four-criterion score with seven complete dated nights, never duration-only severity bands; absent scores retain only the supported saved sleep-goal comparison. New nutrient measures preserve raw assessment means/targets separately from display rounding. Old snapshots are never resaved or recolored with current profile settings.
 
@@ -760,7 +760,7 @@ Workout plan targets expose optional nonnegative whole `restSeconds` through app
 
 ## Weekly review navigation and current actions
 
-The app uses scrollable review/measurement tabs, displays both saved comparison periods, explains absent historical workout targets, and reads all current actions for today in Europe/Madrid through the existing Actions API. Review cards are read-only; Home and Actions retain their existing controls. Saved snapshots, recommendation activation, email and Coach contracts remain unchanged; no GPT publication is required.
+The saved report uses disclosures for both historical comparison periods and explains absent historical workout targets. It reads current actions for today in Europe/Madrid through the existing Actions API. Review cards are read-only. Home and Actions retain their controls. The layout and email presentation use the saved snapshot and existing Coach contract.
 
 ## Meal confirmation continuity
 

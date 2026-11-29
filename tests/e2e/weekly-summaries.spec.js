@@ -52,12 +52,33 @@ function refinedReviewFixture() {
     const summary = structuredClone(savedSummary);
     summary.snapshot.schemaVersion = 9;
     summary.snapshot.workoutTargets = null;
+    summary.snapshot.warnings = [];
+    summary.snapshot.outcomes = {
+        weight: {measuredDate: '2026-08-15', weightKg: 69.8, fatPercentage: 20, fatKg: 13.96, musclePercentage: 75, muscleKg: 52.35},
+        bloodPressure: {measuredDate: '2026-08-16', systolic: 118, diastolic: 78}
+    };
+    summary.snapshot.nutrition = {capturedAt: '2026-08-17T06:00:00Z', targetLabel: 'Current targets captured when saved'};
     const missing = {label: 'Plan unavailable', color: '#486277'};
     summary.presentation.visualSummary = {
-        routines: {value: '57%', completed: 4, opportunities: 7, days: [], previous: {text: '+14 pp'}, yearAgo: {text: '0 pp'}, watchouts: []},
-        overview: ['sleep', 'calories', 'weight', 'mood', 'weekendWeight', 'bloodPressure'].map(key => ({key, label: key === 'sleep' ? 'Average sleep with a longer descriptive label' : key, value: '12', detail: 'Saved evidence', status: {label: 'Goal met', color: '#287d4b'}, previous: {text: '+2 units', color: '#63717b'}, yearAgo: {text: 'Not available', color: '#63717b'}})),
+        routines: {value: '57%', completed: 4, opportunities: 7,
+            days: ['Sat', 'Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri'].map((label, index) => {
+                const done = [0, 2, 4, 6].includes(index);
+                return {label, value: done ? '1/1' : '0/1', width: done ? 100 : 0, status: {color: done ? '#287d4b' : '#b33b35'}};
+            }),
+            previous: {text: '+14 pp', color: '#287d4b'}, yearAgo: {text: '0 pp', color: '#486277'},
+            watchouts: [{name: 'Morning walk', value: '4/7 days · 57%'}]},
+        overview: [
+            ['sleep', 'Average time asleep', '7 h 0 min', '5 nights', '+12 min'], ['calories', 'Average calories', '1,800 kcal', '5 days', '0 kcal'],
+            ['weight', 'Average weight', '70 kg', '2 readings', '+0.2 kg'], ['mood', 'Average mood', '3.5 / 5', '2 days', '+0.5'],
+            ['weekendWeight', 'Weight', '69.8 kg', '15 Aug 2026', '-0.3 kg'], ['bloodPressure', 'Blood pressure', '118 / 78 mmHg', '16 Aug 2026', '-2 / -1 mmHg']
+        ].map(([key, label, value, detail, change]) => ({key, label, value, detail, status: {label: 'Goal met', color: '#287d4b'}, previous: {text: change, color: '#63717b'}, yearAgo: {text: 'Not available', color: '#63717b'}})),
         workouts: [{label: 'Strength sessions', current: '3', previous: '6', yearAgo: '0', target: 'Plan unavailable', status: missing, previousTarget: 'Plan unavailable', previousStatus: missing, previousDelta: {text: '-3', color: '#486277'}, yearAgoTarget: 'Plan unavailable', yearAgoStatus: missing, yearAgoDelta: {text: '+3', color: '#486277'}}],
-        nutrition: {rows: [], references: []}
+        nutrition: {rows: [
+            {key: 'protein', label: 'Protein', current: '120 g', previous: '110 g', yearAgo: '105 g', target: '≥115 g', status: {label: 'Goal met', color: '#287d4b'}, previousDelta: {text: '+10 g', color: '#287d4b', goalMovement: 'Toward goal'}, coverage: '5 complete days'},
+            {key: 'salt', label: 'Salt', current: '6 g', previous: '5 g', yearAgo: 'Not recorded', target: 'Below 5 g', status: {label: 'At or above limit', color: '#b33b35'}, previousDelta: {text: '+1 g', color: '#b33b35', goalMovement: 'Away from goal'}, coverage: '4 complete days'},
+            {key: 'fiber', label: 'Fiber', current: '25 g', previous: '25 g', yearAgo: 'Not recorded', target: '≥25 g', previousDelta: {text: '0 g', color: '#63717b'}, coverage: '5 complete days'},
+            {key: 'magnesium', label: 'Magnesium', current: '350 mg', previous: 'Not recorded', yearAgo: 'Not recorded', target: '≥350 mg', coverage: '1 complete day'}
+        ], references: []}
     };
     return summary;
 }
@@ -81,181 +102,152 @@ async function openRefinedReview(page, summary, actionState = {rows: []}) {
     return {reads, writes, errors};
 }
 
-test('weekly comparisons stay beneath current values with baseline evidence at every width', async ({page}, testInfo) => {
+const reportSections = ['Routine completion', 'Your week at a glance', 'Workout activity', 'Nutrition', 'Weekly reflection'];
+const reportRegion = (page, name) => page.getByRole('region', {name, exact: true});
+const disclosure = (page, name) => page.locator('summary').filter({hasText: new RegExp('^' + name + '$')});
+
+async function openDisclosure(page, name) {
+    const toggle = disclosure(page, name);
+    if (!await toggle.evaluate(element => element.parentElement.open)) await toggle.click();
+}
+
+test('saved weekly report follows email order in one scrollable page at mobile and desktop widths', async ({page}, testInfo) => {
+    const {errors, writes} = await openRefinedReview(page, refinedReviewFixture());
+    const report = reportRegion(page, 'Weekly summary details');
+    await expect(report.getByRole('tablist')).toHaveCount(0);
+    for (const heading of reportSections) await expect(reportRegion(page, heading).getByRole('heading', {name: heading, exact: true})).toBeVisible();
+    for (const width of [320, 376, 390, 640, 960, 1280]) {
+        await page.setViewportSize({width, height: 900});
+        const regions = await Promise.all(reportSections.map(name => reportRegion(page, name).boundingBox()));
+        for (let index = 1; index < regions.length; index++) expect(regions[index].y).toBeGreaterThanOrEqual(regions[index - 1].y + regions[index - 1].height - 1);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+        for (const region of regions) {
+            expect(region.x).toBeGreaterThanOrEqual(0);
+            expect(region.x + region.width).toBeLessThanOrEqual(width + 1);
+        }
+        if ([376, 1280].includes(width)) await report.screenshot({animations: 'disabled', path: testInfo.outputPath(`weekly-report-${width}.png`)});
+    }
+    expect(errors).toEqual([]);
+    expect(writes).toEqual([]);
+});
+
+test('weekly report pairs current values with signed weekly changes and keeps dated comparisons accessible', async ({page}, testInfo) => {
     const summary = refinedReviewFixture();
-    Object.assign(summary.snapshot.progress.previousComparablePeriod, {startDate: '2026-08-01', endDate: '2026-08-07'});
-    Object.assign(summary.snapshot.progress.yearAgoComparablePeriod, {startDate: '2025-08-09', endDate: '2025-08-15'});
-    Object.assign(summary.presentation.visualSummary.workouts[0], {
+    const visual = summary.presentation.visualSummary;
+    visual.overview[4].yearAgo = {text: '-1.4 kg', color: '#63717b'};
+    visual.overview[5].yearAgo = {text: '-4 / -2 mmHg', color: '#486277'};
+    summary.snapshot.progress.previousComparablePeriod.weight = {weightKg: 69.8, measurementCount: 1};
+    summary.snapshot.progress.previousComparablePeriod.bloodPressure = {systolic: 118, diastolic: 78, measurementCount: 1};
+    Object.assign(visual.workouts[0], {
         target: 'Target ≥ 3 sessions', status: {label: 'Goal met', color: '#287d4b'},
         previousTarget: 'Target ≥ 7 sessions', previousStatus: {label: 'Below target', color: '#bc4749'},
         yearAgoTarget: 'Target ≥ 1 session', yearAgoStatus: {label: 'Below target', color: '#bc4749'}
     });
     const {errors, writes} = await openRefinedReview(page, summary);
-    const table = page.getByRole('table', {name: 'Workout activity overview', exact: true});
-    const row = table.getByRole('row', {name: /Strength sessions/});
-    for (const width of [376, 390, 575, 640, 960, 1280]) {
-        await page.setViewportSize({width, height: 900});
-        const current = row.getByRole('group', {name: /^This week/});
-        const previous = row.getByRole('group', {name: /^Last week/});
-        const yearAgo = row.getByRole('group', {name: /^52 weeks ago/});
-        await expect(previous).toContainText('-3 vs last week · 6');
-        await expect(yearAgo).toContainText('+3 vs 52 weeks ago · 0');
-        await expect(previous).toContainText('1 Aug 2026 – 7 Aug 2026');
-        await expect(previous).toContainText('Target ≥ 7 sessions');
-        await expect(previous.getByText('Below target', {exact: true})).toHaveCSS('color', 'rgb(188, 71, 73)');
-        await expect(current.getByText('Goal met', {exact: true})).toHaveCSS('color', 'rgb(40, 125, 75)');
-        const boxes = await Promise.all([current, previous, yearAgo].map(item => item.boundingBox()));
-        expect(boxes[1].y).toBeGreaterThanOrEqual(boxes[0].y + boxes[0].height);
-        expect(boxes[2].y).toBeGreaterThanOrEqual(boxes[1].y + boxes[1].height);
-        expect(Math.abs(boxes[0].x - boxes[1].x)).toBeLessThan(2);
-        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-        await table.screenshot({path: testInfo.outputPath(`weekly-comparisons-${width}.png`)});
-    }
-    expect(errors).toEqual([]);
-    expect(writes).toEqual([]);
-});
-
-test('weekly refinements keep both tab bars on one scrolling row and reveal keyboard selections', async ({page}, testInfo) => {
-    const {errors} = await openRefinedReview(page, refinedReviewFixture());
-    for (const width of [376, 390, 575, 640, 960, 1280]) {
-        await page.setViewportSize({width, height: 900});
-        const review = page.getByRole('tablist', {name: 'Weekly review', exact: true});
-        await expect.poll(() => review.getByRole('tab').evaluateAll(tabs => new Set(tabs.map(tab => Math.round(tab.getBoundingClientRect().top))).size)).toBe(1);
-        await review.getByRole('tab', {name: 'Overview', exact: true}).focus();
-        await page.keyboard.press('End');
-        await expect(review.getByRole('tab', {name: 'Reflection & actions', exact: true})).toBeFocused();
-        await expect(review.getByRole('tab', {name: 'Reflection & actions', exact: true})).toHaveAttribute('aria-selected', 'true');
-        await page.keyboard.press('Enter');
-        await expect(page.getByRole('tabpanel', {name: 'Reflection & actions', exact: true})).toBeVisible();
-        await review.getByRole('tab', {name: 'Measurements', exact: true}).click();
-        const measurements = page.getByRole('tablist', {name: 'Measurement groups', exact: true});
-        await expect.poll(() => measurements.getByRole('tab').evaluateAll(tabs => new Set(tabs.map(tab => Math.round(tab.getBoundingClientRect().top))).size)).toBe(1);
-        await measurements.getByRole('tab').first().focus();
-        await page.keyboard.press('End');
-        const last = measurements.getByRole('tab', {name: 'Other metrics', exact: true});
-        await expect(last).toBeFocused();
-        await expect(last).toHaveAttribute('aria-selected', 'true');
-        await page.keyboard.press('Enter');
-        await expect(last).toHaveAttribute('aria-selected', 'true');
-        await expect.poll(() => last.evaluate(el => {const r = el.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth;})).toBe(true);
-        await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-        await page.screenshot({path: testInfo.outputPath(`weekly-tabs-${width}.png`), animations: 'disabled'});
-    }
-    expect(errors).toEqual([]);
-});
-
-test('weekly refinements keep keyboard-selected middle tabs clear of overflow arrows', async ({page}) => {
-    await openRefinedReview(page, refinedReviewFixture());
-    await page.setViewportSize({width: 376, height: 900});
-    await page.getByRole('button', {name: 'View all routines', exact: true}).click();
-    const tabs = page.getByRole('tablist', {name: 'Measurement groups', exact: true});
-    for (const key of ['ArrowLeft', 'ArrowLeft', 'ArrowLeft', 'ArrowRight', 'ArrowRight', 'ArrowRight']) {
-        await page.keyboard.press(key);
-        const tab = tabs.getByRole('tab', {selected: true});
-        await expect(tab).toBeFocused();
-        await expect.poll(() => tab.evaluate(el => {
-            const rect = el.getBoundingClientRect(), container = el.closest('.p-tabview-nav-container'), bounds = container.getBoundingClientRect();
-            const previous = container.querySelector('[data-pc-section="previousbutton"]'), next = container.querySelector('[data-pc-section="nextbutton"]');
-            return rect.left >= bounds.left + (previous?.getBoundingClientRect().width || 0) - 1 && rect.right <= bounds.right - (next?.getBoundingClientRect().width || 0) + 1;
-        })).toBe(true);
-    }
-});
-
-test('weekly refinements reveal each shortcut after reopening a previously scrolled measurement bar', async ({page}) => {
-    await openRefinedReview(page, refinedReviewFixture());
-    for (const width of [376, 390, 1280]) {
-        await page.setViewportSize({width, height: 900});
-        for (const [shortcut, name] of [['View all routines', 'Routines'], ['Training details', 'Training & back pain'], ['Comparisons & details', 'Nutrition'], ['Explore measurements', 'Body & pressure']]) {
-            await page.getByRole('tab', {name: 'Overview', exact: true}).click();
-            await page.getByRole('button', {name: shortcut, exact: true}).click();
-            const tab = page.getByRole('tab', {name, exact: true});
-            await expect(tab).toBeFocused();
-            await expect(tab).toHaveAttribute('aria-selected', 'true');
-            await expect.poll(() => tab.evaluate(el => {
-                const rect = el.getBoundingClientRect(), container = el.closest('.p-tabview-nav-container'), bounds = container.getBoundingClientRect();
-                const previous = container.querySelector('[data-pc-section="previousbutton"]'), next = container.querySelector('[data-pc-section="nextbutton"]');
-                return rect.left >= bounds.left + (previous?.getBoundingClientRect().width || 0) - 1 && rect.right <= bounds.right - (next?.getBoundingClientRect().width || 0) + 1;
-            })).toBe(true);
-        }
-    }
-});
-
-test('weekly review text keeps readable gutters inside both tab-panel borders', async ({page}, testInfo) => {
-    const summary = refinedReviewFixture();
-    summary.presentation.recommendations = [
-        {sourceKey: 'weekly:42:' + 'a'.repeat(64), wording: 'Restore a simple evening routine that supports sleep and limits phone use in bed.', provenance: ['Next week']},
-        {sourceKey: 'weekly:42:' + 'b'.repeat(64), wording: 'Plan balanced, protein-sufficient meals around the weekly calorie goal.', provenance: ['Nutrition']}
-    ];
-    const {errors, writes} = await openRefinedReview(page, summary);
-    for (const width of [376, 390, 575, 640, 760, 960, 1280]) {
-        await page.setViewportSize({width, height: 900});
-        for (const tab of ['Overview', 'Measurements', 'Reflection & actions']) {
-            await page.getByRole('tablist', {name: 'Weekly review', exact: true}).getByRole('tab', {name: tab, exact: true}).click();
-            const panel = page.getByRole('tabpanel', {name: tab, exact: true});
-            if (tab === 'Reflection & actions' && await panel.locator('.more-recommendations').getAttribute('open') === null) await panel.locator('.more-recommendations > summary').click();
-            await expect.poll(() => panel.evaluate(el => {
-                const content = [...el.querySelectorAll('h3, h4, p, summary, .recommendation-link')].filter(node => node.getBoundingClientRect().height > 0);
-                return content.length > 0 && content.every(node => {
-                    const bounds = node.closest('.p-tabview-panels').getBoundingClientRect(), rect = node.getBoundingClientRect();
-                    return rect.left - bounds.left >= 12 && bounds.right - rect.right >= 12;
-                });
-            })).toBe(true);
-            await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
-            if (tab === 'Reflection & actions' && [376, 390, 1280].includes(width)) await panel.screenshot({path: testInfo.outputPath(`weekly-panel-gutters-${width}.png`), animations: 'disabled'});
-        }
-    }
-    expect(errors).toEqual([]);
-    expect(writes).toEqual([]);
-});
-
-test('weekly refinements show both overview comparisons with measured heading spacing', async ({page}, testInfo) => {
-    await openRefinedReview(page, refinedReviewFixture());
-    const overview = page.getByRole('tabpanel', {name: 'Overview', exact: true});
-    await expect(overview.getByLabel('Compare with')).toHaveCount(0);
-    const cards = overview.locator('.weekly-highlight');
+    const table = page.getByRole('table', {name: 'Weekly workout activity', exact: true});
+    const current = table.getByRole('row', {name: /Strength sessions/}).getByRole('cell').first();
+    await expect(table.getByRole('columnheader', {name: /last week|52 weeks|change|difference|delta/i})).toHaveCount(0);
+    await expect(current).toContainText('3 sessions');
+    await expect(current.getByText('(-3)', {exact: true})).toHaveCSS('color', 'rgb(72, 98, 119)');
+    await expect(current).toHaveAccessibleName(/\(-3\).*vs last week/i);
+    await expect(current).not.toContainText(/Toward goal|Away from goal/);
+    await expect(current.getByText('Goal met', {exact: true})).toHaveCSS('color', 'rgb(40, 125, 75)');
+    const cards = reportRegion(page, 'Your week at a glance').getByRole('article');
     await expect(cards).toHaveCount(6);
-    for (const card of await cards.all()) {
-        await expect(card).toContainText('+2 units · vs last week');
-        await expect(card).toContainText('Not available · vs 52 weeks ago');
+    for (const [index, card] of (await cards.all()).entries()) {
+        await expect(card).toContainText('(' + visual.overview[index].previous.text + ')');
         await expect(card).toContainText('Goal met');
     }
-    for (const width of [376, 390, 640, 1280]) {
-        await page.setViewportSize({width, height: 900});
-        const section = overview.locator('.detail-section').filter({has: page.getByRole('heading', {name: 'Your week at a glance'})});
-        await expect.poll(() => section.evaluate(el => el.querySelector('.weekly-highlights').getBoundingClientRect().top - el.querySelector('.section-heading').getBoundingClientRect().bottom)).toBeGreaterThanOrEqual(12);
-        await section.screenshot({path: testInfo.outputPath(`weekly-comparisons-${width}.png`), animations: 'disabled'});
+    const nutrition = page.getByRole('table', {name: 'Nutrition daily averages', exact: true});
+    for (const [name, value, change, color, movement] of [
+        ['Protein', '120 g', '(+10 g)', 'rgb(40, 125, 75)', 'Toward goal'],
+        ['Salt', '6 g', '(+1 g)', 'rgb(179, 59, 53)', 'Away from goal'],
+        ['Fiber', '25 g', '(0 g)', 'rgb(99, 113, 123)'],
+        ['Magnesium', '350 mg', '(No weekly comparison)', 'rgb(72, 98, 119)']
+    ]) {
+        const reading = nutrition.getByRole('row', {name: new RegExp('^' + name + '\\b')}).getByRole('cell').first();
+        await expect(reading).toContainText(value);
+        await expect(reading.getByText(change, {exact: true})).toHaveCSS('color', color);
+        if (movement) {
+            await expect(reading).toHaveAccessibleName(new RegExp('vs last week.*' + movement));
+            await expect(reading.getByText(movement, {exact: false}).last()).toBeVisible();
+        } else {
+            await expect(reading).not.toContainText(/Toward goal|Away from goal/);
+        }
     }
+    await openDisclosure(page, 'Measurement details');
+    const measurements = disclosure(page, 'Measurement details').locator('..');
+    await expect(measurements.getByRole('heading', {name: /52 weeks ago/})).toBeVisible();
+    await expect(measurements.getByRole('listitem').filter({hasText: 'Weight · -1.4 kg'})).toBeVisible();
+    await expect(measurements.getByRole('listitem').filter({hasText: 'Blood pressure · -4 / -2 mmHg'})).toBeVisible();
+    const body = measurements.getByRole('table', {name: 'Weekly recorded metrics'});
+    const weight = body.getByRole('row', {name: /^Average weight/}).getByRole('cell').first();
+    await expect(weight).toContainText('70.0 kg');
+    await expect(weight.getByText('(+0.2 kg)', {exact: true})).toHaveCSS('color', 'rgb(72, 98, 119)');
+    const pressure = body.getByRole('row', {name: /^Average blood pressure/}).getByRole('cell').first();
+    await expect(pressure).toContainText('120 / 80 mmHg');
+    await expect(pressure).toContainText('(+2 / +2 mmHg)');
+    await openDisclosure(page, 'Plan evidence');
+    await expect(disclosure(page, 'Plan evidence').locator('..')).toContainText(summary.snapshot.goalEvidence.unavailableReason);
+    const toggle = disclosure(page, 'Historical comparisons for Weekly workout activity');
+    const history = toggle.locator('..');
+    await expect(history.getByText('Below target', {exact: true}).first()).toBeHidden();
+    await toggle.focus();
+    await page.keyboard.press('Enter');
+    await expect(history).toContainText('1 Aug 2026 – 7 Aug 2026');
+    await expect(history).toContainText('9 Aug 2025 – 15 Aug 2025');
+    await expect(history).toContainText('Target ≥ 7 sessions');
+    await expect(history).toContainText('6 sessions');
+    await expect(history).toContainText('0 sessions');
+    await expect(history).toContainText('+3 vs 52 weeks ago');
+    await expect(history.getByText('Below target', {exact: true}).first()).toHaveCSS('color', 'rgb(188, 71, 73)');
+    for (const width of [320, 376, 640, 1280]) {
+        await page.setViewportSize({width, height: 900});
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+        const cell = await current.boundingBox();
+        const delta = await current.getByText('(-3)', {exact: true}).boundingBox();
+        expect(delta.x + delta.width).toBeLessThanOrEqual(cell.x + cell.width + 1);
+        if (width === 376 || width === 1280) await reportRegion(page, 'Workout activity').screenshot({path: testInfo.outputPath(`weekly-comparisons-${width}.png`)});
+    }
+    await toggle.focus();
+    await page.keyboard.press('Space');
+    await expect(history.getByText('Below target', {exact: true}).first()).toBeHidden();
+    expect(errors).toEqual([]);
+    expect(writes).toEqual([]);
 });
 
-for (const legacy of [true, false]) test(`weekly refinements explain ${legacy ? 'legacy' : 'incomplete captured'} workout targets without repeated labels`, async ({page}) => {
+for (const legacy of [true, false]) test(`weekly report explains ${legacy ? 'legacy' : 'incomplete captured'} workout targets without repeated labels`, async ({page}) => {
     const summary = refinedReviewFixture();
+    const datedPlanNote = '8 Aug 2026 – 14 Aug 2026 · Plan targets unavailable because the historical plan version was unavailable.';
     if (!legacy) {
+        summary.presentation.visualSummary.workoutTargetNotes = [datedPlanNote];
         summary.snapshot.schemaVersion = 10;
         summary.snapshot.workoutTargets = {currentPeriod: null, previousComparablePeriod: null, yearAgoComparablePeriod: null};
         summary.presentation.visualSummary.workouts[0].status = {label: 'Planned count reached', color: '#287d4b'};
         summary.presentation.visualSummary.workouts[0].target = 'Plan: 3';
     }
-    const original = JSON.stringify(summary);
     const {writes} = await openRefinedReview(page, summary);
-    for (const label of ['Workout activity overview', 'Weekly workout activity']) {
-        if (label.startsWith('Weekly')) await page.getByRole('button', {name: 'Training details', exact: true}).click();
-        const table = page.getByRole('table', {name: label, exact: true});
-        await expect(table).not.toContainText('Plan unavailable');
-        await expect(table).toContainText('3 sessions');
-        await expect(table).toContainText('-3 vs last week');
-        const panel = page.getByRole('tabpanel', {name: label.startsWith('Weekly') ? 'Training & back pain' : 'Overview', exact: true});
-        await expect(panel.getByText('Workout targets weren’t saved with this review.', {exact: true})).toHaveCount(legacy ? 1 : 0);
-        await expect(table.getByText('Target unavailable', {exact: true})).toHaveCount(legacy ? 0 : 2);
-        if (!legacy) await expect(table).toContainText('Planned count reached');
+    const panel = reportRegion(page, 'Workout activity');
+    const table = panel.getByRole('table', {name: 'Weekly workout activity', exact: true});
+    await expect(table).not.toContainText('Plan unavailable');
+    await expect(table).toContainText('3 sessions');
+    await expect(table).toContainText('(-3)');
+    await expect(panel.getByText('Workout targets weren’t saved with this review.', {exact: true})).toHaveCount(legacy ? 1 : 0);
+    await openDisclosure(page, 'Historical comparisons for Weekly workout activity');
+    await expect(panel.getByText(/^(?:Target: )?Target unavailable$/)).toHaveCount(legacy ? 0 : 2);
+    if (!legacy) {
+        await expect(table).toContainText('Planned count reached');
+        await expect(panel.getByText(datedPlanNote, {exact: true})).toBeHidden();
+        await openDisclosure(page, 'Workout details');
+        await expect(disclosure(page, 'Workout details').locator('..').getByText(datedPlanNote, {exact: true})).toBeVisible();
+        await expect(page.getByText(datedPlanNote, {exact: true})).toHaveCount(1);
     }
-    expect(JSON.stringify(summary)).toBe(original);
     expect(writes).toEqual([]);
 });
 
 test('weekly refinements show all current actions read-only with dated retry and refresh', async ({page}, testInfo) => {
     const actionState = {error: true, rows: Array.from({length: 5}, (_, index) => ({id: index + 1, wording: `Current action ${index + 1}`, status: 'ACTIVE', streak: index, bestStreak: index, targetDays: 14, percentage: index * 100 / 14, startDate: '2026-10-23', checked: false, checkinDates: []}))};
     const {reads, writes} = await openRefinedReview(page, refinedReviewFixture(), actionState);
-    await page.getByRole('tab', {name: 'Reflection & actions', exact: true}).click();
     const panel = page.getByRole('region', {name: 'Current actions', exact: true});
     await expect(panel).toContainText('Actions temporarily unavailable');
     actionState.error = false;
@@ -272,7 +264,6 @@ test('weekly refinements show all current actions read-only with dated retry and
     await expect(page).toHaveURL(/\/actions\?date=2026-11-09$/);
     actionState.rows = [];
     await page.goBack();
-    await page.getByRole('tab', {name: 'Reflection & actions', exact: true}).click();
     await expect(panel).toContainText('No active actions.');
     expect(reads.length).toBeGreaterThanOrEqual(4);
     expect(reads.every(read => read.date === '2026-11-09' && read.view === 'ACTIVE')).toBe(true);
@@ -363,20 +354,16 @@ test('weekly summary warns before a missing-outcome save and stays usable at tar
     await confirm.getByRole('button', {name: 'Save anyway'}).click();
     await expect(confirm).toBeHidden();
     await expect(page.getByRole('heading', {name: '8 Aug 2026 – 14 Aug 2026'})).toBeVisible();
-    await page.getByRole('tab', {name: 'Reflection & actions', exact: true}).click();
     await expect(page.getByRole('button', {name: 'Add reflection'})).toBeVisible();
-    await page.getByRole('tab', {name: 'Measurements', exact: true}).click();
+    await openDisclosure(page, 'Measurement details');
     await expect(page.getByRole('table', {name: 'Weekly recorded metrics'}).getByRole('row', {name: /Fat mass/})).toContainText('14.0 kg');
-    await page.getByRole('tab', {name: 'Nutrition', exact: true}).click();
-    await expect(page.getByRole('table', {name: 'Weekly nutrition evidence'}).getByRole('row', {name: /Protein/})).toContainText('100.0 g/day');
-    await page.getByRole('tab', {name: 'Sleep & mood', exact: true}).click();
+    await expect(page.getByRole('table', {name: 'Nutrition daily averages'}).getByRole('row', {name: /Protein/})).toContainText('100.0 g/day');
     await expect(page.getByRole('table', {name: 'Sleep and mood measurements'}).getByRole('row', {name: /Deep sleep/})).toContainText('1.5 h');
     const mood = page.getByRole('table', {name: 'Sleep and mood measurements'}).getByRole('row').filter({has: page.getByRole('rowheader', {name: 'Mood', exact: true})});
     await expect(mood).toContainText('3.5 / 5');
     await expect(mood).toContainText('2 days');
-    await page.getByRole('tab', {name: 'Other metrics', exact: true}).click();
     await expect(page.getByText(/Flexibility 75% · Mind 50%/)).toBeVisible();
-    await page.getByRole('tab', {name: 'Routines', exact: true}).click();
+    await openDisclosure(page, 'Routine details');
     await expect(page.getByText('Below 60%', {exact: true})).toBeVisible();
     for (const width of [320, 376, 390, 640, 760, 761, 1280]) {
         await page.setViewportSize({width, height: 900});
@@ -388,7 +375,6 @@ test('weekly summary warns before a missing-outcome save and stays usable at tar
     await expect(page.getByRole('button', {name: 'Open latest summary'})).toBeEnabled();
     await expect(page.getByRole('button', {name: 'Create weekly summary'})).toBeHidden();
     await page.getByRole('button', {name: 'Open latest summary'}).click();
-    await page.getByRole('tab', {name: 'Reflection & actions', exact: true}).click();
     await expect(page.getByRole('button', {name: 'Add reflection'})).toBeVisible();
 });
 
@@ -442,41 +428,38 @@ test('weekly summaries separate archive and compact detail, distinguish averages
     await expect(archive).toHaveCount(0);
     await expect(detail).toBeVisible();
     await expect(detail.getByRole('heading', {name: 'Your week at a glance'})).toBeVisible();
-    await page.getByRole('tab', {name: 'Reflection & actions', exact: true}).click();
     await expect(detail.getByRole('heading', {name: 'Weekly progress'})).toBeVisible();
-    await expect(page.getByRole('tabpanel', {name: 'Reflection & actions', exact: true}).getByText('A separate weekly review of recorded evidence.')).toBeVisible();
+    await expect(reportRegion(page, 'Weekly reflection').getByText('A separate weekly review of recorded evidence.')).toBeVisible();
     await expect(detail.getByText('Continue recording comparable evidence.')).toBeVisible();
     await expect(detail.getByRole('link', {name: 'Activate action'})).toHaveCount(1);
     await detail.getByText('More recommendations · 1', {exact: true}).click();
     await expect(detail.getByRole('link', {name: 'Activate action'})).toHaveCount(2);
     await expect(detail.getByText('Review the recorded evidence next week.', {exact: true})).toHaveCount(1);
-    await page.getByRole('tab', {name: 'Measurements', exact: true}).click();
     await expect(detail.getByText('69.1 kg · 3 Oct 2026')).toBeVisible();
     await expect(detail.getByText('118 / 78 mmHg · 4 Oct 2026')).toBeVisible();
     await expect(detail.getByText('2 Oct 2026 – 4 Oct 2026', {exact: true})).toBeVisible();
-    await page.getByRole('tab', {name: 'Reflection & actions', exact: true}).click();
     await expect(page.getByRole('button', {name: 'Update reflection'})).toBeVisible();
     for (const width of [320, 390, 1280]) {
         await page.setViewportSize({width, height: 900});
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
         await page.screenshot({animations: 'disabled', path: testInfo.outputPath(`weekly-compact-detail-${width}.png`), fullPage: true});
     }
-    const metricsToggle = page.getByRole('tab', {name: 'Measurements', exact: true});
+    const metricsToggle = disclosure(page, 'Measurement details');
     await metricsToggle.focus();
     await page.keyboard.press('Enter');
     const metrics = page.getByRole('table', {name: 'Weekly recorded metrics'});
     await expect(metrics).toBeVisible();
     await expect(metrics.getByRole('columnheader', {name: /This week.*26 Sep 2026 – 2 Oct 2026/})).toBeVisible();
-    await expect(metrics.getByRole('group', {name: /Last week.*19 Sep 2026 – 25 Sep 2026/}).first()).toBeVisible();
+    await openDisclosure(page, 'Historical comparisons for Weekly recorded metrics');
+    await expect(disclosure(page, 'Historical comparisons for Weekly recorded metrics').locator('..').getByText(/Last week.*19 Sep 2026 – 25 Sep 2026/).first()).toBeVisible();
     await expect(metrics.getByRole('row', {name: /Average weight/})).toContainText('70.4 kg');
     await expect(metrics.getByRole('row', {name: /Average weight/})).toContainText('2 readings');
-    await expect(metrics.getByText('Not recorded', {exact: true}).first()).toBeVisible();
+    await expect(disclosure(page, 'Historical comparisons for Weekly recorded metrics').locator('..')).toContainText('Not recorded');
     for (const width of [320, 390, 1280]) {
         await page.setViewportSize({width, height: 900});
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
         await page.screenshot({animations: 'disabled', path: testInfo.outputPath(`weekly-metrics-${width}.png`), fullPage: true});
     }
-    await page.getByRole('tab', {name: 'Reflection & actions', exact: true}).click();
     const reflectionToggle = detail.locator('summary').filter({hasText: 'Reflection details'});
     await reflectionToggle.focus();
     await page.keyboard.press('Space');
@@ -486,7 +469,7 @@ test('weekly summaries separate archive and compact detail, distinguish averages
     const readsBeforeRefresh = detailReads;
     await detail.getByRole('button', {name: 'Refresh reflection'}).click();
     await expect(detail.getByRole('heading', {name: 'Updated weekly progress'})).toBeVisible();
-    await expect(page.getByRole('tabpanel', {name: 'Reflection & actions', exact: true}).getByText('The newly saved reflection is now visible.')).toBeVisible();
+    await expect(reportRegion(page, 'Weekly reflection').getByText('The newly saved reflection is now visible.')).toBeVisible();
     expect(detailReads).toBe(readsBeforeRefresh + 1);
     await expect(page).toHaveURL(/\/weekly-summaries\/2026-10-02$/);
 });
@@ -551,7 +534,6 @@ test('weekly archive opens standalone summaries, copies selected evidence window
     const detail = page.getByRole('region', {name: 'Weekly summary details'});
     const copySelectedPrompt = async summary => {
         const coachPagePromise = context.waitForEvent('page');
-        await page.getByRole('tab', {name: 'Reflection & actions', exact: true}).click();
         await detail.getByRole('button', {name: 'Add reflection'}).click();
         const coachPage = await coachPagePromise;
         await expect(coachPage).toHaveTitle('Coach');
@@ -592,16 +574,15 @@ test('weekly archive opens standalone summaries, copies selected evidence window
     await expect(detail.locator('details[open]')).toHaveCount(0);
     const oldestPrompt = await copySelectedPrompt(oldest);
     expect(oldestPrompt).not.toContain(summaries[0].fridayDate);
-    await page.getByRole('tab', {name: 'Measurements', exact: true}).click();
-    await page.getByRole('tab', {name: 'Training & back pain', exact: true}).click();
+    await openDisclosure(page, 'Workout details');
     await expect(detail).toContainText('2 pain episodes across 2 days');
     await expect(detail).toContainText('Severity');
     await expect(detail).toContainText('mild: 1 · moderate: 1');
-    const metricsToggle = page.getByRole('tab', {name: 'Body & pressure', exact: true});
+    const metricsToggle = disclosure(page, 'Measurement details');
     await expect(metricsToggle).toBeVisible();
     await metricsToggle.click();
     await expect(page.getByRole('table', {name: 'Weekly recorded metrics'})).toBeVisible();
-    await page.getByRole('tab', {name: 'Overview', exact: true}).click();
+    await metricsToggle.click();
     await expect(page.getByRole('table', {name: 'Weekly recorded metrics'})).toBeHidden();
 
     await page.getByRole('button', {name: 'Back to weekly summaries'}).click();
@@ -699,19 +680,20 @@ test('saved workout activity compares overlapping categories and exact cardio mi
         return json([]);
     });
     await page.goto(`/weekly-summaries/${fridayDate}`);
-    await page.getByRole('tab', {name: 'Measurements', exact: true}).click();
-    await page.getByRole('tab', {name: 'Training & back pain', exact: true}).click();
-    const activity = page.getByRole('rowgroup', {name: 'Workout activity'});
+    await openDisclosure(page, 'Workout details');
+    const activity = page.getByRole('table', {name: 'Weekly workout activity', exact: true});
     await expect(activity).toBeVisible();
     const strength = activity.getByRole('row').filter({has: page.getByRole('rowheader', {name: 'Strength sessions', exact: true})});
     await expect(strength).toContainText('2 sessions');
-    await expect(strength).toContainText('+1 session vs last week');
-    await expect(strength).toContainText('Not available');
+    await expect(strength).toContainText('(+1 session)');
+    await openDisclosure(page, 'Historical comparisons for Weekly workout activity');
+    const history = disclosure(page, 'Historical comparisons for Weekly workout activity').locator('..');
+    await expect(history.getByText('Strength sessions', {exact: true}).locator('..')).toContainText(/Not (?:available|recorded)/);
     const cardio = activity.getByRole('row').filter({has: page.getByRole('rowheader', {name: 'Active cardio minutes', exact: true})});
     await expect(cardio).toContainText('1.5 min · Partial coverage');
-    await expect(cardio).toContainText('0.5 min');
-    await expect(cardio).toContainText('Not available vs last week');
-    await expect(activity.getByRole('row').filter({has: page.getByRole('rowheader', {name: 'Cardio sessions', exact: true})})).toContainText('0 sessions');
+    await expect(history.getByText('Active cardio minutes', {exact: true}).locator('..')).toContainText('0.5 min');
+    await expect(cardio).toContainText('No weekly comparison');
+    await expect(history.getByText('Cardio sessions', {exact: true}).locator('..')).toContainText('0 sessions');
     await expect(page.getByRole('table', {name: 'Workout measurements', exact: true})).toContainText('2.4 km');
     await expect(activity.getByRole('row').filter({has: page.getByRole('rowheader', {name: 'Cardio sessions', exact: true})}).getByRole('cell').first()).toContainText('2 sessions');
     await expect(activity.getByRole('row').filter({has: page.getByRole('rowheader', {name: 'Stretching sessions', exact: true})}).getByRole('cell').first()).toContainText('2 sessions');
@@ -721,17 +703,17 @@ test('saved workout activity compares overlapping categories and exact cardio mi
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
         await expect(activity).toBeVisible();
         const cell = strength.getByRole('cell').first();
-        const periodLabel = await cell.evaluate(element => getComputedStyle(element, '::before').content);
-        if (width <= 760) expect(periodLabel).toContain('This week');
-        else expect(periodLabel).toBe('none');
+        await expect(cell).toContainText('2 sessions');
+        await expect(cell).toContainText('(+1 session)');
         await page.screenshot({animations: 'disabled', path: testInfo.outputPath(`weekly-workout-activity-${width}.png`), fullPage: true});
     }
     await page.setViewportSize({width: 390, height: 900});
     snapshot.progress.currentPeriod.workouts = {...snapshot.progress.yearAgoComparablePeriod.workouts};
     await page.reload();
-    await page.getByRole('tab', {name: 'Measurements', exact: true}).click();
-    await page.getByRole('tab', {name: 'Training & back pain', exact: true}).click();
-    await expect(activity.getByRole('row').filter({has: page.getByRole('rowheader', {name: 'Strength sessions', exact: true})}).getByRole('group', {name: /^This week/})).toHaveText('Not available');
+    await openDisclosure(page, 'Workout details');
+    await expect(strength.getByRole('cell').first()).toContainText('Not recorded');
+    await expect(strength.getByRole('cell').first()).toContainText('No weekly comparison');
+    await expect(strength.getByRole('cell').first()).not.toContainText('0 sessions');
     await page.screenshot({animations: 'disabled', path: testInfo.outputPath('weekly-workout-legacy-390.png'), fullPage: true});
     expect(errors).toEqual([]);
 });
@@ -760,11 +742,26 @@ test('new weekly nutrition renders captured coverage and targets without fetchin
     });
     await page.addInitScript(date => window.history.replaceState({}, '', '/weekly-summaries/' + date), fridayDate);
     await page.goto('/');
-    await page.getByRole('tab', {name: 'Measurements', exact: true}).click();
-    await page.getByRole('tab', {name: 'Nutrition', exact: true}).click();
-    const table = page.getByRole('table', {name: 'Weekly nutrition evidence'});
-    await expect(table.getByText('250 mg · 1 complete day · 3/4 foods covered · 2 estimated · Current target ≥250 mg')).toBeVisible();
-    await expect(table.getByText('Not available · 0 complete days · Current target ≥1600 mg')).toHaveCount(3);
+    const table = page.getByRole('table', {name: 'Nutrition daily averages'});
+    const epa = table.getByRole('row', {name: /^EPA\+DHA/});
+    await expect(epa.getByRole('cell').first()).toContainText('250 mg');
+    await expect(epa.getByRole('cell').first()).toContainText('1 complete day');
+    await expect(epa.getByRole('cell').first()).toContainText('3/4 foods covered');
+    await expect(epa.getByRole('cell').first()).toContainText('2 estimated');
+    await expect(epa.getByRole('cell').last()).toContainText('≥250 mg');
+    const ala = table.getByRole('row', {name: /^ALA/});
+    await expect(ala.getByRole('cell').first()).toContainText('Not recorded');
+    await expect(ala.getByRole('cell').first()).toContainText('0 complete days');
+    await expect(ala.getByRole('cell').last()).toContainText('≥1600 mg');
+    await openDisclosure(page, 'Historical comparisons for Nutrition daily averages');
+    const history = disclosure(page, 'Historical comparisons for Nutrition daily averages').locator('..');
+    const baselines = history.getByText('ALA', {exact: true}).locator('..').getByRole('definition');
+    await expect(baselines).toHaveCount(2);
+    for (const baseline of await baselines.all()) {
+        await expect(baseline).toContainText(/Not (?:available|recorded)/);
+        await expect(baseline).toContainText('0 complete days');
+        await expect(baseline).toContainText('≥1600 mg');
+    }
     await expect(page.locator('canvas')).toHaveCount(0);
     expect(liveTargetReads).toBe(0);
 });
@@ -794,7 +791,6 @@ test('weekly reflection shows immutable rolling warning snapshots and preserves 
     });
     await page.addInitScript(friday => window.history.replaceState({}, '', `/weekly-summaries/${friday}`), fridayDate);
     await page.goto('/');
-    await page.getByRole('tab', {name: 'Reflection & actions', exact: true}).click();
     const review = page.getByRole('region', {name: 'Warning progress'});
     await expect(review.getByRole('article')).toHaveCount(2);
     await expect(review).toContainText(/Triggered 26 Sept? 2026/);
@@ -813,7 +809,6 @@ test('weekly reflection shows immutable rolling warning snapshots and preserves 
     }
     // Reopen the saved route through the static test server's SPA entry document.
     await page.goto('/');
-    await page.getByRole('tab', {name: 'Reflection & actions', exact: true}).click();
     await expect(review.getByRole('row', {name: /Asleep/})).toContainText('42h');
     await expect(review.getByRole('row', {name: /Calories/})).toContainText('2,882.71');
     summary.reflection.warningReview = null;
@@ -844,21 +839,16 @@ test('weekly review starts with routines and separates searchable measurements f
     });
     await page.addInitScript(date => window.history.replaceState({}, '', '/weekly-summaries/' + date), fridayDate);
     await page.goto('/');
-    const overview = page.getByRole('tabpanel', {name: 'Overview', exact: true});
-    await expect(overview.getByRole('heading', {name: 'Daily routines', exact: true})).toBeVisible();
-    await expect(overview.locator('.routine-attention')).toHaveCount(3);
-    await expect(page.getByRole('tab', {name: 'Overview', exact: true})).toHaveAttribute('aria-selected', 'true');
-    await page.getByRole('tab', {name: 'Overview', exact: true}).focus();
-    await page.keyboard.press('ArrowRight');
-    await expect(page.getByRole('tab', {name: 'Measurements', exact: true})).toHaveAttribute('aria-selected', 'true');
-    await page.getByRole('tab', {name: 'Routines', exact: true}).click();
+    const routineSection = reportRegion(page, 'Routine completion');
+    await expect(routineSection.getByRole('heading', {name: 'Routine completion', exact: true})).toBeVisible();
+    await expect(routineSection.locator('.routine-attention')).toHaveCount(3);
+    await openDisclosure(page, 'Routine details');
     await page.getByRole('textbox', {name: 'Find a routine'}).fill('Routine 5');
-    const routines = page.getByRole('tabpanel', {name: 'Routines', exact: true});
+    const routines = disclosure(page, 'Routine details').locator('..');
     await expect(routines.getByText('Routine 5', {exact: true})).toBeVisible();
     await expect(routines.getByText('Routine 1', {exact: true})).toHaveCount(0);
     await expect(routines.getByText('Weekly check', {exact: true})).toBeVisible();
-    await page.getByRole('tab', {name: 'Reflection & actions', exact: true}).click();
-    const reflection = page.getByRole('tabpanel', {name: 'Reflection & actions', exact: true});
+    const reflection = reportRegion(page, 'Weekly reflection');
     await expect(reflection.getByText('Saved priority 3', {exact: true})).toBeVisible();
     await expect(reflection.getByText('Saved priority 4', {exact: true})).toBeHidden();
     await reflection.getByText('More recommendations · 2', {exact: true}).click();
@@ -892,12 +882,12 @@ test('weekly saved classifications and compact nutrient references remain separa
     });
     await page.addInitScript(date => window.history.replaceState({}, '', '/weekly-summaries/' + date), fridayDate);
     await page.goto('/');
-    const overview = page.getByRole('tabpanel', {name: 'Overview', exact: true});
-    await expect(overview.getByRole('table', {name: 'Nutrition daily averages'}).getByRole('rowgroup').getByRole('row')).toHaveCount(8);
-    await expect(overview.getByRole('table', {name: 'Workout activity overview'})).toBeVisible();
-    await overview.getByRole('button', {name: 'View references'}).click();
+    const nutrients = page.getByRole('table', {name: 'Nutrition daily averages', exact: true});
+    await expect(nutrients.getByRole('rowgroup').getByRole('row')).toHaveCount(8);
+    await expect(page.getByRole('table', {name: 'Weekly workout activity', exact: true})).toBeVisible();
+    await nutrients.getByRole('button', {name: 'View references'}).click();
     await expect(page.getByRole('table', {name: 'Omega-3 references'})).toBeVisible();
-    await page.getByRole('tab', {name: 'Body & pressure', exact: true}).click();
+    await openDisclosure(page, 'Measurement details');
     const body = page.getByRole('table', {name: 'Weekly recorded metrics'});
     await expect(body.getByRole('row', {name: /Body fat/})).toContainText('EXCELLENT');
     await expect(body.getByRole('row', {name: /Average blood pressure/})).toContainText('NORMAL');
@@ -906,24 +896,25 @@ test('weekly saved classifications and compact nutrient references remain separa
         await page.setViewportSize({width, height: 900});
         await page.screenshot({animations: 'disabled', path: testInfo.outputPath(`weekly-body-statuses-${width}.png`), fullPage: true});
     }
-    await page.getByRole('tab', {name: 'Sleep & mood', exact: true}).click();
     await expect(page.getByRole('row', {name: /Total sleep/})).toContainText('EXCELLENT');
-    await page.getByRole('tab', {name: 'Nutrition', exact: true}).click();
-    const nutrients = page.getByRole('table', {name: 'Weekly nutrition evidence'});
     await expect(nutrients.getByRole('row')).toHaveCount(9);
     const salt = nutrients.getByRole('row', {name: /^Salt/});
     await expect(salt).toContainText('Below 5 g');
     await expect(salt).toContainText('At or above limit');
-    await expect(salt.getByRole('group', {name: /^Last week/})).toContainText('Not available');
-    const missingBaseline = nutrients.getByRole('row', {name: /Vitamin D/}).getByRole('group', {name: /^Last week/}).locator('.metric-baseline-value');
-    await expect(missingBaseline).toHaveText('Not available');
+    const vitaminD = nutrients.getByRole('row', {name: /Vitamin D/}).getByRole('cell').first();
+    await expect(vitaminD).toContainText('5.3 µg');
+    await expect(vitaminD).toContainText('No weekly comparison');
+    await openDisclosure(page, 'Historical comparisons for Nutrition daily averages');
+    const nutrientHistory = disclosure(page, 'Historical comparisons for Nutrition daily averages').locator('..');
+    const vitaminHistory = nutrientHistory.getByText('Vitamin D', {exact: true}).locator('..');
+    await expect(vitaminHistory).toContainText(/Not (?:available|recorded)/);
     await expect(nutrients.getByRole('row', {name: /Vitamin D/})).toContainText('Reference only');
     await expect(nutrients.getByRole('row', {name: /Total omega-3/})).toContainText('Below goal');
     await expect(nutrients).not.toContainText('EPA+DHA');
     await expect(nutrients).not.toContainText('ALA goals');
-    await page.getByText('Omega-3 references', {exact: true}).click();
+    await disclosure(page, 'Omega-3 references').click();
     await expect(page.getByRole('table', {name: 'Omega-3 references'})).toBeHidden();
-    await nutrients.getByRole('button', {name: 'View references'}).click();
+    await openDisclosure(page, 'Omega-3 references');
     await expect(page.getByRole('table', {name: 'Omega-3 references'}).getByRole('row', {name: /ALA/})).toContainText('Below goal');
     for (const width of [376, 390, 575, 640, 960, 1280]) {
         await page.setViewportSize({width, height: 900});
@@ -932,21 +923,18 @@ test('weekly saved classifications and compact nutrient references remain separa
     }
     summary.snapshot.progress.currentPeriod.sleep.statusScore = 2;
     await page.goto('/');
-    await page.getByRole('tab', {name: 'Measurements', exact: true}).click();
-    await page.getByRole('tab', {name: 'Sleep & mood', exact: true}).click();
+    await openDisclosure(page, 'Measurement details');
     await expect(page.getByRole('row', {name: /Total sleep/})).toContainText('FAIR');
     await expect(page.getByRole('row', {name: /Total sleep/})).not.toContainText('EXCELLENT');
     summary.snapshot.progress.currentPeriod.sleep.statusScore = null;
     await page.goto('/');
-    await page.getByRole('tab', {name: 'Measurements', exact: true}).click();
-    await page.getByRole('tab', {name: 'Sleep & mood', exact: true}).click();
+    await openDisclosure(page, 'Measurement details');
     await expect(page.getByRole('row', {name: /Total sleep/})).toContainText('Goal met');
     summary.snapshot.emailGoals = {inShapeBodyFatLimit: 17, rules: {version: 1, sleepMinimumSeconds: 21600}};
     await page.goto('/');
-    await page.getByRole('tab', {name: 'Measurements', exact: true}).click();
+    await openDisclosure(page, 'Measurement details');
     await expect(page.getByRole('row', {name: /Body fat/})).toContainText('Above goal');
     await expect(page.getByRole('row', {name: /Body fat/})).not.toContainText('EXCELLENT');
-    await page.getByRole('tab', {name: 'Sleep & mood', exact: true}).click();
     await expect(page.getByRole('row', {name: /Total sleep/})).toContainText('Goal met');
     expect(liveReads).toBe(0);
 });

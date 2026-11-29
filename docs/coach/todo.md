@@ -916,7 +916,7 @@ Workout plan targets expose optional nonnegative whole `restSeconds` through app
 
 ## Weekly review navigation and current actions
 
-The app uses scrollable review/measurement tabs, displays both saved comparison periods, explains absent historical workout targets, and reads all current actions for today in Europe/Madrid through the existing Actions API. Review cards are read-only; Home and Actions retain their existing controls. Saved snapshots, recommendation activation, email and Coach contracts remain unchanged; no GPT publication is required.
+The saved report uses disclosures for both historical comparison periods and explains absent historical workout targets. It reads current actions for today in Europe/Madrid through the existing Actions API. Review cards are read-only. Home and Actions retain their controls. The layout and email presentation use the saved snapshot and existing Coach contract.
 
 ## Minor first calorie breach
 

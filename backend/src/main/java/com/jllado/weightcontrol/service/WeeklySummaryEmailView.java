@@ -20,16 +20,18 @@ public record WeeklySummaryEmailView(
     String appUrl,
     WeeklySummaryPresentationMapper.Presentation presentation,
     VisualSummary visualSummary,
-    List<String> workoutTargetNotes,
     String workoutReviewDue
 ) {
 
     public record VisualSummary(PeriodHeaders periods, RoutineHero routines, List<OverviewCard> overview,
-        List<WorkoutRow> workouts, NutritionTable nutrition, List<WeeklyRoutineView> weeklyRoutines,
+        List<WorkoutRow> workouts, List<String> workoutTargetNotes, NutritionTable nutrition, List<WeeklyRoutineView> weeklyRoutines,
         ReflectionTeaser reflection, String goalsLabel) { }
     public record PeriodHeaders(String current, String previous, String yearAgo) { }
     public record Status(String label, String color) { }
-    public record Delta(String text, String color) { }
+    public record Delta(String text, String color, String goalMovement) {
+        public String inlineText() { return "(" + (text.equals("Not available") ? "No weekly comparison" : text) + ")"; }
+        public String plainText() { return inlineText() + (goalMovement == null ? "" : " · " + goalMovement); }
+    }
     public record RoutineHero(String value, int completed, int opportunities, Delta previous, Delta yearAgo,
         List<DayBar> days, List<RoutineAttention> watchouts, int watchoutCount) { }
     public record DayBar(String label, String value, int width, Status status) { }

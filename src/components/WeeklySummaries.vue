@@ -95,6 +95,7 @@
             <div class="weekly-kicker">{{ detail.transition ? 'Short transition' : weekdayRange(detail.periodStart, detail.fridayDate) }} summary</div>
             <h2>{{ format_period(detail.periodStart, detail.fridayDate) }}</h2>
             <p>Saved {{ format_timestamp(detail.createdAt) }}</p>
+            <p class="comparison-caption">Changes in parentheses are relative to last week, {{ comparison_periods[1].dates }}.</p>
           </div>
           <span class="informational-badge">Recorded evidence only</span>
         </header>
@@ -105,153 +106,159 @@
         </div>
 
         <div class="review-content">
-          <ScrollableTabView v-model:activeIndex="review_index" scrollable selectOnFocus :pt="{nav: {'aria-label': 'Weekly review'}}">
-          <!-- PrimeVue 3 selectOnFocus reads data-index from each header. -->
-          <TabPanel header="Overview" :headerProps="{'data-index': 0}">
-            <section class="routine-hero" aria-label="Daily routine completion">
-              <div class="section-heading"><h3>Daily routines</h3><Button label="View all routines" class="p-button-outlined p-button-sm" @click="open_measurements('routines')" /></div>
-              <div class="routine-hero-columns"><div><div class="routine-score"><strong>{{ routine_hero.value }}</strong><span>{{ routine_hero.completed }}/{{ routine_hero.opportunities }} opportunities</span></div>
-              <div class="routine-comparisons"><span v-for="(change, index) in [routine_hero.previous, routine_hero.yearAgo]" :key="index" :style="{color: change?.color}">{{ change?.text }} <small>vs {{ index ? '52 weeks ago' : 'last week' }}</small></span></div>
+          <section class="routine-hero report-section" aria-labelledby="routine-heading">
+            <h3 id="routine-heading">Routine completion</h3>
+            <div class="routine-hero-columns"><div>
+              <div class="routine-score"><strong>{{ weeklyReading(routine_hero.value) }}</strong><WeeklyChange :delta="routine_hero.previous" /></div>
+              <p>{{ routine_hero.completed }}/{{ routine_hero.opportunities }} opportunities</p>
               <div v-if="routine_hero.days.length" class="routine-days"><div v-for="day in routine_hero.days" :key="day.label"><span>{{ day.label }}</span><div class="routine-track"><span :style="{width: day.width + '%', backgroundColor: day.status.color}"></span></div><strong>{{ day.value }}</strong></div></div>
-              </div><div><h4 v-if="routine_hero.watchouts.length">Needs attention</h4>
-              <div class="routine-attention-list"><div v-for="routine in routine_hero.watchouts" :key="routine.name" class="routine-attention"><strong>{{ routine.name }}</strong><span>{{ routine.value }}</span></div></div>
-              </div></div><p v-if="!routine_hero.opportunities" class="empty-note">No active routine opportunities this week.</p>
-            </section>
-            <section class="detail-section">
-              <div class="section-heading"><h3>Your week at a glance</h3></div>
-              <div v-if="visual" class="weekly-highlights"><article v-for="card in average_cards" :key="card.key" class="weekly-highlight"><span>{{ card.label }}</span><strong :style="{color: card.key === 'weight' ? undefined : card.status.color}">{{ card.value }}</strong><small>{{ card.detail }}</small><span class="review-status" :style="{color: card.status.color}">{{ card.key === 'weight' ? body_fat_status_label(card.status.label) : card.status.label }}</span><small v-for="(change, index) in [card.previous, card.yearAgo]" :key="index" :style="{color: change.color}">{{ change.text }} · vs {{ index ? '52 weeks ago' : 'last week' }}</small></article></div>
-              <div v-else-if="detail.presentation" class="weekly-highlights"><article v-for="highlight in detail.presentation.highlights.filter(row => !['records', 'routines'].includes(row.key))" :key="highlight.key" class="weekly-highlight"><span>{{ highlight.label }}</span><strong>{{ highlight.value }}</strong><small>{{ highlight.comparison }}</small><small>{{ highlight.coverage }}</small></article></div>
-              <Button label="Explore measurements" icon="pi pi-arrow-right" class="p-button-outlined p-button-sm section-link" @click="open_measurements('body')" />
-            </section>
-            <section v-if="visual" class="detail-section"><div class="section-heading"><h3>Outcome readings</h3><span>{{ outcome_window(detail) }} · selected measurements</span></div><div class="weekly-highlights weekend-readings"><article v-for="card in weekend_cards" :key="card.key" class="weekly-highlight"><span>{{ card.label }}</span><strong :style="{color: card.key === 'weekendWeight' ? undefined : card.status.color}">{{ card.value }}</strong><small>{{ card.detail }}</small><span class="review-status" :style="{color: card.status.color}">{{ card.key === 'weekendWeight' ? body_fat_status_label(card.status.label) : card.status.label }}</span><small v-for="(change, index) in [card.previous, card.yearAgo]" :key="index" :style="{color: change.color}">{{ change.text }} · vs {{ index ? '52 weeks ago' : 'last week' }}</small></article></div></section>
-            <section class="detail-section"><div class="section-heading"><h3>Workout activity</h3><Button label="Training details" class="p-button-text p-button-sm" @click="open_measurements('training')" /></div><p v-if="workout_targets_missing" class="comparison-caption">Workout targets weren’t saved with this review.</p><WeeklyMetricTable label="Workout activity overview" :periods="comparison_periods" :rows="workout_table_rows.filter(row => row.label !== 'Total sessions')" /></section>
-            <section class="detail-section"><div class="section-heading"><h3>Nutrition</h3><Button label="Comparisons & details" class="p-button-text p-button-sm" @click="open_measurements('nutrition')" /></div><WeeklyMetricTable label="Nutrition daily averages" :periods="comparison_periods" :rows="nutrition_table_rows" compactCurrent><template #target="{row}"><Button v-if="row.key === 'omega3'" label="View references" class="p-button-text p-button-sm" @click="open_omega_references" /><span v-else>{{ row.cells[0].target || 'Not available' }}</span></template></WeeklyMetricTable></section>
-            <section class="detail-section reflection-teaser"><h3>{{ detail.reflection?.title || 'Weekly reflection' }}</h3><p>{{ detail.reflection?.summary || 'Review your saved evidence and choose next-week priorities.' }}</p><Button label="Reflection & actions" class="p-button-outlined" @click="review_tab = 'reflection'" /></section>
-          </TabPanel>
-          <TabPanel header="Measurements" :headerProps="{'data-index': 1}">
-            <ScrollableTabView ref="measurementTabs" v-model:activeIndex="measurement_index" scrollable selectOnFocus :pt="{nav: {'aria-label': 'Measurement groups'}}">
-            <TabPanel v-for="(tab, index) in measurement_tabs" :key="tab.key" :header="tab.label" :headerProps="{'data-index': index}">
-              <p class="comparison-caption">{{ weekdayRange(detail.periodStart, detail.fridayDate) }} averages · changes show this week minus each comparison period.</p>
-              <template v-if="tab.key === 'body'">
-                <WeeklyMetricTable label="Weekly recorded metrics" :periods="comparison_periods" :rows="measurement_groups.body" />
-        <section class="detail-section">
-          <h4 class="outcome-heading">Selected outcome readings</h4>
-          <p class="comparison-caption">{{ outcome_window(detail) }}</p>
-          <div class="outcome-grid">
+            </div><div v-if="routine_hero.watchouts.length">
+              <h4>Needs attention</h4>
+              <div class="routine-attention-list"><div v-for="entry in routine_hero.watchouts" :key="entry.name" class="routine-attention"><strong>{{ entry.name }}</strong><span>{{ entry.value }}</span></div></div>
+            </div></div>
+            <p v-if="!routine_hero.opportunities" class="empty-note">No active routine opportunities this week.</p>
+            <details class="report-details"><summary class="detail-section-summary"><strong>Routine details</strong></summary>
+              <p>{{ comparison_periods[1].description }} · {{ routine_baselines[0] }}</p>
+              <p>{{ comparison_periods[2].description }} · {{ routine_baselines[1] }} · <span :style="{color: routine_hero.yearAgo?.color}">{{ routine_hero.yearAgo?.text ? routine_hero.yearAgo.text + ' vs 52 weeks ago' : 'No 52-week comparison' }}</span></p>
+              <h4>Daily routines</h4><div class="routine-search"><label for="weekly-routine-search">Find a routine</label><InputText id="weekly-routine-search" v-model="routine_search" placeholder="Find a routine" /></div>
+                <div v-if="filtered_routines.length" class="routine-list"><div v-for="routine in filtered_routines" :key="routine.name" class="routine-item" :class="{'routine-item--watch': Number(routine.percentage) < 60}"><strong>{{ routine.name }}</strong><div class="routine-track"><span :style="{width: routine.percentage + '%'}"></span></div><span>{{ routine.completedDays }}/{{ routine.eligibleDays }} days · {{ Number(routine.percentage).toFixed(0) }}%</span><span v-if="Number(routine.percentage) < 60" class="watch-label">Below 60%</span></div></div><p v-else class="empty-note">{{ routine_search ? 'No matching routines.' : 'No active routine opportunities this week.' }}</p>
+              <section v-if="detail.snapshot.weeklyRoutines" class="detail-section">
+                <h4>Weekly routines</h4><p class="comparison-caption">Opportunities in the saved planning period</p>
+                <div v-if="detail.snapshot.weeklyRoutines.length" class="routine-list">
+                  <div v-for="routine in detail.snapshot.weeklyRoutines" :key="routine.name" class="routine-item">
+                    <strong>{{ routine.name }}</strong>
+                    <span>{{ routine.completedWeeks }}/{{ routine.eligibleWeeks }} weeks · {{ Number(routine.percentage).toFixed(0) }}%</span>
+                    <span v-if="routine.checkinDates.length">Recorded {{ routine.checkinDates.map(format_date).join(', ') }}</span>
+                  </div>
+                </div>
+                <p v-else class="empty-note">No active weekly routines.</p>
+              </section>
+            </details>
+          </section>
+
+          <section class="detail-section report-section" aria-labelledby="glance-heading">
+            <h3 id="glance-heading">Your week at a glance</h3>
+            <p v-if="visual?.goalsLabel" class="comparison-caption">{{ visual.goalsLabel }}</p>
+            <div class="weekly-highlights">
+              <article v-for="card in average_cards" :key="card.key" class="weekly-highlight">
+                <h4>{{ card.label }}</h4>
+                <div class="highlight-reading"><strong :style="{color: card.key === 'weight' ? undefined : card.status?.color}">{{ weeklyReading(card.value) }}</strong><WeeklyChange :delta="card.previous" /></div>
+                <small>{{ card.detail }}</small>
+                <span v-if="card.status && card.status.label !== card.value" class="review-status" :style="{color: card.status.color}">{{ card.key === 'weight' ? body_fat_status_label(card.status.label) : card.status.label }}</span>
+              </article>
+            </div>
+            <h4 class="outcome-heading">Selected outcome readings</h4>
+            <p class="comparison-caption">{{ outcome_window(detail) }}</p>
+            <div v-if="weekend_cards.length" class="weekly-highlights weekend-readings">
+              <article v-for="card in weekend_cards" :key="card.key" class="weekly-highlight">
+                <h4>{{ card.label }}</h4><div class="highlight-reading"><strong>{{ weeklyReading(card.value) }}</strong><WeeklyChange :delta="card.previous" /></div>
+                <small>{{ card.detail }}</small>
+                <span v-if="card.status && card.status.label !== card.value" :style="{color: card.status.color}">{{ card.key === 'weekendWeight' ? body_fat_status_label(card.status.label) : card.status.label }}</span>
+              </article>
+            </div>
+            <template v-else><div class="outcome-grid">
             <article class="outcome-item">
               <span>Weight</span>
-              <strong>{{ outcome_weight(detail.snapshot.outcomes.weight) }}</strong><small v-if="outcome_status(detail.snapshot.outcomes.weight?.fatPercentage, 'bodyFat')" :style="{color: outcome_status(detail.snapshot.outcomes.weight?.fatPercentage, 'bodyFat').color}">{{ body_fat_status_label(outcome_status(detail.snapshot.outcomes.weight?.fatPercentage, 'bodyFat').label) }}</small>
+              <div class="highlight-reading"><strong>{{ outcome_weight(detail.snapshot.outcomes.weight) }}</strong><WeeklyChange /></div><small v-if="outcome_status(detail.snapshot.outcomes.weight?.fatPercentage, 'bodyFat')" :style="{color: outcome_status(detail.snapshot.outcomes.weight?.fatPercentage, 'bodyFat').color}">{{ body_fat_status_label(outcome_status(detail.snapshot.outcomes.weight?.fatPercentage, 'bodyFat').label) }}</small>
               <small v-if="detail.snapshot.outcomes.weight">
                 {{ body_composition(detail.snapshot.outcomes.weight) }}
               </small>
             </article>
             <article class="outcome-item">
               <span>Blood pressure</span>
-              <strong>{{ outcome_blood_pressure(detail.snapshot.outcomes.bloodPressure) }}</strong><small v-if="outcome_status(detail.snapshot.outcomes.bloodPressure, 'pressure')" :style="{color: outcome_status(detail.snapshot.outcomes.bloodPressure, 'pressure').color}">{{ outcome_status(detail.snapshot.outcomes.bloodPressure, 'pressure').label }}</small>
+              <div class="highlight-reading"><strong>{{ outcome_blood_pressure(detail.snapshot.outcomes.bloodPressure) }}</strong><WeeklyChange /></div><small v-if="outcome_status(detail.snapshot.outcomes.bloodPressure, 'pressure')" :style="{color: outcome_status(detail.snapshot.outcomes.bloodPressure, 'pressure').color}">{{ outcome_status(detail.snapshot.outcomes.bloodPressure, 'pressure').label }}</small>
             </article>
-          </div>
-        </section>
-
-
+          </div></template>
+            <details class="report-details"><summary class="detail-section-summary"><strong>Measurement details</strong></summary>
+              <template v-if="visual"><h4>Overview changes vs 52 weeks ago</h4><p class="comparison-caption">{{ comparison_periods[2].dates }}</p>
+                <ul class="overview-history"><li v-for="card in visual.overview" :key="card.key">{{ card.label }} · <span :style="{color: card.yearAgo?.color}">{{ card.yearAgo?.text || 'Not available' }}</span></li></ul>
               </template>
-              <template v-else-if="tab.key === 'sleep'"><WeeklyMetricTable label="Sleep and mood measurements" :periods="comparison_periods" :rows="measurement_groups.sleep" /></template>
-              <template v-else-if="tab.key === 'training'">
-                <h3>Workout activity</h3><p v-if="workout_targets_missing" class="comparison-caption">Workout targets weren’t saved with this review.</p><WeeklyMetricTable label="Weekly workout activity" group="Workout activity" :periods="comparison_periods" :rows="workout_table_rows" />
-                <WeeklyMetricTable label="Workout measurements" :periods="comparison_periods" :rows="measurement_groups.training" />
-        <section class="detail-section">
-          <h3>Back pain</h3><h4>Check-ins and episodes</h4>
-          <p v-if="!detail.snapshot.backPain" class="empty-note">Back-pain details were not included in this saved snapshot.</p>
-          <p v-else-if="detail.snapshot.backPain.checkInCount === 0" class="empty-note">No back-pain check-ins recorded.</p>
-          <template v-else>
-            <p>{{ detail.snapshot.backPain.checkInCount }} check-ins · {{ detail.snapshot.backPain.episodeCount }} pain episodes across {{ detail.snapshot.backPain.painDayCount }} days</p>
-            <dl class="back-pain-breakdown">
-              <template v-for="group in back_pain_groups" :key="group.label">
-                <div v-if="group.entries.length"><dt>{{ group.label }}</dt><dd>{{ group.entries.join(' · ') }}</dd></div>
-              </template>
+              <h4>Body and blood pressure</h4>
+              <p v-if="weekend_cards.length && detail.snapshot.outcomes.weight" class="comparison-caption">Follow-up body composition · {{ format_date(detail.snapshot.outcomes.weight.measuredDate) }} · {{ body_composition(detail.snapshot.outcomes.weight) }}</p>
+              <WeeklyMetricTable label="Weekly recorded metrics" :periods="comparison_periods" :rows="measurement_groups.body" />
+              <h4>Sleep and mood</h4>
+              <WeeklyMetricTable label="Sleep and mood measurements" :periods="comparison_periods" :rows="measurement_groups.sleep" />
+              <WeeklyMetricTable label="Other weekly metrics" :periods="comparison_periods" :rows="measurement_groups.other" />
+              <h4>Personal records <small>{{ detail.snapshot.personalRecords.length }} new</small></h4>
+              <ul v-if="detail.snapshot.personalRecords.length" class="record-list">
+                <li v-for="record in detail.snapshot.personalRecords" :key="`${record.label}-${record.subjectLabel}-${record.date}`">
+                  <strong>{{ record.label }}<span v-if="record.subjectLabel"> — {{ record.subjectLabel }}</span></strong><span>{{ format_record_value(record.value, record.unit) }} · {{ format_date(record.date) }}</span>
+                </li>
+              </ul>
+              <p v-else class="empty-note">No new personal records this week.</p>
+            </details>
+          </section>
+
+          <section class="detail-section report-section" aria-labelledby="workout-heading">
+            <h3 id="workout-heading">Workout activity</h3>
+            <p v-if="workout_targets_missing" class="comparison-caption">Workout targets weren’t saved with this review.</p>
+            <WeeklyMetricTable label="Weekly workout activity" :periods="comparison_periods" :rows="workout_table_rows" />
+            <details class="report-details"><summary class="detail-section-summary"><strong>Workout details</strong></summary>
+              <ul v-if="visual?.workoutTargetNotes?.length" class="workout-target-notes"><li v-for="note in visual.workoutTargetNotes" :key="note">{{ note }}</li></ul>
+              <WeeklyMetricTable label="Workout measurements" :periods="comparison_periods" :rows="measurement_groups.training" />
+              <h4>Back pain</h4><p class="comparison-caption">Check-ins and episodes</p>
+              <p v-if="!detail.snapshot.backPain" class="empty-note">Back-pain details were not included in this saved snapshot.</p>
+              <p v-else-if="detail.snapshot.backPain.checkInCount === 0" class="empty-note">No back-pain check-ins recorded.</p>
+              <template v-else>
+                <p>{{ detail.snapshot.backPain.checkInCount }} check-ins · {{ detail.snapshot.backPain.episodeCount }} pain episodes across {{ detail.snapshot.backPain.painDayCount }} days</p>
+                <dl class="back-pain-breakdown">
+                  <template v-for="group in back_pain_groups" :key="group.label">
+                    <div v-if="group.entries.length"><dt>{{ group.label }}</dt><dd>{{ group.entries.join(' · ') }}</dd></div>
+                  </template>
             </dl>
           </template>
-        </section>
+            </details>
+          </section>
 
+          <section class="detail-section report-section" aria-labelledby="nutrition-heading">
+            <h3 id="nutrition-heading">Nutrition</h3>
+            <p v-if="!detail.snapshot.nutrition" class="empty-note">Nutrition details were not included in this saved snapshot.</p>
+            <WeeklyMetricTable label="Nutrition daily averages" :periods="comparison_periods" :rows="nutrition_table_rows" compactCurrent>
+              <template #target="{row}"><Button v-if="row.key === 'omega3' && visual?.nutrition.references?.length" label="View references" class="p-button-text p-button-sm" @click="show_omega_references" /><span v-else>{{ row.cells[0].target || 'Not available' }}</span></template>
+            </WeeklyMetricTable>
+            <details v-if="visual?.nutrition.references?.length" ref="omegaReferences" class="report-details"><summary class="detail-section-summary"><strong>Omega-3 references</strong></summary>
+              <WeeklyMetricTable label="Omega-3 references" :periods="comparison_periods" :rows="omega_reference_rows" />
+            </details>
+            <details class="report-details"><summary class="detail-section-summary"><strong>Targets, coverage &amp; estimates</strong></summary>
+              <p class="comparison-caption">{{ visual?.nutrition.note || 'Current targets captured when saved' }}</p>
+              <WeeklyMetricTable label="Weekly calories" :periods="comparison_periods" :rows="[measurement_groups.calories]" />
+            </details>
+          </section>
 
-              </template>
-              <template v-else-if="tab.key === 'nutrition'">
-                <h3>Nutrition · daily averages</h3>
-                <WeeklyMetricTable label="Weekly calories" :periods="comparison_periods" :rows="[measurement_groups.calories]" />
-                <WeeklyMetricTable label="Weekly nutrition evidence" :periods="comparison_periods" :rows="nutrition_table_rows"><template #cell="{row, index}"><Button v-if="row.key === 'omega3' && index === 0" label="View references" class="p-button-text p-button-sm" @click="show_omega_references" /></template></WeeklyMetricTable>
-                <details v-if="visual?.nutrition.references?.length" ref="omegaReferences" class="detail-section"><summary class="detail-section-summary"><strong>Omega-3 references</strong></summary><WeeklyMetricTable label="Omega-3 references" :periods="comparison_periods" :rows="omega_reference_rows" /></details>
-                <details class="detail-section"><summary class="detail-section-summary"><strong>Targets, coverage & estimates</strong></summary><p class="comparison-caption">{{ visual?.nutrition.note || 'Current targets captured when saved' }}</p><p v-if="!detail.snapshot.nutrition" class="empty-note">Nutrition details were not included in this saved snapshot.</p><p v-for="row in visual?.nutrition.rows || []" :key="row.key">{{ row.label }} · {{ row.coverage }}</p></details>
-              </template>
-              <template v-else-if="tab.key === 'routines'">
-                <h3>Daily routines</h3><div class="routine-search"><label for="weekly-routine-search">Find a routine</label><InputText id="weekly-routine-search" v-model="routine_search" placeholder="Find a routine" /></div>
-                <div v-if="filtered_routines.length" class="routine-list"><div v-for="routine in filtered_routines" :key="routine.name" class="routine-item" :class="{'routine-item--watch': Number(routine.percentage) < 60}"><strong>{{ routine.name }}</strong><div class="routine-track"><span :style="{width: routine.percentage + '%'}"></span></div><span>{{ routine.completedDays }}/{{ routine.eligibleDays }} days · {{ Number(routine.percentage).toFixed(0) }}%</span><span v-if="Number(routine.percentage) < 60" class="watch-label">Below 60%</span></div></div><p v-else class="empty-note">{{ routine_search ? 'No matching routines.' : 'No active routine opportunities this week.' }}</p>
-        <section v-if="detail.snapshot.weeklyRoutines" class="detail-section">
-          <h3>Weekly routines</h3><p class="comparison-caption">Opportunities in the saved planning period</p>
-          <div v-if="detail.snapshot.weeklyRoutines.length" class="routine-list">
-            <div v-for="routine in detail.snapshot.weeklyRoutines" :key="routine.name" class="routine-item">
-              <strong>{{ routine.name }}</strong>
-              <span>{{ routine.completedWeeks }}/{{ routine.eligibleWeeks }} weeks · {{ Number(routine.percentage).toFixed(0) }}%</span>
-              <span v-if="routine.checkinDates.length">Recorded {{ routine.checkinDates.map(format_date).join(', ') }}</span>
+          <section class="weekly-reflection report-section" aria-labelledby="reflection-heading">
+            <h3 id="reflection-heading">Weekly reflection</h3>
+            <header class="section-heading"><h4>{{ detail.reflection?.title || 'No reflection saved yet' }}</h4><span v-if="detail.reflection" class="saved-label">Saved {{ format_timestamp(detail.reflection.generatedAt) }}</span></header>
+            <p v-if="detail.reflection" class="reflection-summary">{{ detail.reflection.summary }}</p>
+            <p v-else-if="archive.actionConfigured" class="empty-note">Ask the Coach to review this saved snapshot. The reflection is stored separately from daily reflections.</p>
+            <p v-else class="empty-note">Weekly reflection Actions are not configured yet. This saved snapshot remains available for review.</p>
+            <WarningReview v-if="detail.reflection" :review="detail.reflection.warningReview" />
+            <details v-if="detail.reflection" class="reflection-details">
+              <summary class="detail-section-summary"><strong>Reflection details</strong></summary>
+              <div class="reflection-sections">
+                <article v-for="section in reflection_sections" :key="section.title" class="reflection-section">
+                  <h4>{{ section.title }}</h4>
+                  <p>{{ section.content.summary }}</p>
+                </article>
+              </div>
+            </details>
+            <div class="reflection-actions action-group">
+              <Button :label="detail.reflection ? 'Update reflection' : 'Add reflection'"
+                      icon="chatgpt-icon"
+                      :pt="{icon: {'aria-hidden': true}}"
+                      :disabled="!archive.actionConfigured"
+                      @click="open_coach" />
+              <ActionButton label="Refresh reflection" busyLabel="Refreshing…" icon="pi pi-refresh" class="p-button-outlined" :action="refresh_summary" />
             </div>
-          </div>
-          <p v-else class="empty-note">No active weekly routines.</p>
-        </section>
-
-
-              </template>
-              <template v-else><h3>Other recorded metrics</h3><WeeklyMetricTable label="Other weekly metrics" :periods="comparison_periods" :rows="other_table_rows" /></template>
-            </TabPanel>
-            </ScrollableTabView>
-          </TabPanel>
-          <TabPanel header="Reflection &amp; actions" :headerProps="{'data-index': 2}">
-        <section class="weekly-reflection">
-          <header class="section-heading"><div><div class="weekly-kicker">Weekly reflection</div><h3>{{ detail.reflection ? detail.reflection.title : 'No reflection saved yet' }}</h3></div><span v-if="detail.reflection" class="saved-label">Saved {{ format_timestamp(detail.reflection.generatedAt) }}</span></header>
-          <p v-if="detail.reflection" class="reflection-summary">{{ detail.reflection.summary }}</p>
-          <p v-else-if="archive.actionConfigured" class="empty-note">Ask the Coach to review this saved snapshot. The reflection is stored separately from daily reflections.</p>
-          <p v-else class="empty-note">Weekly reflection Actions are not configured yet. This saved snapshot remains available for review.</p>
-          <WarningReview v-if="detail.reflection" :review="detail.reflection.warningReview" />
-          <details v-if="detail.reflection" class="reflection-details">
-            <summary class="detail-section-summary"><strong>Reflection details</strong></summary>
-            <div class="reflection-sections">
-              <article v-for="section in reflection_sections" :key="section.title" class="reflection-section">
-                <h4>{{ section.title }}</h4>
-                <p>{{ section.content.summary }}</p>
-              </article>
-            </div>
-          </details>
-          <div class="reflection-actions action-group">
-            <Button :label="detail.reflection ? 'Update reflection' : 'Add reflection'"
-                    icon="chatgpt-icon"
-                    :pt="{icon: {'aria-hidden': true}}"
-                    :disabled="!archive.actionConfigured"
-                    @click="open_coach" />
-            <ActionButton label="Refresh reflection" busyLabel="Refreshing…" icon="pi pi-refresh" class="p-button-outlined" :action="refresh_summary" />
-          </div>
-        </section>
-
-
-            <section v-if="review_tab === 'reflection'" class="detail-section" aria-label="Current actions"><DashboardActions :key="actions_revision" :date="actions_date" readOnly showAll /></section>
-            <section class="detail-section"><h3>Next-week priorities</h3><p v-if="!priority_actions.length" class="empty-note">No next-week priorities in this saved report yet.</p><article v-for="action in priority_actions" :key="action.sourceKey" class="weekly-recommendation"><h4>{{ action.wording }}</h4><p>{{ action.provenance.join(' · ') }}</p><router-link :to="{path: '/actions', query: {source: action.sourceKey}}" class="p-button p-component p-button-outlined recommendation-link">Activate action</router-link></article>
-              <details v-if="remaining_actions.length" class="more-recommendations"><summary class="detail-section-summary"><strong>More recommendations · {{ remaining_actions.length }}</strong></summary><article v-for="action in remaining_actions" :key="action.sourceKey" class="weekly-recommendation"><h4>{{ action.wording }}</h4><p>{{ action.provenance.join(' · ') }}</p><router-link :to="{path: '/actions', query: {source: action.sourceKey}}" class="p-button p-component p-button-outlined recommendation-link">Activate action</router-link></article></details>
+            <section class="detail-section" aria-label="Current actions"><DashboardActions :key="actions_revision" :date="actions_date" readOnly showAll /></section>
+            <section class="detail-section"><h4>Next-week priorities</h4><p v-if="!priority_actions.length" class="empty-note">No next-week priorities in this saved report yet.</p><article v-for="action in priority_actions" :key="action.sourceKey" class="weekly-recommendation"><h5>{{ action.wording }}</h5><p>{{ action.provenance.join(' · ') }}</p><router-link :to="{path: '/actions', query: {source: action.sourceKey}}" class="p-button p-component p-button-outlined recommendation-link">Activate action</router-link></article>
+              <details v-if="remaining_actions.length" class="more-recommendations"><summary class="detail-section-summary"><strong>More recommendations · {{ remaining_actions.length }}</strong></summary><article v-for="action in remaining_actions" :key="action.sourceKey" class="weekly-recommendation"><h5>{{ action.wording }}</h5><p>{{ action.provenance.join(' · ') }}</p><router-link :to="{path: '/actions', query: {source: action.sourceKey}}" class="p-button p-component p-button-outlined recommendation-link">Activate action</router-link></article></details>
             </section>
-        <details class="detail-section">
-          <summary class="detail-section-summary"><span class="weekly-kicker">Goal context</span><strong>Plan evidence</strong></summary>
-          <p v-if="detail.snapshot.goalEvidence.available">{{ detail.snapshot.goalEvidence.goal }}<span v-if="detail.snapshot.goalEvidence.startDate"> · Started {{ format_date(detail.snapshot.goalEvidence.startDate) }}</span><span v-if="detail.snapshot.goalEvidence.reviewDate"> · Review {{ format_date(detail.snapshot.goalEvidence.reviewDate) }}</span></p>
-          <p v-else class="empty-note">{{ detail.snapshot.goalEvidence.unavailableReason }}</p>
-        </details>
-
-        <section class="detail-section">
-          <h3>Personal records <small v-if="detail.presentation">{{ detail.snapshot.personalRecords.length }} new</small></h3>
-          <ul v-if="detail.snapshot.personalRecords.length" class="record-list">
-            <li v-for="record in detail.snapshot.personalRecords" :key="`${record.label}-${record.subjectLabel}-${record.date}`">
-              <strong>{{ record.label }}<span v-if="record.subjectLabel"> — {{ record.subjectLabel }}</span></strong><span>{{ format_record_value(record.value, record.unit) }} · {{ format_date(record.date) }}</span>
-            </li>
-          </ul>
-          <p v-else class="empty-note">No new personal records this week.</p>
-        </section>
-
-
-          </TabPanel>
-          </ScrollableTabView>
+            <details class="detail-section">
+              <summary class="detail-section-summary"><strong>Plan evidence</strong></summary>
+              <p v-if="detail.snapshot.goalEvidence.available">{{ detail.snapshot.goalEvidence.goal }}<span v-if="detail.snapshot.goalEvidence.startDate"> · Started {{ format_date(detail.snapshot.goalEvidence.startDate) }}</span><span v-if="detail.snapshot.goalEvidence.reviewDate"> · Review {{ format_date(detail.snapshot.goalEvidence.reviewDate) }}</span></p>
+              <p v-else class="empty-note">{{ detail.snapshot.goalEvidence.unavailableReason }}</p>
+            </details>
+          </section>
         </div>
       </section>
 
@@ -273,20 +280,18 @@ import {openCoach} from '@/services/CoachService';
 import {nextTick} from 'vue';
 import Paginator from 'primevue/paginator';
 import WarningReview from './WarningReview.vue';
-import ScrollableTabView from './ScrollableTabView.vue';
+import WeeklyChange from './WeeklyChange.vue';
 import DashboardActions from './DashboardActions.vue';
 import {actionToday} from '@/services/ActionService';
 import WeeklyMetricTable from './WeeklyMetricTable.vue';
-import {weeklyMeasurementGroups, visualTableRows, weeklyClassification} from '@/model/WeeklyReview';
+import {weeklyMeasurementGroups, visualTableRows, weeklyClassification, weeklyReading, legacyNutritionRows} from '@/model/WeeklyReview';
 
 export default {
   name: 'WeeklySummaries',
-  components: {Paginator, WarningReview, ScrollableTabView, DashboardActions, WeeklyMetricTable},
+  components: {Paginator, WarningReview, WeeklyChange, DashboardActions, WeeklyMetricTable},
   data() {
     return {
-      review_tab: 'overview', measurement_tab: 'body', routine_search: '', actions_date: actionToday(), actions_revision: 0,
-      review_tabs: [{key: 'overview', label: 'Overview'}, {key: 'measurements', label: 'Measurements'}, {key: 'reflection', label: 'Reflection & actions'}],
-      measurement_tabs: [{key: 'body', label: 'Body & pressure'}, {key: 'sleep', label: 'Sleep & mood'}, {key: 'training', label: 'Training & back pain'}, {key: 'nutrition', label: 'Nutrition'}, {key: 'routines', label: 'Routines'}, {key: 'other', label: 'Other metrics'}],
+      routine_search: '', actions_date: actionToday(), actions_revision: 0,
       archive: null,
       preview: null,
       detail: null,
@@ -297,27 +302,44 @@ export default {
     };
   },
   watch: {
-    review_tab(value) { if (value === 'reflection') this.actions_date = actionToday(); },
     '$route.fullPath'() {
       if (['WeeklySummaries', 'WeeklySummaryDetail'].includes(this.$route.name)) this.load();
     }
   },
   computed: {
-    review_index: {get() { return this.review_tabs.findIndex(tab => tab.key === this.review_tab); }, set(index) { this.review_tab = this.review_tabs[index].key; }},
-    measurement_index: {get() { return this.measurement_tabs.findIndex(tab => tab.key === this.measurement_tab); }, set(index) { this.measurement_tab = this.measurement_tabs[index].key; }},
     workout_targets_missing() { return this.detail.snapshot.workoutTargets == null; },
-    average_cards() { return this.visual.overview.filter(card => !['weekendWeight', 'bloodPressure', 'weekendPressure'].includes(card.key)); },
-    weekend_cards() { return this.visual.overview.filter(card => ['weekendWeight', 'bloodPressure', 'weekendPressure'].includes(card.key)); },
+    average_cards() {
+      if (!this.visual) return this.legacy_average_cards;
+      return this.visual.overview.filter(card => !['weekendWeight', 'bloodPressure', 'weekendPressure'].includes(card.key)); },
+    weekend_cards() { return (this.visual?.overview || []).filter(card => ['weekendWeight', 'bloodPressure', 'weekendPressure'].includes(card.key)); },
     visual() { return this.detail?.presentation?.visualSummary; },
     measurement_groups() { return weeklyMeasurementGroups(this.detail.snapshot); },
     filtered_routines() { return this.detail.snapshot.routines.filter(row => row.name.toLowerCase().includes(this.routine_search.toLowerCase())); },
     priority_actions() { return (this.detail.presentation?.recommendations || []).filter(action => action.provenance.includes('Next week')).slice(0, 3); },
     remaining_actions() { const keys = new Set(this.priority_actions.map(action => action.sourceKey)); return (this.detail.presentation?.recommendations || []).filter(action => !keys.has(action.sourceKey)); },
+    legacy_average_cards() {
+      const highlights = this.detail.presentation?.highlights?.filter(row => !['records', 'routines'].includes(row.key));
+      if (highlights?.length) return highlights.map(row => ({...row, detail: row.coverage,
+        previous: /^[+−-]?\d/.test(row.comparison) ? {text: row.comparison.replace(/ vs (previous|last) week$/i, '')} : null}));
+      const rows = [this.measurement_groups.body[0], this.measurement_groups.sleep[0], this.measurement_groups.calories, this.measurement_groups.sleep.at(-1)];
+      return rows.map(row => ({label: row.label, key: row.label, value: [row.cells[0].value, row.cells[0].unit].filter(Boolean).join(' '),
+        previous: row.cells[1].delta, detail: row.cells[0].detail, status: row.cells[0].status}));
+    },
+    routine_baselines() {
+      return [this.detail.snapshot.progress.previousComparablePeriod, this.detail.snapshot.progress.yearAgoComparablePeriod].map(period => {
+        const completion = period.routineCompletion;
+        return completion.percentage == null ? 'No opportunities' : `${Math.round(completion.percentage)}% · ${completion.completed}/${completion.opportunities} opportunities`;
+      });
+    },
     routine_hero() {
       if (this.visual) return this.visual.routines;
       const progress = this.detail.snapshot.progress;
       const current = progress.currentPeriod.routineCompletion;
-      const change = period => ({text: current.percentage == null || period.routineCompletion.percentage == null ? 'Not available' : `${Number((current.percentage - period.routineCompletion.percentage).toFixed(1))} pp`});
+      const change = period => {
+        if (current.percentage == null || period.routineCompletion.percentage == null) return null;
+        const difference = Number((current.percentage - period.routineCompletion.percentage).toFixed(1));
+        return {text: `${difference > 0 ? '+' : ''}${difference} pp`, color: difference > 0 ? '#287d4b' : difference < 0 ? '#b33b35' : '#486277'};
+      };
       return {value: current.percentage == null ? 'Not available' : `${Math.round(current.percentage)}%`, completed: current.completed, opportunities: current.opportunities, days: [], previous: change(progress.previousComparablePeriod), yearAgo: change(progress.yearAgoComparablePeriod), watchouts: [...this.detail.snapshot.routines].filter(row => Number(row.percentage) < 60).sort((a, b) => a.percentage - b.percentage || a.name.localeCompare(b.name)).slice(0, 3).map(row => ({name: row.name, value: `${row.completedDays}/${row.eligibleDays} days · ${Math.round(row.percentage)}%`}))};
     },
     workout_table_rows() {
@@ -329,11 +351,10 @@ export default {
     },
     nutrition_table_rows() {
       if (this.visual) return visualTableRows(this.visual.nutrition.rows);
-      if (this.detail.presentation?.nutritionRows?.length) return this.detail.presentation.nutritionRows.map(row => ({label: row.label, cells: [row.current, row.previous, row.yearAgo].map(value => ({value}))}));
+      if (this.detail.presentation?.nutritionRows?.length) return legacyNutritionRows(this.detail.presentation.nutritionRows);
       return this.measurement_groups.nutrition;
     },
     omega_reference_rows() { return visualTableRows(this.visual.nutrition.references); },
-    other_table_rows() { return this.metric_rows.filter(row => ['Sickness', 'Wins and misses', 'Daily status completion', 'Routine completion'].includes(row.label)).map(row => ({label: row.label, cells: [row.current, row.previous, row.yearAgo].map(value => ({value}))})); },
     is_detail_page() {
       return Boolean(this.$route.params.fridayDate);
     },
@@ -368,21 +389,6 @@ export default {
         return {label, dates, description: `${label} · ${dates}`};
       });
     },
-    metric_rows() {
-      const progress = this.detail.snapshot.progress;
-      const periods = [progress.currentPeriod, progress.previousComparablePeriod, progress.yearAgoComparablePeriod];
-      const row = (label, read) => { const values = periods.map(read); return {label, current: values[0], previous: values[1], yearAgo: values[2]}; };
-      return [
-        row('Routine completion', period => period.routineCompletion.percentage == null ? 'No opportunities' : `${period.routineCompletion.completed}/${period.routineCompletion.opportunities} · ${Math.round(period.routineCompletion.percentage)}%`),
-        row('Sickness', period => {
-          const types = Object.entries(period.sicknessesByType || {}).map(([type, count]) => `${type}: ${count}`).join(', ');
-          const severities = Object.entries(period.sicknessesBySeverity || {}).map(([level, count]) => `${level}: ${count}`).join(', ');
-          return types ? `Types ${types}${severities ? ` · Severity ${severities}` : ''}` : 'No sicknesses recorded';
-        }),
-        row('Wins and misses', period => period.decisions.winRate == null ? 'No wins or misses recorded' : `${period.decisions.wins} wins · ${period.decisions.misses} misses · ${Math.round(period.decisions.winRate)}% wins`),
-        row('Daily status completion', period => period.dashboard == null ? 'Not recorded' : [['Routines', 'routinesPercentage'], ['Weight', 'weightPercentage'], ['Blood pressure', 'bloodPressurePercentage'], ['Flexibility', 'flexibilityPercentage'], ['Mind', 'mindPercentage']].map(([label, field]) => `${label} ${period.dashboard[field] == null ? 'not recorded' : `${Math.round(period.dashboard[field])}%`}`).join(' · '))
-      ];
-    },
     workout_rows() {
       if (!this.detail) return [];
       const {currentPeriod, previousComparablePeriod, yearAgoComparablePeriod} = this.detail.snapshot.progress;
@@ -393,7 +399,7 @@ export default {
       const partial = value => value.cardioDurationComplete === false ? ' · Partial coverage' : '';
       const format = (value, field) => {
         const count = value[field];
-        if (count == null) return 'Not available';
+        if (count == null) return 'Not recorded';
         return field === 'activeCardioSeconds' ? `${minutes(count)} min${partial(value)}` : `${count} ${count === 1 ? 'session' : 'sessions'}`;
       };
       const comparison = (baseline, field) => {
@@ -407,6 +413,7 @@ export default {
         return {value: format(baseline, field), delta: {text: change}, detail: field === 'activeCardioSeconds' && current.cardioDurationComplete === false ? 'Current week: Partial coverage' : null};
       };
       return [
+        ['Total sessions', 'workoutCount'],
         ['Strength sessions', 'strengthSessionCount'],
         ['Cardio sessions', 'cardioSessionCount'],
         ['Stretching sessions', 'stretchingSessionCount'],
@@ -429,11 +436,10 @@ export default {
     await this.load();
   },
   methods: {
+    weeklyReading,
     body_fat_status_label(label) { return /\bbody[ -]fat\b/i.test(label) ? label : `Body fat · ${label}`; },
     outcome_status(value, type) { return weeklyClassification(value, type, this.detail.snapshot.emailGoals?.rules, this.detail.snapshot.emailGoals); },
-    async open_measurements(tab) { this.measurement_tab = tab; this.review_tab = 'measurements'; await nextTick(); const header = this.$refs.measurementTabs.$el.querySelectorAll('[role=tab]')[this.measurement_index]; header.focus(); header.scrollIntoView({block: 'nearest', inline: 'center'}); },
-    async open_omega_references() { await this.open_measurements('nutrition'); await this.show_omega_references(); },
-    async show_omega_references() { await nextTick(); this.$refs.omegaReferences[0].open = true; this.$refs.omegaReferences[0].querySelector('summary').focus(); this.$refs.omegaReferences[0].scrollIntoView({block: 'center'}); },
+    async show_omega_references() { await nextTick(); this.$refs.omegaReferences.open = true; this.$refs.omegaReferences.querySelector('summary').focus(); this.$refs.omegaReferences.scrollIntoView({block: 'center'}); },
     async load() {
       this.loading = true;
       this.error = null;
@@ -457,7 +463,9 @@ export default {
       }
     },
     async load_detail(fridayDate) {
-      if (this.detail?.fridayDate !== fridayDate) { this.review_tab = 'overview'; this.measurement_tab = 'body'; this.routine_search = ''; }
+      if (this.detail?.fridayDate !== fridayDate) {
+        this.routine_search = '';
+      }
       this.detail = await weeklySummaryService.getSummary(fridayDate);
       if (this.is_detail_page) {
         await nextTick();
@@ -563,12 +571,10 @@ export default {
 
 <style scoped>
 .review-content { padding: 0 1rem 1rem; }
-/* Reserve the Nova overflow-arrow width when keyboard navigation scrolls a tab. */
-.review-content :deep(.p-tabview-nav-content) { scroll-padding-inline: 2.357rem; }
 .review-content .section-heading { margin-bottom: .75rem; }
 .review-content .detail-section, .review-content .weekly-reflection { padding: 1rem 0; }
 .review-content h3 { margin: .8rem 0; font-size: 1.1rem; }
-.routine-hero { padding: 1rem; margin-top: 1rem; border: 1px solid #cbdde9; border-radius: 4px; background: #f7fafc; }
+.routine-hero { padding: 1rem; margin-top: 1rem; border: 1px solid #cbdde9; border-radius: 4px; background: var(--card); }
 .routine-hero-columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.5rem; }
 .routine-hero-columns h4 { margin-top: .6rem; }
 .routine-score { display: flex; align-items: baseline; flex-wrap: wrap; gap: .75rem; margin: .6rem 0; }
@@ -605,6 +611,15 @@ export default {
 .weekly-recommendation h4 { margin: 0; }
 .weekly-recommendation p { color: #63717b; font-size: .85rem; }
 .recommendation-link { display: inline-flex; text-decoration: none; }
+
+.report-section > h3 { margin: 0 0 .65rem; font-size: 1.22rem; }
+.report-details { margin: .8rem 0 .25rem; border-top: 1px solid #dce6ee; }
+.report-details > summary { padding: .65rem 0; }
+.weekly-highlight h4 { margin: 0; font-weight: 600; }
+.highlight-reading { display: flex; flex-wrap: wrap; align-items: baseline; gap: .2rem .65rem; margin: .45rem 0; }
+.highlight-reading > strong { font-size: clamp(1.2rem, 3vw, 1.6rem); }
+.report-section .outcome-item { background: var(--card); border: 1px solid var(--line); }
+.report-section > .outcome-heading { margin-top: 1rem; }
 
 .weekly-page {
   --ink: #21313c;

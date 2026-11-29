@@ -77,12 +77,11 @@ public class WeeklySummaryMailSender {
         var routines = summary.routines();
         StringBuilder text = new StringBuilder()
             .append("Weight Control weekly summary\n")
-            .append(view.dateRange()).append("\n\n")
-            .append("Routine completion: ").append(routines.value()).append("\n")
+            .append(view.dateRange()).append("\n")
+            .append("Changes in parentheses are relative to last week, ").append(summary.periods().previous()).append(".\n\n")
+            .append("Routine completion: ").append(routines.value()).append(" ").append(routines.previous().plainText()).append("\n")
             .append(routines.completed()).append(" of ").append(routines.opportunities())
-            .append(" daily routine opportunities completed\n")
-            .append("vs last week: ").append(routines.previous().text()).append("\n")
-            .append("vs 52 weeks ago: ").append(routines.yearAgo().text()).append("\n");
+            .append(" daily routine opportunities completed\n");
         routines.days().forEach(day -> text.append(day.label()).append(": ").append(day.value()).append(" · "));
         text.append("\n");
         if (routines.watchoutCount() > 0) {
@@ -97,41 +96,26 @@ public class WeeklySummaryMailSender {
         }
         text.append("\nYour week at a glance\n").append(summary.goalsLabel()).append("\n\n");
         summary.overview().forEach(card -> {
-            text.append(card.label()).append(": ").append(card.value()).append("\n");
+            text.append(card.label()).append(": ").append(card.value()).append(" ").append(card.previous().plainText()).append("\n");
             if (card.showStatus()) text.append(card.status().label()).append(" · ");
-            text.append(card.detail());
-            if (!card.key().equals("weekendWeight") && !card.key().equals("bloodPressure")) {
-                text.append("\nvs last week: ").append(card.previous().text())
-                    .append("\nvs 52 weeks ago: ").append(card.yearAgo().text());
-            }
-            text.append("\n\n");
+            text.append(card.detail()).append("\n\n");
         });
         text.append("Workout activity\n")
-            .append("This week: ").append(summary.periods().current())
-            .append("\nLast week: ").append(summary.periods().previous())
-            .append("\n52 weeks ago: ").append(summary.periods().yearAgo()).append("\n")
-            .append("Mixed workouts count in each category; categories do not add up to total sessions.\n")
-            .append("Changes show this week minus the comparison week.\n\n");
+            .append("Mixed workouts count in each category; categories do not add up to total sessions.\n\n");
         if (view.workoutReviewDue() != null)
             text.append("Workout plan review due ").append(view.workoutReviewDue()).append(": ").append(view.workoutPlanUrl()).append("\n\n");
-        view.workoutTargetNotes().forEach(note -> text.append(note).append("\n"));
-        summary.workouts().forEach(row -> text.append(row.label()).append(": ").append(row.current()).append(workoutAssessment(row.status(), row.target()))
-            .append("\nLast week: ").append(row.previous()).append(workoutAssessment(row.previousStatus(), row.previousTarget())).append(" · Change: ").append(row.previousDelta().text())
-            .append("\n52 weeks ago: ").append(row.yearAgo()).append(workoutAssessment(row.yearAgoStatus(), row.yearAgoTarget())).append(" · Change: ").append(row.yearAgoDelta().text()).append("\n\n"));
-        text.append("Nutrition · daily averages\n")
-            .append("Available targets come from saved evidence. ≈ marks estimated values; partial coverage is shown beside the nutrient.\n\n");
+        summary.workouts().forEach(row -> text.append(row.label()).append(": ").append(row.current())
+            .append(" ").append(row.previousDelta().plainText()).append(workoutAssessment(row.status(), row.target())).append("\n"));
+        view.visualSummary().workoutTargetNotes().forEach(note -> text.append(note).append("\n"));
+        text.append("\nNutrition · daily averages\n")
+            .append("Available targets come from saved evidence. ≈ marks estimated values.\n\n");
         summary.nutrition().rows().forEach(row -> {
-            text.append(row.label()).append(": ").append(row.current());
+            text.append(row.label()).append(": ").append(row.current()).append(" ").append(row.previousDelta().plainText());
             if (!row.current().equals(row.status().label())) text.append(" · ").append(row.status().label());
-            text.append("\nSaved target: ").append(row.target()).append(" · ").append(row.coverage())
-                .append("\nLast week: ").append(row.previous()).append(" · Change: ").append(row.previousDelta().text())
-                .append(" · Target: ").append(row.previousTarget()).append("\n");
-            text.append("\n");
+            text.append("\nSaved target: ").append(row.target()).append(" · ").append(row.coverage()).append("\n\n");
         });
-        text.append(summary.nutrition().note()).append("\n\n");
-        if (summary.nutrition().hasYearAgo()) {
-            text.append("See the available 52-week nutrient comparison in the full report: ").append(view.appUrl()).append("\n\n");
-        }
+        text.append(summary.nutrition().note()).append("\n")
+            .append("View prior targets, coverage and 52-week comparisons: ").append(view.appUrl()).append("\n\n");
         if (summary.reflection() != null) {
             text.append("Weekly reflection: ").append(summary.reflection().title()).append("\n")
                 .append(summary.reflection().summary()).append("\n\n");

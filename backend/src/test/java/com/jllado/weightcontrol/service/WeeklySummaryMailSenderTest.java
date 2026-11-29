@@ -51,10 +51,14 @@ class WeeklySummaryMailSenderTest {
         for (String body : List.of(htmlContent(message), plainText(message))) {
             assertTrue(body.contains("Salt"));
             assertTrue(body.contains("At or above limit"));
-            assertTrue(body.contains("Goal met"));
+            assertTrue(body.contains("(+0.01 g)"));
+            assertTrue(body.contains("Away from goal"));
         }
-        assertTrue(htmlContent(message).contains("&lt; 5.00 g"));
-        assertTrue(plainText(message).contains("< 5.00 g"));
+        String html = htmlContent(message);
+        int saltStart = html.indexOf("id=\"nutrient-salt\"");
+        String saltRow = html.substring(saltStart, html.indexOf("</tr>", saltStart));
+        assertTrue(saltRow.contains("&lt; 5.00 g") && saltRow.contains("color:#c05621"));
+        assertTrue(plainText(message).contains("Salt: 5.00 g (+0.01 g) · Away from goal · At or above limit"));
         assertEquals(new BigDecimal("5"), frozen.nutrition().current().measures().getLast().target());
         var legacy = new WeeklySummaryEmailViewFactory().visualSummary(WeeklySummaryEmailFixtures.populated(), null);
         var salt = legacy.nutrition().rows().stream().filter(row -> row.key().equals("salt")).findFirst().orElseThrow();
@@ -63,7 +67,7 @@ class WeeklySummaryMailSenderTest {
     }
 
     @Test
-    void workoutEmailShowsEachPeriodsSavedTargetsStatusesAndColors() throws Exception {
+    void workoutEmailShowsWeeklyChangeBesideTheCurrentValueAndKeepsItsSavedGoal() throws Exception {
         ObjectMapper mapper = new ObjectMapper().findAndRegisterModules();
         ObjectNode json = mapper.valueToTree(WeeklySummaryEmailFixtures.populated());
         json.set("workoutTargets", mapper.valueToTree(new WeeklyWorkoutTargets(
@@ -74,21 +78,38 @@ class WeeklySummaryMailSenderTest {
         String html = htmlContent(message), text = plainText(message);
         for (String label : List.of("Total sessions", "Strength sessions", "Cardio sessions", "Stretching sessions", "Active cardio minutes")) {
             var cells = workoutCells(html, label);
-            assertEquals(3, cells.size(), label);
-            assertTrue(cells.get(0).contains("Goal met") && cells.get(0).contains("#2f855a"), label + " at target");
-            assertTrue(cells.get(1).contains("Below goal") && cells.get(1).contains("#c05621"), label + " below target");
-            assertTrue(cells.get(2).contains("Goal met") && cells.get(2).contains("#2f855a"), label + " above target");
+            assertEquals(1, cells.size(), label);
+            assertTrue(cells.getFirst().contains("Goal met") && cells.getFirst().contains("#2f855a"), label);
+            assertTrue(cells.getFirst().contains("#486277") && cells.getFirst().contains("(+"), label + " neutral weekly change");
         }
-        var minutes = workoutCells(html, "Active cardio minutes");
-        assertTrue(minutes.get(0).contains("≥ 91.50 min"));
-        assertTrue(minutes.get(1).contains("≥ 100.00 min"));
-        assertTrue(minutes.get(2).contains("≥ 60.00 min"));
-        assertTrue(text.contains("Active cardio minutes: 91.5 min · Goal met · Target: ≥ 91.50 min"));
-        assertTrue(text.contains("Last week: 90 min · Below goal · Target: ≥ 100.00 min"));
-        assertTrue(text.contains("52 weeks ago: 120 min · Goal met · Target: ≥ 60.00 min"));
+        var minutes = workoutCells(html, "Active cardio minutes").getFirst();
+        assertTrue(minutes.contains("91.5 min") && minutes.contains("(+1.5 min)") && minutes.contains("≥ 91.50 min"));
+        assertTrue(text.contains("Active cardio minutes: 91.5 min (+1.5 min) · Goal met · Target: ≥ 91.50 min"));
+        assertFalse(text.contains("Last week: 90 min"));
+        assertFalse(html.contains(">Last week</th>") || html.contains(">52 weeks ago</th>"));
         java.nio.file.Files.createDirectories(Path.of("build/test-artifacts"));
         java.nio.file.Files.writeString(Path.of("build/test-artifacts/weekly-workout-targets.html"), html);
         java.nio.file.Files.writeString(Path.of("build/test-artifacts/weekly-workout-targets.txt"), text);
+    }
+
+    @Test
+    void bothMailPartsKeepOverviewAndNutritionChangesWithTheirCurrentValues() throws Exception {
+        var message = renderWorkoutEmail(WeeklySummaryEmailFixtures.populated());
+        String html = htmlContent(message), text = plainText(message);
+        for (var example : List.of(List.of("57%", "(+7.1 pp)"), List.of("68.2 kg", "(-0.3 kg)"),
+                List.of("120/80 mm Hg", "(No weekly comparison)"), List.of("125.00 g", "(+5.00 g)"))) {
+            String value = java.util.regex.Pattern.quote(example.getFirst());
+            String change = java.util.regex.Pattern.quote(example.getLast());
+            assertTrue(java.util.regex.Pattern.compile(value + "</strong>\\s*<span[^>]*>" + change + "</span>").matcher(html).find(), example.toString());
+            assertTrue(text.contains(example.getFirst() + " " + example.getLast()), example.toString());
+        }
+        assertTrue(text.contains("Routine completion: 57% (+7.1 pp) · Toward goal"));
+        assertTrue(text.contains("Follow-up weight: 68.1 kg (No weekly comparison)"));
+        for (String body : List.of(html, text)) {
+            assertTrue(body.contains("Changes in parentheses are relative to last week"));
+            assertTrue(body.contains("View prior targets, coverage and 52-week comparisons"));
+            assertTrue(body.contains("Measured 24 October 2026"));
+        }
     }
 
     @Test
@@ -104,14 +125,9 @@ class WeeklySummaryMailSenderTest {
         String html = htmlContent(message), text = plainText(message);
         var minutes = workoutCells(html, "Active cardio minutes");
         assertTrue(minutes.get(0).contains("Partial coverage") && minutes.get(0).contains("Not available") && minutes.get(0).contains("#486277"));
-        assertTrue(minutes.get(1).contains("90 min") && minutes.get(1).contains("#486277"));
-        assertTrue(minutes.get(2).contains("0 min") && minutes.get(2).contains("Below goal") && minutes.get(2).contains("#c05621"));
-        assertTrue(text.contains("≥ 1.5 min · Partial coverage · Not available · Target: ≥ 100.00 min"));
-        assertTrue(text.contains("Last week: 90 min · Change:"));
-        for (String body : List.of(text, html)) {
-            assertEquals(1, occurrences(body, "Plan targets unavailable because plan evidence was not captured."));
-            assertFalse(body.contains("Plan unavailable"));
-        }
+        assertTrue(minutes.getFirst().contains("(No weekly comparison)"));
+        assertTrue(text.contains("≥ 1.5 min · Partial coverage (No weekly comparison) · Not available · Target: ≥ 100.00 min"));
+        assertFalse(text.contains("Last week: 90 min"));
         java.nio.file.Files.createDirectories(Path.of("build/test-artifacts"));
         java.nio.file.Files.writeString(Path.of("build/test-artifacts/weekly-workout-partial.html"), html);
     }
@@ -198,17 +214,17 @@ class WeeklySummaryMailSenderTest {
         }
         String html = htmlContent(message);
         int omegaRow = html.indexOf("id=\"nutrient-omega3\"");
-        int details = html.indexOf("<td colspan=\"4\" headers=\"nutrient-omega3\"", omegaRow);
+        int details = html.indexOf("<td colspan=\"3\" headers=\"nutrient-omega3\"", omegaRow);
         assertTrue(omegaRow >= 0 && details > omegaRow);
         String values = html.substring(omegaRow, details);
-        assertTrue(values.contains("Below goal") && values.contains("Change:"));
+        assertTrue(values.contains("Below goal") && values.contains("(0.00 mg)"));
         assertFalse(values.contains("EPA+DHA:"));
         String formTargets = html.substring(details, html.indexOf("</td>", details));
         assertTrue(formTargets.contains("This week · 17 Oct – 23 October 2026"));
-        assertTrue(formTargets.contains("Last week · 10 Oct – 16 October 2026"));
+        assertFalse(formTargets.contains("Last week"));
         assertTrue(formTargets.contains("EPA+DHA: ≈ 220 mg"));
-        assertEquals(2, occurrences(formTargets, "EPA+DHA:"));
-        assertEquals(2, occurrences(formTargets, "ALA:"));
+        assertEquals(1, occurrences(formTargets, "EPA+DHA:"));
+        assertEquals(1, occurrences(formTargets, "ALA:"));
     }
 
     private List<String> workoutCells(String html, String label) {
@@ -386,12 +402,12 @@ class WeeklySummaryMailSenderTest {
         message.saveChanges();
         String html = htmlContent(message);
         String text = plainText(message);
-        for (String value : List.of("Strength sessions", "Cardio sessions", "Stretching sessions", "Active cardio minutes", "≥ 1.5 min · Partial coverage", "0.5 min", "Not available", "52 weeks ago")) {
+        for (String value : List.of("Strength sessions", "Cardio sessions", "Stretching sessions", "Active cardio minutes", "≥ 1.5 min · Partial coverage", "No weekly comparison", "Not available", "52-week")) {
             assertTrue(html.contains(value), "HTML: " + value);
             assertTrue(text.contains(value), "Text: " + value);
         }
         assertTrue(!html.contains("Timed activity"));
-        assertTrue(text.contains("Strength sessions: 2\n"));
+        assertTrue(text.contains("Strength sessions: 2 (+1)"));
         assertEquals(3, occurrences(text, "Plan targets unavailable because plan evidence was not captured."));
         assertEquals(1, text.split("Total sessions:", -1).length - 1);
         java.nio.file.Files.createDirectories(Path.of("build/test-artifacts"));

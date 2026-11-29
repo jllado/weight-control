@@ -71,6 +71,23 @@ class WeeklySummaryVisualSummaryTest {
         assertTrue(view.goalsLabel().contains("Goals saved with report"));
         assertNull(view.reflection());
     }
+    @Test void overviewUsesSavedGoalsForCoveredSleepAndCaloriesAndKeepsIncompleteWeeksInformational() throws Exception {
+        ObjectNode json = mapper.valueToTree(WeeklySummaryEmailFixtures.populated());
+        var view = visual(mapper.treeToValue(json, WeeklySummarySnapshot.class));
+        assertEquals("Toward goal", view.overview().get(0).previous().goalMovement());
+        assertEquals("Toward goal", view.overview().get(1).previous().goalMovement());
+        assertNull(view.overview().get(1).yearAgo().goalMovement());
+        assertEquals(3, view.workoutTargetNotes().size());
+        for (var period : List.of(view.periods().current(), view.periods().previous(), view.periods().yearAgo())) {
+            assertTrue(view.workoutTargetNotes().stream().anyMatch(note -> note.startsWith(period)));
+        }
+        ((ObjectNode) json.at("/progress/currentPeriod/calories")).put("averageCalories", 2700);
+        ((ObjectNode) json.at("/progress/currentPeriod/sleep")).put("nightCount", 2);
+        view = visual(mapper.treeToValue(json, WeeklySummarySnapshot.class));
+        assertNull(view.overview().get(0).previous().goalMovement());
+        assertEquals("Away from goal", view.overview().get(1).previous().goalMovement());
+    }
+
     @Test void rawValuesDetermineStatusBeforeDisplayRounding() throws Exception {
         ObjectNode json = mapper.valueToTree(WeeklySummaryEmailFixtures.populated());
         ((ObjectNode) json.at("/progress/currentPeriod/sleep")).put("totalSleepSeconds",new BigDecimal("21599.99"));
@@ -175,6 +192,27 @@ class WeeklySummaryVisualSummaryTest {
         assertEquals(1,rows.get(5).coverage().split("Partial coverage",-1).length - 1);
         assertTrue(table.hasYearAgo());
     }
+    @Test void nutrientChangesNeedComparableGoalsAndCoverageToIndicateGoalMovement() throws Exception {
+        ObjectNode json = mapper.valueToTree(WeeklySummaryEmailFixtures.populated());
+        var previousProtein = (ObjectNode) json.at("/nutrition/previous/measures/0");
+        previousProtein.put("average", 110).put("target", 125);
+        ((ObjectNode) json.at("/nutrition/previous/measures/1")).put("target", 250);
+        ((ObjectNode) json.at("/nutrition/previous/measures/2")).put("average", 55);
+        ((ObjectNode) json.at("/nutrition/previous/measures/4")).put("average", 1050);
+        var rows = visual(mapper.treeToValue(json, WeeklySummarySnapshot.class)).nutrition().rows();
+        assertEquals(new WeeklySummaryEmailView.Delta("+15.00 g", "#2f855a", "Toward goal"), rows.get(0).previousDelta());
+        assertEquals(new WeeklySummaryEmailView.Delta("+10.00 g", "#c05621", "Away from goal"), rows.get(1).previousDelta());
+        assertEquals(new WeeklySummaryEmailView.Delta("+5.00 g", "#486277", null), rows.get(2).previousDelta());
+        assertEquals(new WeeklySummaryEmailView.Delta("+50.00 mg", "#486277", null), rows.get(4).previousDelta());
+        assertEquals("(No weekly comparison)", rows.get(5).previousDelta().inlineText());
+
+        var informational = new WeeklySummaryEmailView.Delta("+15.00 g", "#486277", null);
+        previousProtein.put("target", 120);
+        assertEquals(informational, visual(mapper.treeToValue(json, WeeklySummarySnapshot.class)).nutrition().rows().getFirst().previousDelta());
+        previousProtein.put("target", 125).put("eligibleDays", 6);
+        assertEquals(informational, visual(mapper.treeToValue(json, WeeklySummarySnapshot.class)).nutrition().rows().getFirst().previousDelta());
+    }
+
     @Test void legacyMissingNutrientEvidenceNeverClaimsCapturedTargets() throws Exception {
         ObjectNode json=mapper.valueToTree(WeeklySummaryEmailFixtures.populated());json.remove("nutrition");json.remove("emailGoals");json.put("schemaVersion",5);
         var table=visual(mapper.treeToValue(json,WeeklySummarySnapshot.class)).nutrition();

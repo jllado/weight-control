@@ -1,0 +1,16 @@
+<template>
+  <span class="weekly-change">
+    <span :style="{color: comparable ? delta.color : undefined}">({{ comparable ? delta.text : 'No weekly comparison' }})</span><span v-if="comparable" class="comparison-period"> vs last week</span><span v-if="comparable && delta.goalMovement" class="goal-movement">{{ ' · ' + delta.goalMovement }}</span>
+  </span>
+</template>
+<script>
+export default {
+  props: {delta: Object},
+  computed: {comparable() { return this.delta?.text && !['Not available', 'Not recorded', 'Unavailable', 'No weekly comparison'].includes(this.delta.text); }}
+};
+</script>
+<style scoped>
+.weekly-change { color: #486277; font-size: .85rem; font-weight: 500; font-variant-numeric: tabular-nums; }
+.comparison-period { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.goal-movement { color: #486277; font-size: .8rem; font-weight: 400; }
+</style>
