@@ -133,6 +133,10 @@ export function needsPreparationAfterRest(draft, currentLine) {
         && !sameGuidedExercise(line, currentLine);
 }
 
+export function waitsForRestChoice(draft, currentLine) {
+    return draft.preparedRest?.betweenRounds || needsPreparationAfterRest(draft, currentLine);
+}
+
 export function preparationMilliseconds(preparation, now) {
     return preparation.endsAt == null ? preparation.pausedRemainingMilliseconds : Math.max(0, preparation.endsAt - now);
 }
@@ -457,6 +461,20 @@ function reconcileGuidedEdit(draft, form, now) {
     if (reviewEdit && !oldCurrent) nextDraft.completedSegmentKeys = steps.map(segmentKeyAt);
     if (!reviewEdit) nextDraft.workout.endTime = chosenKey || nextDraft.workout.saunaSession ? null : new Date(now).toISOString();
     const current = steps[currentIndex];
+    let prepareAfterRoundEdit = false;
+    if (nextDraft.preparedRest?.betweenRounds && !draft.restTimer) {
+        // Reordering the exercises can leave the same cursor on a different round boundary.
+        const completedKey = draft.completedSegmentKeys.at(-1);
+        const previous = steps.find(step => segmentKeyAt(step) === completedKey);
+        const transition = previous && guidedStepTransition(nextDraft.workout, previous, current, nextDraft.defaultRestSeconds);
+        if (!transition?.restSeconds) {
+            nextDraft.preparedRest = null;
+            prepareAfterRoundEdit = !!transition?.preparationSeconds;
+        } else if (!transition.betweenRounds) {
+            const {lineKey, phase, phaseWasRunning} = nextDraft.preparedRest;
+            nextDraft.preparedRest = {lineKey, phase, phaseWasRunning, durationSeconds: transition.restSeconds};
+        }
+    }
     const currentPhase = current && guidedPhaseKey(nextDraft.workout.lines[current.lineIndex]);
     nextDraft.exerciseTimer = {
         lineIndex: current?.lineIndex ?? null,
@@ -467,9 +485,9 @@ function reconcileGuidedEdit(draft, form, now) {
     if (reviewEdit || !current) nextDraft.preparation = null;
     else {
         const currentLine = nextDraft.workout.lines[current.lineIndex];
-        if (!draft.restTimer && !draft.preparedRest && !sameGuidedExercise(draft.workout.lines[oldCurrent.lineIndex], currentLine)) {
+        if (prepareAfterRoundEdit || (!draft.restTimer && !draft.preparedRest && !sameGuidedExercise(draft.workout.lines[oldCurrent.lineIndex], currentLine))) {
             beginGuidedPreparation(nextDraft, now);
-        } else if (nextDraft.preparation || needsPreparationAfterRest(nextDraft, currentLine)) nextDraft.exerciseTimer.startedAt = null;
+        } else if (nextDraft.preparation || waitsForRestChoice(nextDraft, currentLine)) nextDraft.exerciseTimer.startedAt = null;
     }
     if (!current && (nextDraft.restTimer || nextDraft.preparedRest)) {
         keepFinalRestOpen(nextDraft, now);
@@ -576,7 +594,7 @@ function restoredGuidedDraft(manual, form, timing, now) {
     draft.exerciseTimer = {lineIndex: current?.lineIndex ?? null, segmentIndex: current?.segmentIndex ?? null,
         pendingMilliseconds: current ? draft.workout.lines[current.lineIndex].exerciseElapsedBySegment[current.segmentIndex] : 0,
         startedAt: current && !draft.reviewing && !draft.restTimer && !draft.preparation
-            && !needsPreparationAfterRest(draft, draft.workout.lines[current.lineIndex]) && draft.timer?.runningPhase ? now : null};
+            && !waitsForRestChoice(draft, draft.workout.lines[current.lineIndex]) && draft.timer?.runningPhase ? now : null};
     if (!current) draft.preparation = null;
     else if (draft.preparation) setPreparationPaused(draft.preparation, !!draft.timer && !draft.timer.runningPhase, now);
     return draft;
