@@ -141,16 +141,17 @@ export function setPreparationPaused(preparation, paused, now) {
     preparation.pausedRemainingMilliseconds = paused ? remaining : null;
 }
 
-export function beginGuidedPreparation(draft, now) {
-    const paused = draft.timer && !draft.timer.runningPhase;
+export function beginGuidedPreparation(draft, now, {resumeAfterEdit} = {}) {
+    const paused = resumeAfterEdit === undefined && draft.timer && !draft.timer.runningPhase;
     draft.exerciseTimer.startedAt = null;
     draft.preparation = {endsAt: paused ? null : now + 5000, pausedRemainingMilliseconds: paused ? 5000 : null};
+    if (resumeAfterEdit === false) draft.preparation.keepExercisePaused = true;
 }
 
 export function finishGuidedPreparation(draft, now, startNow = false) {
     const preparation = draft.preparation;
     if (!preparation || (!startNow && (preparation.endsAt == null || now < preparation.endsAt))) return;
-    if (draft.timer?.runningPhase) draft.exerciseTimer.startedAt = Math.min(now, preparation.endsAt ?? now);
+    if (draft.timer?.runningPhase && !preparation.keepExercisePaused) draft.exerciseTimer.startedAt = Math.min(now, preparation.endsAt ?? now);
     draft.preparation = null;
 }
 

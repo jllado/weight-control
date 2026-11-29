@@ -87,7 +87,7 @@
   <Dialog :visible="session.visible && !session.lockError && session.preparationActive" header="Get ready" aria-describedby="guided-preparation-exercise guided-preparation-help" appendTo="body" modal :closable="false" :closeOnEscape="false" :dismissableMask="false" :draggable="false" :style="{width: 'min(360px, 94vw)'}" :pt="{mask: {class: 'guided-preparation-mask'}}" @after-hide="restorePreparationFocus">
     <div class="guided-preparation">
       <p id="guided-preparation-exercise" class="guided-preparation-name">{{ session.currentLine?.exerciseName }}</p>
-      <p id="guided-preparation-help">{{ preparationPaused ? 'Preparation paused. Resume the countdown or start now and keep the exercise paused.' : 'The exercise starts when the countdown ends.' }}</p>
+      <p id="guided-preparation-help">{{ preparationPaused ? 'Preparation paused. Resume the countdown or start now and keep the exercise paused.' : session.guidedWorkoutState.draft.preparation?.keepExercisePaused ? 'The exercise stays paused when the countdown ends.' : 'The exercise starts when the countdown ends.' }}</p>
       <div class="guided-preparation-count"><strong role="timer" aria-live="off" aria-label="Preparation countdown">{{ session.preparationSecondsRemaining }}</strong> s</div>
     </div>
     <template #footer><div class="action-group">
@@ -102,7 +102,7 @@
       <Button label="Cancel" class="p-button-secondary" autofocus @click="cancelMove" />
     </div></template>
   </Dialog>
-  <Dialog v-model:visible="session.editDialog" header="Edit current set" @after-hide="restoreFocus('editButton')" appendTo="body" :modal="true" :style="{width: 'min(520px, 96vw)'}">
+  <Dialog :visible="session.editDialog" @update:visible="session.finishSetEdit()" header="Edit current set" @after-hide="restoreFocus('editButton')" appendTo="body" :modal="true" :style="{width: 'min(520px, 96vw)'}">
     <template v-if="session.currentStep && session.editSegment"><h2 class="guided-edit-title">{{ session.currentLine.exerciseName }} · Set {{ session.currentStep.segmentIndex + 1 }}</h2>
           <div class="guided-fields">
             <template v-if="session.currentLine.trackingMode === 'REPS'">
@@ -137,7 +137,7 @@
 
       <p v-if="session.editError" role="alert" class="error">{{ session.editError }}</p>
     </template>
-    <template #footer><div class="action-group"><Button label="Apply" icon="pi pi-check" @click="applyEdit" /><Button label="Cancel" class="p-button-secondary" @click="session.editDialog = false" /></div></template>
+    <template #footer><div class="action-group"><Button label="Apply" icon="pi pi-check" @click="applyEdit(false)" /><Button label="Restart" class="p-button-outlined" @click="applyEdit(true)" /><Button label="Cancel" class="p-button-secondary" @click="session.finishSetEdit()" /></div></template>
   </Dialog>
   <Dialog :visible="session.restDialog" @update:visible="session.closeRest" :header="session.restNowSetup ? 'Rest now' : session.restActive ? 'Rest' : session.currentStep ? 'Rest after this set?' : 'Rest after this workout?'" @after-hide="restoreRestFocus" appendTo="body" :modal="true" :style="{width: 'min(460px, 96vw)'}">
     <section class="guided-rest" aria-label="Rest timer">
@@ -219,8 +219,8 @@ export default {
       this.restoreFocus('workoutEditButton');
     },
     restoreRestFocus() { if (!this.session.preparationActive) (this.$refs[this.restFocusTarget] || this.$refs.restButton || this.$refs.reviewButton).$el.focus(); },
-    async applyEdit() {
-      if (this.session.applyEdit()) return;
+    async applyEdit(restart) {
+      if (this.session.applyEdit(restart)) return;
       await this.$nextTick();
       const segment = this.session.editSegment;
       const field = this.session.currentLine.trackingMode === 'REPS' ? 'reps' : this.session.currentLine.stretchingUnit === 'BREATHS' ? 'breaths' : !Number.isInteger(segment.guidedMinutes) || segment.guidedMinutes < 0 ? 'duration' : 'seconds';
