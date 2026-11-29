@@ -94,7 +94,7 @@
               <i :class="collapsedExerciseGroups[group.collapseKey] ? 'pi pi-chevron-right' : 'pi pi-chevron-down'" class="workout-exercise-group-chevron" aria-hidden="true"></i>
             </button>
           </h3>
-          <CompactAction v-if="!planning && group.key === group.categoryKey && (group.count ?? group.lines.length)" :id="`workout-remove-phase-${group.key}`" icon="pi pi-trash" :aria-label="`Remove all exercises from ${group.label}`" destructive @click="requestPhaseRemoval(group)" />
+          <CompactAction v-if="!planning && group.key === group.categoryKey && (group.count ?? group.lines.length)" :id="`workout-remove-phase-${group.key}`" icon="pi pi-trash" :aria-label="`Remove all from ${group.label}`" tooltip="Remove all" destructive @click="requestPhaseRemoval(group)" />
         </div>
         <div v-show="!collapsedExerciseGroups[group.collapseKey]" :id="`workout-exercise-group-${group.key}`" class="workout-exercise-group-lines">
           <template v-for="renderGroup in (group.parent ? group.children : [group])" :key="renderGroup.key">
@@ -276,10 +276,10 @@
       <Button icon="pi pi-plus" label="Add stretching" class="p-button-outlined" @click="addLine(ExerciseType.STRETCHING)" />
       <Button icon="pi pi-plus" label="Add stretching set" class="p-button-outlined" @click="openStretchingPicker" />
     </div>
-    <Dialog v-if="phaseRemoval" :visible="true" :header="`Remove all exercises from ${phaseRemoval.label}?`" appendTo="body" :modal="true" :style="{width: 'min(420px, 96vw)'}" @update:visible="closePhaseRemoval(false)">
-      <p>Remove {{ phaseRemoval.ids.length }} {{ phaseRemoval.ids.length === 1 ? 'exercise' : 'exercises' }} from {{ phaseRemoval.label }} in this workout, including completed sets?</p>
+    <Dialog v-if="phaseRemoval" :visible="true" :header="`Remove all from ${phaseRemoval.label}?`" appendTo="body" :modal="true" :style="{width: 'min(420px, 96vw)'}" @update:visible="closePhaseRemoval(false)">
+      <p>This removes {{ phaseRemoval.ids.length }} {{ phaseRemoval.ids.length === 1 ? 'exercise' : 'exercises' }} from this workout, including completed sets.</p>
       <template #footer><div class="action-group">
-        <Button label="Remove all exercises" class="p-button-danger" @click="closePhaseRemoval(true)" />
+        <Button label="Remove all" class="p-button-danger" @click="closePhaseRemoval(true)" />
         <Button label="Cancel" class="p-button-secondary" autofocus @click="closePhaseRemoval(false)" />
       </div></template>
     </Dialog>

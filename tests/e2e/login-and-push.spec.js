@@ -11056,7 +11056,7 @@ for (const planning of [false, true]) {
         await editor.getByRole('button', {name: 'Add stretching', exact: true}).click();
 
         for (const phase of ['Warm-up', 'Training', 'Stretching']) {
-            await expect(editor.getByRole('button', {name: `Remove all exercises from ${phase}`, exact: true})).toHaveCount(planning ? 0 : 1);
+            await expect(editor.getByRole('button', {name: `Remove all from ${phase}`, exact: true})).toHaveCount(planning ? 0 : 1);
         }
         for (const [label, type, icon, count] of [['Warm-up', 'WARM_UP', 'sun', '1'], ['Stretching', 'STRETCHING', 'arrows-v', '1']]) {
             const group = editor.locator(`#workout-exercise-group-${type}`).locator('..');
@@ -17277,11 +17277,13 @@ test('guided phase removal clears completed and current Training exercises only 
     expect(original.completedSegmentKeys).toHaveLength(2);
     const edit = guided.getByRole('button', {name: 'Edit workout', exact: true});
     const editor = page.getByRole('dialog', {name: 'Workout', exact: true});
-    const clear = editor.getByRole('button', {name: 'Remove all exercises from Training', exact: true});
-    const prompt = page.getByRole('dialog', {name: 'Remove all exercises from Training?', exact: true});
-    const confirm = prompt.getByRole('button', {name: 'Remove all exercises', exact: true});
+    const clear = editor.getByRole('button', {name: 'Remove all from Training', exact: true});
+    const prompt = page.getByRole('dialog', {name: 'Remove all from Training?', exact: true});
+    const confirm = prompt.getByRole('button', {name: 'Remove all', exact: true});
     await edit.click();
     await expect(editor.locator('.workout-line-card')).toHaveCount(6);
+    await clear.focus();
+    await expect(page.getByRole('tooltip', {name: 'Remove all', exact: true})).toBeVisible();
     await clear.press('Enter');
     await expect(prompt).toContainText(/4 exercises/);
     await expect(prompt).toContainText(/completed sets/i);
@@ -17337,11 +17339,11 @@ test('guided phase removal can apply and save an empty actual workout while pres
     const before = await draft();
     await guided.getByRole('button', {name: 'Edit workout', exact: true}).click();
     const editor = page.getByRole('dialog', {name: 'Workout', exact: true});
-    await editor.getByRole('button', {name: 'Remove all exercises from Stretching', exact: true}).click();
-    const prompt = page.getByRole('dialog', {name: 'Remove all exercises from Stretching?', exact: true});
+    await editor.getByRole('button', {name: 'Remove all from Stretching', exact: true}).click();
+    const prompt = page.getByRole('dialog', {name: 'Remove all from Stretching?', exact: true});
     await expect(prompt).toContainText(/1 exercise\b/);
     await expect(prompt).toContainText(/completed sets/i);
-    await prompt.getByRole('button', {name: 'Remove all exercises', exact: true}).click();
+    await prompt.getByRole('button', {name: 'Remove all', exact: true}).click();
     await expect(editor.locator('.workout-line-card')).toHaveCount(0);
     await editor.getByRole('button', {name: 'Apply', exact: true}).click();
     await expect(editor).toBeHidden();
@@ -17366,9 +17368,9 @@ test('guided phase removal can apply and save an empty actual workout while pres
 });
 
 async function confirmWorkoutPhaseRemoval(page, editor, phase) {
-    await editor.getByRole('button', {name: `Remove all exercises from ${phase}`, exact: true}).click();
-    const prompt = page.getByRole('dialog', {name: `Remove all exercises from ${phase}?`, exact: true});
-    await prompt.getByRole('button', {name: 'Remove all exercises', exact: true}).click();
+    await editor.getByRole('button', {name: `Remove all from ${phase}`, exact: true}).click();
+    const prompt = page.getByRole('dialog', {name: `Remove all from ${phase}?`, exact: true});
+    await prompt.getByRole('button', {name: 'Remove all', exact: true}).click();
     await page.clock.runFor(300);
 }
 
