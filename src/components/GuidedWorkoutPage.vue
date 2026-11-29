@@ -16,22 +16,19 @@
       <div class="guided-screen-lock">
         <Checkbox inputId="guided-keep-screen-on" v-model="session.keepScreenOn" :binary="true" @change="session.updateKeepScreenOn" />
         <label for="guided-keep-screen-on">Keep screen on</label>
+        <Button id="guided-continue-manually" label="Continue manually" icon="pi pi-pencil" class="p-button-text guided-manual-action" :loading="session.handingOff" :disabled="session.saving || session.handingOff || session.guidedWorkoutState.editor !== session.editor" @click="session.continueManually" />
         <span v-if="session.keepScreenOn && session.wakeLockMessage" role="status" aria-live="polite">{{ session.wakeLockMessage }}</span>
       </div>
-      <div class="action-group p-mb-3"><Button id="guided-continue-manually" label="Continue manually" icon="pi pi-pencil" class="p-button-outlined" :loading="session.handingOff" :disabled="session.saving || session.handingOff || session.guidedWorkoutState.editor !== session.editor" @click="session.continueManually" /></div>
       <p v-if="session.transferError" role="alert" class="error">{{ session.transferError }}</p>
       <p v-if="session.guidedWorkoutState.draft.workout.plannedSessionName" class="guided-session-name">{{ session.guidedWorkoutState.draft.workout.plannedSessionName }}</p>
       <section v-if="session.guidedTimer && session.steps.length" class="guided-timer" aria-label="Guided workout timer">
-        <div class="guided-timer-summary">
-          <strong role="status" aria-live="polite">{{ session.currentStep ? session.phaseLabel : 'Workout' }} · {{ session.timerStatus }}</strong>
-          <Button v-if="session.currentStep" ref="phaseTimerButton" :label="session.guidedTimer.runningPhase ? 'Pause' : 'Resume'" :icon="session.guidedTimer.runningPhase ? 'pi pi-pause' : 'pi pi-play'" class="p-button-outlined" @click="session.toggleTimer" />
-        </div>
+        <dl v-if="session.finishAround" class="guided-forecast" aria-label="Workout forecast">
+          <div><dt>Time remaining</dt><dd>{{ session.remainingTimeLabel }}</dd></div>
+          <div><dt>Estimated finish</dt><dd>{{ session.finishAround }}</dd></div>
+        </dl>
         <div class="guided-status-row">
+          <strong role="status" aria-live="polite">{{ session.currentStep ? session.phaseLabel : 'Workout' }} · {{ session.timerStatus }}</strong>
           <span v-if="!session.reviewing" class="guided-progress" role="status">{{ session.progressLabel }}</span>
-          <div class="guided-total-time">
-            <span role="timer" aria-live="off" aria-label="Total elapsed time">Total {{ session.totalElapsed }}</span>
-            <small v-if="session.finishAround">Finish around {{ session.finishAround }}</small>
-          </div>
         </div>
       </section>
       <p v-else-if="!session.guidedTimer" class="guided-timing-note">This draft started before automatic timing. Finish it without phase times or start a new guided workout.</p>
@@ -39,22 +36,39 @@
       <p v-if="!session.reviewing && !session.guidedTimer" class="guided-progress" role="status">{{ session.progressLabel }}</p>
       <template v-if="!session.reviewing">
         <template v-if="session.currentStep">
-          <GuidedExerciseSummary :line="session.currentLine" :setIndex="session.currentStep.segmentIndex" :target="session.currentTarget" :plannedTarget="!!session.plannedSegment" :timeLabel="session.currentDurationBased ? 'Planned duration' : 'Estimated set time'" :timeValue="session.currentSetEstimate">
+          <GuidedExerciseSummary :line="session.currentLine" :setIndex="session.currentStep.segmentIndex" :target="session.currentTarget" :plannedTarget="!!session.plannedSegment">
             <template #action><Button ref="editButton" label="Edit set" class="p-button-outlined" @click="session.openEdit" /></template>
-            <template #elapsed><div class="guided-set-elapsed"><span>Set elapsed</span><strong v-if="session.guidedTimer" class="guided-set-clock" :class="session.setTimeStatus ? `guided-set-time-${session.setTimeStatus}` : null" role="timer" aria-live="off" aria-label="Set elapsed time" :aria-describedby="session.setTimeStatus ? 'guided-set-time-status' : null">{{ session.setElapsed }}</strong><strong v-else>Untimed</strong><small v-if="session.guidedTimer && session.setTimeStatus" id="guided-set-time-status" role="status">{{ session.setTimeStatusLabel }}</small></div></template>
+            <div v-if="(session.guidedTimer || session.restActive) && !session.preparationActive && !session.restDialog" class="guided-clock-row">
+              <div v-if="session.restActive || !session.restPrepared" class="guided-set-elapsed">
+                <span>{{ session.actionClockLabel }}</span>
+                <strong class="guided-set-clock" :class="clockStatus ? `guided-set-time-${clockStatus}` : null"
+                  role="timer" aria-live="off" :aria-label="session.actionClockLabel === 'Set elapsed' ? 'Set elapsed time' : session.actionClockLabel"
+                  :aria-describedby="clockStatus ? 'guided-set-time-status' : null">{{ session.actionClockValue }}</strong>
+                <small v-if="clockStatus" id="guided-set-time-status" role="status">{{ session.setTimeStatusLabel }}</small>
+              </div>
+              <span v-else role="status">Rest pending</span>
+              <Button v-if="session.guidedTimer" ref="phaseTimerButton" :label="session.guidedTimer.runningPhase ? 'Pause' : 'Resume'" :icon="session.guidedTimer.runningPhase ? 'pi pi-pause' : 'pi pi-play'" class="p-button-text" @click="session.toggleTimer" />
+            </div>
           </GuidedExerciseSummary>
-          <small class="guided-active-help">Active time · excludes rest and pauses. Estimates are rough.</small>
-          <div class="guided-exercise-times"><span v-if="session.guidedTimer" role="timer" aria-live="off" :aria-label="`${session.phaseLabel} elapsed time`">Phase {{ session.phaseElapsed }} · includes rest</span><span class="guided-exercise-time" role="timer" aria-live="off">Exercise time {{ session.exerciseElapsed }}</span><span class="guided-estimate">Estimated total {{ session.currentExerciseEstimate }}</span></div>
-          <div class="guided-rest-row"><span v-if="session.restActive" class="guided-rest-status" role="timer" aria-live="off" :aria-label="`Rest timer ${session.restTimerLabel}`">Rest · {{ session.restTimerLabel }}</span><div class="guided-set-actions"><Button v-if="!session.restActive" ref="restNowButton" label="Rest now" icon="pi pi-clock" class="p-button-outlined" @click="restNow" /><Button ref="restButton" :label="session.restActive ? 'View rest timer' : session.restPrepared ? 'Choose rest' : 'Complete set'" :icon="session.restActive || session.restPrepared ? 'pi pi-clock' : 'pi pi-check'" @click="openRest" /></div></div>
+          <div class="guided-set-actions">
+            <Button ref="restButton" :label="session.restActive ? 'View rest timer' : session.restPrepared ? 'Choose rest' : 'Complete set'" :icon="session.restActive || session.restPrepared ? 'pi pi-clock' : 'pi pi-check'" @click="openRest" />
+            <Button v-if="!session.restActive" ref="restNowButton" label="Rest now" icon="pi pi-clock" class="p-button-outlined" @click="restNow" />
+          </div>
           <div class="guided-secondary-actions">
             <Button v-if="session.guidedWorkoutState.draft.currentStep > 0" label="Back" class="p-button-outlined" @click="session.backOneStep" />
             <Button ref="moreActionsButton" label="More actions" icon="pi pi-ellipsis-h" class="p-button-text" aria-haspopup="menu" :aria-expanded="moveMenuOpen" :aria-controls="moveMenuOpen ? 'guided-move-menu_list' : undefined" :disabled="session.restPrepared" @click="$refs.moveMenu.toggle($event)" />
             <Menu ref="moveMenu" id="guided-move-menu" aria-label="More actions" :model="moveActions" popup @show="moveMenuOpen = true" @hide="moveMenuOpen = false" />
           </div>
-          <GuidedExerciseSummary v-if="session.nextStep" next :line="session.nextLine" :setIndex="session.nextStep.segmentIndex" :target="session.describeSegment(session.nextPlannedSegment || session.nextLine.segments[session.nextStep.segmentIndex])" :plannedTarget="!!session.nextPlannedSegment" :timeLabel="session.nextDurationBased ? 'Planned duration' : 'Estimated set time'" :timeValue="session.nextDurationBased ? session.formatElapsed(session.nextPlannedSegment.durationSeconds * 1000) : session.nextSetEstimate" />
-          <details class="guided-progress-details"><summary>Exercise progress</summary><table class="guided-exercise-progress"><caption>Exercises by phase</caption><thead><tr><th scope="col">Type</th><th scope="col">Done</th><th scope="col">Now</th><th scope="col">Ahead</th></tr></thead><tbody><tr v-for="row in session.exerciseProgress" :key="row.key"><th scope="row">{{ row.label }}</th><td>{{ row.done }}</td><td>{{ row.now }}</td><td>{{ row.ahead }}</td></tr></tbody></table></details>
+          <GuidedExerciseSummary v-if="session.nextStep" next :line="session.nextLine" :setIndex="session.nextStep.segmentIndex" :target="session.describeSegment(session.nextPlannedSegment || session.nextLine.segments[session.nextStep.segmentIndex])" :plannedTarget="!!session.nextPlannedSegment" />
         </template>
-        <div v-else-if="session.restPrepared || session.restActive" class="guided-final-rest-actions"><span>Rest after the completed workout</span><Button ref="restButton" :label="session.restActive ? 'View rest timer' : 'Choose rest'" icon="pi pi-clock" @click="openRest" /></div>
+        <div v-else-if="session.restPrepared || session.restActive" class="guided-final-rest-actions">
+          <div v-if="session.restActive && !session.restDialog" class="guided-set-elapsed">
+            <span>{{ session.actionClockLabel }}</span>
+            <strong class="guided-set-clock" role="timer" aria-live="off" :aria-label="session.actionClockLabel">{{ session.actionClockValue }}</strong>
+          </div>
+          <span v-else>Rest after the completed workout</span>
+          <Button ref="restButton" :label="session.restActive ? 'View rest timer' : 'Choose rest'" icon="pi pi-clock" @click="openRest" />
+        </div>
         <div v-else class="guided-review"><h2>{{ session.timerStatus === 'Ready to complete' ? 'Ready to complete' : 'Workout complete' }}</h2><p>Review the recorded sets before saving.</p><p v-for="line in session.guidedWorkoutState.draft.workout.lines" :key="line.exerciseId">{{ line.exerciseName }} · {{ line.segments.map(session.describeSegment).join(', ') }}</p></div>
       </template>
       <section v-else class="guided-review" aria-label="Review workout">
@@ -73,6 +87,24 @@
         </article>
       </section>
 
+      <details v-if="session.guidedTimer && session.steps.length" class="guided-timing-details">
+        <summary>Timing details</summary>
+        <dl>
+          <div><dt>Workout elapsed</dt><dd role="timer" aria-live="off" aria-label="Total elapsed time">{{ session.totalElapsed }}</dd></div>
+          <div v-if="session.originalEstimateLabel"><dt>Original estimate</dt><dd>{{ session.originalEstimateLabel }}</dd></div>
+          <div v-if="session.guidedWorkoutState.draft.workout.startTime"><dt>Started</dt><dd>{{ session.guidedWorkoutState.draft.workout.startTime }}</dd></div>
+          <template v-if="session.currentStep && !session.reviewing">
+            <div v-if="session.actionClockLabel !== 'Set elapsed' || session.restPrepared"><dt>Set elapsed</dt><dd role="timer" aria-live="off" aria-label="Set elapsed time">{{ session.setElapsed }}</dd></div>
+            <div><dt>Phase elapsed · includes rest</dt><dd role="timer" aria-live="off" :aria-label="`${session.phaseLabel} elapsed time`">{{ session.phaseElapsed }}</dd></div>
+            <div><dt>Exercise time</dt><dd>{{ session.exerciseElapsed }}</dd></div>
+            <div><dt>Estimated exercise total</dt><dd>{{ session.currentExerciseEstimate }}</dd></div>
+            <div><dt>{{ session.currentDurationBased ? 'Planned duration' : 'Estimated set time' }}</dt><dd>{{ session.currentSetEstimate }}</dd></div>
+            <div v-if="session.nextStep"><dt>Next · {{ session.nextDurationBased ? 'Planned duration' : 'Estimated set time' }}</dt><dd>{{ session.nextDurationBased ? session.formatElapsed(session.nextPlannedSegment.durationSeconds * 1000) : session.nextSetEstimate }}</dd></div>
+          </template>
+        </dl>
+        <small>Active time excludes rest and pauses. Estimates are approximate.</small>
+      </details>
+      <details v-if="session.currentStep && !session.reviewing" class="guided-progress-details"><summary>Exercise progress</summary><table class="guided-exercise-progress"><caption>Exercises by phase</caption><thead><tr><th scope="col">Type</th><th scope="col">Done</th><th scope="col">Now</th><th scope="col">Ahead</th></tr></thead><tbody><tr v-for="row in session.exerciseProgress" :key="row.key"><th scope="row">{{ row.label }}</th><td>{{ row.done }}</td><td>{{ row.now }}</td><td>{{ row.ahead }}</td></tr></tbody></table></details>
       <p v-if="session.saveError" role="alert" class="error">{{ session.saveError }}</p>
       <footer class="action-group guided-actions" :aria-busy="session.saving">      <template v-if="!session.lockError">
         <Button v-if="session.reviewing && session.steps.length" label="Back to last set" class="p-button-outlined" :disabled="session.saving" @click="session.backToLastSet" />
@@ -164,6 +196,7 @@ export default {
   components: {GuidedExerciseSummary, ExercisePicture, SaunaRoundsEditor, WorkoutEditor},
   computed: {
     session() { return this.guidedWorkout; },
+    clockStatus() { return this.session.restActive || this.session.restPrepared ? null : this.session.setTimeStatus; },
     preparationPaused() { return this.session.preparationActive && this.session.guidedWorkoutState.draft.preparation.endsAt == null; },
     moveActions() {
       return [
@@ -242,7 +275,7 @@ export default {
 };
 </script>
 <style scoped>
-.guided-workout-page { max-width: 42rem; margin: 0 auto; padding: 0 1rem 1rem; }
+.guided-workout-page { box-sizing: border-box; max-width: 44rem; margin: .5rem auto; padding: clamp(.85rem, 3vw, 1.65rem); border: 1px solid #d5e0e7; border-radius: .65rem; background: var(--surface-card, #fff); }
 .guided-preparation { text-align: center; overflow-wrap: anywhere; }
 .guided-preparation p { margin: 0 0 .5rem; }
 .guided-preparation-name { font-size: 1.25rem; font-weight: 600; }
@@ -260,29 +293,32 @@ h1 { font-size: 1.5rem; margin: 0; overflow-wrap: anywhere; }
 .guided-header-actions { display: flex; align-items: center; gap: .5rem; flex: 0 0 auto; }
 .guided-screen-lock { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: .5rem 0 1rem; }
 .guided-screen-lock span { flex-basis: 100%; font-size: .875rem; color: #59636e; }
-.guided-timer { margin-bottom: 1rem; }
-.guided-timer-summary, .guided-status-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; }
-.guided-status-row { color: #59636e; margin-top: .6rem; }
-.guided-total-time { display: grid; gap: .15rem; text-align: right; margin-left: auto; font-variant-numeric: tabular-nums; }
-.guided-set-elapsed { display: grid; gap: .25rem; min-width: 0; }
-.guided-set-elapsed span { color: #59636e; }
-.guided-set-elapsed strong { font-size: 1.6rem; font-variant-numeric: tabular-nums; }
-.guided-set-clock { justify-self: start; padding: .15rem .35rem; border-radius: 3px; }
+.guided-manual-action { margin-left: auto; }
+.guided-timer { margin: .5rem 0 .75rem; }
+.guided-forecast { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0 0 1rem; padding: .65rem 0; background: #f1f7fb; border: 1px solid #c7ddeb; border-radius: .5rem; }
+.guided-forecast > div { min-width: 0; padding: 0 clamp(.7rem, 3vw, 1.35rem); }
+.guided-forecast > div + div { border-left: 1px solid #bfd4e2; }
+.guided-forecast dt, .guided-set-elapsed > span { color: #485f70; font-size: .875rem; }
+.guided-forecast dd { margin: .2rem 0 0; color: #183c56; font-size: clamp(1.2rem, 4.5vw, 1.55rem); font-weight: 650; font-variant-numeric: tabular-nums; }
+.guided-status-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem 1rem; color: #506576; font-size: .875rem; }
+.guided-clock-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: .75rem 0; }
+.guided-set-elapsed { display: grid; gap: .1rem; min-width: 0; }
+.guided-set-clock { justify-self: start; color: #19364b; font-size: clamp(2.5rem, 9vw, 3.45rem); line-height: 1.12; font-weight: 650; letter-spacing: -.035em; font-variant-numeric: tabular-nums; border-radius: .22rem; }
 .guided-set-time-warning { background-color: #ffba01; color: #333333; }
 .guided-set-time-danger { background-color: #e91224; color: #ffffff; }
-.guided-active-help { display: block; color: #59636e; margin-top: .5rem; }
-.guided-rest-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; margin: .75rem 0; padding: .75rem 0; border-top: 1px solid #d6d6d6; border-bottom: 1px solid #d6d6d6; color: #59636e; }
-.guided-set-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: .5rem; flex: 1 1 100%; }
-.guided-set-actions :deep(.p-button) { min-width: 0; justify-content: center; }
+.guided-set-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-block: .5rem; }
+.guided-set-actions :deep(.p-button) { min-height: 2.65rem; justify-content: center; white-space: nowrap; }
 .guided-final-rest-actions { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .75rem 0; }
-.guided-rest-status { font-variant-numeric: tabular-nums; }
-.guided-exercise-times { display: flex; flex-wrap: wrap; gap: .35rem .75rem; color: #59636e; font-size: .875rem; margin-top: .75rem; font-variant-numeric: tabular-nums; }
-.guided-progress-details { margin-top: .75rem; }
-.guided-progress-details summary { cursor: pointer; }
+.guided-timing-details, .guided-progress-details { margin-top: .6rem; border-top: 1px solid #d4dfe6; }
+.guided-timing-details summary, .guided-progress-details summary { width: fit-content; padding: .65rem .15rem; color: var(--primary-color, #006ea9); cursor: pointer; font-weight: 600; }
+.guided-timing-details dl { display: grid; gap: .45rem; margin: .3rem 0; }
+.guided-timing-details dl > div { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .25rem 1rem; }
+.guided-timing-details dd { margin: 0; font-variant-numeric: tabular-nums; }
+.guided-timing-details small { color: #506576; }
 .guided-exercise-progress { width: 100%; margin-top: .5rem; border-collapse: collapse; font-size: .875rem; text-align: center; }
 .guided-exercise-progress th, .guided-exercise-progress td { padding: .2rem .35rem; border-bottom: 1px solid #e1e4e7; }
 .guided-exercise-progress th:first-child { text-align: left; }
-.guided-secondary-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin: .5rem 0; }
+.guided-secondary-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: .25rem 0; }
 .guided-actions { --action-min-width: 9rem; margin-top: 1rem; padding-top: .75rem; border-top: 1px solid #d6d6d6; }
 .guided-workout-page :deep(.p-button-label) { word-break: normal; overflow-wrap: normal; }
 .guided-fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: .5rem .75rem; }
@@ -297,7 +333,8 @@ h1 { font-size: 1.5rem; margin: 0; overflow-wrap: anywhere; }
 .guided-review-line ol { grid-column: 2; margin: 0; padding-left: 1.25rem; }
 .error { color: #c62828; }
 @media (max-width: 575px) {
-  .guided-workout-page { padding-inline: .75rem; }
+  .guided-workout-page { margin: 0 auto; padding: .75rem; }
+  .guided-set-actions :deep(.p-button) { flex: 1 0 auto; }
   .guided-page-header { flex-wrap: wrap; }
   .guided-header-actions { margin-left: auto; }
 }

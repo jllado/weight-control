@@ -1235,6 +1235,30 @@ async function captureCompactGuidedWorkout(page, guided, testInfo, stage) {
     }
 }
 
+function timingDisclosure(guided) {
+    return guided.locator('details').filter({has: guided.page().locator('summary', {hasText: /^Timing details$/})});
+}
+
+async function openTimingDetails(guided) {
+    const details = timingDisclosure(guided);
+    const summary = details.locator('summary');
+    if (await details.getAttribute('open') === null) await summary.click();
+    return details;
+}
+
+function timingValue(group, label) {
+    return group.getByText(label, {exact: true}).locator('xpath=following-sibling::dd[1]');
+}
+
+function guidedTimerStatus(guided) {
+    return guided.getByRole('region', {name: 'Guided workout timer'}).getByRole('status').filter({hasText: / · /});
+}
+
+async function expectTimingDetail(guided, label, value) {
+    const details = await openTimingDetails(guided);
+    await expect(timingValue(details, label)).toHaveText(value);
+}
+
 async function openGuidedSetEdit(page, guided) {
     await guided.getByRole('button', {name: 'Edit set', exact: true}).click();
     return page.getByRole('dialog', {name: 'Edit current set', exact: true});
@@ -1807,7 +1831,7 @@ test('prepared workout draft can be completed in guided mode with separate plann
     await editor.locator('#workout-duration').fill('15');
     await editor.getByRole('button', {name: 'Start guided workout', exact: true}).click();
     const guided = page.getByRole('region', {name: 'Guided workout', exact: true});
-    await expect(guided.locator('.guided-timer-summary').getByRole('status')).toContainText('Training · Running');
+    await expect(guidedTimerStatus(guided)).toContainText('Training · Running');
     await page.clock.fastForward(65000);
     await applyGuidedSetEdit(page, guided, {'Repetitions': '18'});
     await completeGuidedSetWithoutRest(page, guided);
@@ -12858,7 +12882,7 @@ test('sauna-only and mixed plans keep guided rounds separate from planned target
     await expect(mixed.getByRole('button', {name: 'Complete set'})).toBeVisible();
     await page.clock.fastForward(65000);
     await completeGuidedSetWithoutRest(page, mixed);
-    await expect(mixed.locator('.guided-timer-summary').getByRole('status')).toContainText('Ready to complete');
+    await expect(guidedTimerStatus(mixed)).toContainText('Ready to complete');
     await mixed.getByRole('button', {name: 'Review', exact: true}).click();
     await mixed.locator('#guided-sauna-round-0').fill('9');
     await mixed.locator('#guided-sauna-round-0').press('Tab');
@@ -13209,9 +13233,10 @@ test('guided workout alternates superset rounds, resumes the current set, and sa
     await expect(exerciseProgress.locator('tbody tr').nth(3).locator('td')).toHaveText(['0', '1', '0']);
     await expect(nextExercise).toContainText(state.exercises[0].name);
     await expect(nextExercise).toContainText('Set 2');
-    await expect(guided.locator('.guided-timer-summary').getByRole('status')).toContainText('Stretching · Running');
+    await expect(guidedTimerStatus(guided)).toContainText('Stretching · Running');
     await captureCompactGuidedWorkout(page, guided, testInfo, 'planned-after-advance');
     await guided.getByRole('button', {name: 'Pause', exact: true}).click();
+    await openTimingDetails(guided);
     const pausedTime = await guided.getByRole('timer', {name: 'Total elapsed time'}).textContent();
     for (const width of [376, 390, 1280]) {
         await page.setViewportSize({width, height: 900});
@@ -13290,6 +13315,7 @@ test('guided workout alternates superset rounds, resumes the current set, and sa
     await expect(guided.locator('.guided-timer-review')).toContainText('Training: 3 min');
     await expect(guided.locator('.guided-timer-review')).toContainText('Cardio: 2 min');
     await expect(guided.locator('.guided-timer-review')).toContainText('Stretching: 2 min');
+    await openTimingDetails(guided);
     const completedTime = await guided.getByRole('timer', {name: 'Total elapsed time'}).textContent();
     await page.clock.fastForward(3600000);
     await expect(guided.getByRole('timer', {name: 'Total elapsed time'})).toHaveText(completedTime);
@@ -13304,7 +13330,7 @@ test('guided workout alternates superset rounds, resumes the current set, and sa
         await page.screenshot({path: testInfo.outputPath(`guided-workout-review-${width}.png`)});
     }
     await guided.getByRole('button', {name: 'Back to last set', exact: true}).click();
-    await expect(guided.locator('.guided-timer-summary').getByRole('status')).toContainText('Cardio · Running');
+    await expect(guidedTimerStatus(guided)).toContainText('Cardio · Running');
     await page.clock.fastForward(65000);
     await completeGuidedSetWithoutRest(page, guided);
     await guided.getByRole('button', {name: 'Review', exact: true}).click();
@@ -13329,7 +13355,7 @@ test('guided workout alternates superset rounds, resumes the current set, and sa
     await mockGuidedPictures();
     await expect(completeResume.getByRole('button', {name: 'Resume guided workout', exact: true})).toBeVisible();
     await completeResume.getByRole('button', {name: 'Resume guided workout', exact: true}).click();
-    await expect(guided.locator('.guided-timer-summary').getByRole('status')).toContainText('Workout · Complete');
+    await expect(guidedTimerStatus(guided)).toContainText('Workout · Complete');
     await expect(guided.getByRole('heading', {name: 'Review workout'})).toBeVisible();
     await expect(reviewPictures).toHaveCount(2);
     for (const picture of await reviewPictures.all()) {
@@ -13369,6 +13395,7 @@ test('guided workout goes back, minimizes across navigation, and saves its actua
     await applyGuidedSetEdit(page, guided, {'Repetitions': '12'});
     await applyGuidedSetEdit(page, guided, {'Weight (kg)': '24'});
     await guided.getByRole('button', {name: 'Pause', exact: true}).click();
+    await openTimingDetails(guided);
     const pausedBeforeComplete = await guided.getByRole('timer', {name: 'Total elapsed time'}).textContent();
     await page.clock.fastForward(60000);
     await expect(guided.getByRole('timer', {name: 'Total elapsed time'})).toHaveText(pausedBeforeComplete);
@@ -13376,13 +13403,13 @@ test('guided workout goes back, minimizes across navigation, and saves its actua
     const values2 = await openGuidedSetEdit(page, guided);
     await expect(values2.getByLabel('Seconds', {exact: true})).toHaveValue('8');
     await values2.getByRole('button', {name: 'Cancel', exact: true}).click();
-    await expect(guided.locator('.guided-timer-summary').getByRole('status')).toContainText('Stretching · Paused');
+    await expect(guidedTimerStatus(guided)).toContainText('Stretching · Paused');
     const pausedStretching = await guided.getByRole('timer', {name: 'Stretching elapsed time'}).textContent();
     await page.clock.fastForward(10000);
     await expect(guided.getByRole('timer', {name: 'Stretching elapsed time'})).toHaveText(pausedStretching);
     await expect(guided.getByRole('timer', {name: 'Total elapsed time'})).toHaveText(pausedBeforeComplete);
     await guided.getByRole('button', {name: 'Resume', exact: true}).click();
-    await expect(guided.locator('.guided-timer-summary').getByRole('status')).toContainText('Stretching · Running');
+    await expect(guidedTimerStatus(guided)).toContainText('Stretching · Running');
     const nextPhaseBeforeComplete = await guided.getByRole('timer', {name: 'Stretching elapsed time'}).textContent();
     await page.clock.fastForward(10000);
     await expect(guided.getByRole('timer', {name: 'Stretching elapsed time'})).not.toHaveText(nextPhaseBeforeComplete);
@@ -13438,6 +13465,7 @@ test('guided workout goes back, minimizes across navigation, and saves its actua
         await guided.screenshot({animations: 'disabled', path: testInfo.outputPath(`guided-running-${width}.png`)});
     }
     await guided.getByRole('button', {name: 'Pause', exact: true}).click();
+    await openTimingDetails(guided);
     const pausedTime = await guided.getByRole('timer', {name: 'Total elapsed time'}).textContent();
     await page.clock.fastForward(60000);
     await expect(guided.getByRole('timer', {name: 'Total elapsed time'})).toHaveText(pausedTime);
@@ -13445,6 +13473,7 @@ test('guided workout goes back, minimizes across navigation, and saves its actua
     await page.clock.fastForward(60000);
     await expect(minimized).toContainText('Paused');
     await minimized.getByRole('button', {name: 'Reopen workout', exact: true}).click();
+    await openTimingDetails(guided);
     await expect(guided.getByRole('timer', {name: 'Total elapsed time'})).toHaveText(pausedTime);
     for (const width of [320, 376, 390, 640, 1280]) {
         await page.setViewportSize({width, height: 900});
@@ -13505,7 +13534,7 @@ test('guided workout edits weight for timed strength sets while preserving plann
     await timedEdit.getByLabel('Seconds', {exact: true}).fill('16');
     await timedEdit.getByRole('button', {name: 'Apply', exact: true}).click();
     await expect(guided.locator('.guided-card')).toContainText('1 min 16 sec · 12.5 kg');
-    await expect(guided.locator('.guided-card')).toContainText('Planned duration 00:01:05');
+    await expectTimingDetail(guided, 'Planned duration', '00:01:05');
     await completeGuidedSetWithoutRest(page, guided);
     await guided.getByRole('button', {name: 'Review', exact: true}).click();
     const reviewLine = guided.locator('.guided-review-line').filter({hasText: state.exercises[3].name});
@@ -13547,15 +13576,15 @@ test('guided workout records exercise time, distinguishes skipped work from unlo
         await expect(guided.getByRole('button', {name: 'Complete set', exact: true})).toBeVisible();
         await page.screenshot({animations: 'disabled', path: testInfo.outputPath(`guided-skip-active-${width}.png`)});
     }
-    await guided.getByRole('button', {name: 'Pause', exact: true}).focus();
-    await page.keyboard.press('Tab');
-    await expect(guided.getByRole('button', {name: 'Details', exact: true})).toBeFocused();
+    await guided.locator('.guided-card').getByRole('button', {name: 'Details', exact: true}).focus();
     await page.keyboard.press('Tab');
     await expect(guided.getByRole('button', {name: 'Edit set', exact: true})).toBeFocused();
     await page.keyboard.press('Tab');
-    await expect(guided.getByRole('button', {name: 'Rest now', exact: true})).toBeFocused();
+    await expect(guided.getByRole('button', {name: 'Pause', exact: true})).toBeFocused();
     await page.keyboard.press('Tab');
     await expect(guided.getByRole('button', {name: 'Complete set', exact: true})).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(guided.getByRole('button', {name: 'Rest now', exact: true})).toBeFocused();
     await page.keyboard.press('Tab');
     await expect(more).toBeFocused();
     expect(await more.evaluate(button => button.matches(':focus-visible'))).toBe(true);
@@ -13579,7 +13608,7 @@ test('guided workout records exercise time, distinguishes skipped work from unlo
     await page.clock.fastForward(60000);
     await guided.getByRole('button', {name: 'Resume', exact: true}).click();
     await page.clock.fastForward(7000);
-    await expect(guided.locator('.guided-exercise-time')).toContainText(/00:00:1[23]/);
+    await expectTimingDetail(guided, 'Exercise time', /00:00:1[23]/);
     await completeGuidedSetWithoutRest(page, guided, {clockPaused: true});
     await page.clock.runFor(300);
     await expect(guided.locator('.guided-card h2')).toHaveText(state.exercises[3].name);
@@ -13676,7 +13705,7 @@ test('guided rest persists, pauses with its phase, and stays out of exercise tim
     await rest.getByLabel('Rest duration (seconds)', {exact: true}).fill('1');
     await rest.getByLabel('Rest duration (seconds)', {exact: true}).press('Tab');
     await rest.getByRole('button', {name: 'Decide later', exact: true}).click();
-    await guided.locator('.guided-timer-summary').getByRole('button', {name: 'Pause', exact: true}).click();
+    await guided.getByRole('button', {name: 'Pause', exact: true}).click();
     await openGuidedRest(page, guided);
     const startRest = rest.getByRole('button', {name: 'Start rest', exact: true});
     await startRest.focus();
@@ -13711,7 +13740,7 @@ test('guided rest persists, pauses with its phase, and stays out of exercise tim
     expect(Math.abs(expectedRemainingAtRestore - restoredRemainingSeconds * 1000)).toBeLessThanOrEqual(2000);
     expect(restoredRestLabel).not.toContain('Paused');
     await restoredRest.getByRole('button', {name: 'Close', exact: true}).last().click();
-    await expect(restored.locator('.guided-timer-summary').getByRole('status')).toContainText('Training · Running');
+    await expect(guidedTimerStatus(restored)).toContainText('Training · Resting');
     for (const width of [320, 376, 390, 640, 1280]) {
         await page.setViewportSize({width, height: 900});
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
@@ -13790,11 +13819,11 @@ test('guided workout records warm-up, training, cardio and stretching phase time
     await plan.getByRole('button', {name: 'Start guided', exact: true}).click();
     const guided = page.getByRole('region', {name: 'Guided workout', exact: true});
     for (const phase of ['Warm-up', 'Training', 'Cardio', 'Stretching']) {
-        await expect(guided.locator('.guided-timer-summary').getByRole('status')).toContainText(`${phase} · Running`);
+        await expect(guidedTimerStatus(guided)).toContainText(`${phase} · Running`);
         await page.clock.fastForward(65000);
         await completeGuidedSetWithoutRest(page, guided);
     }
-    await expect(guided.locator('.guided-timer-summary').getByRole('status')).toContainText('Workout · Complete');
+    await expect(guidedTimerStatus(guided)).toContainText('Workout · Complete');
     await guided.getByRole('button', {name: 'Review', exact: true}).click();
     const saving = page.waitForRequest(request => request.url().endsWith('/api/workouts') && request.method() === 'POST');
     await guided.getByRole('button', {name: 'Save workout', exact: true}).click();
@@ -13802,6 +13831,7 @@ test('guided workout records warm-up, training, cardio and stretching phase time
 });
 
 test('guided workout keeps older drafts untimed without changing their recorded timing', async ({page}) => {
+    await page.clock.install();
     const exercise = {id: 1, name: 'Bench press', trackingMode: 'REPS', exerciseType: 'TRAINING'};
     await mockAuthenticatedWorkouts(page, [], [exercise]);
     await page.route(url => url.pathname.startsWith('/workouts'), route => route.request().resourceType() === 'document'
@@ -13829,6 +13859,29 @@ test('guided workout keeps older drafts untimed without changing their recorded 
     const resume = await openGuidedWorkoutResumePanel(page, 'jllado@gmail.com', [exercise]);
     await resume.getByRole('button', {name: 'Resume guided workout', exact: true}).click();
     await expect(guided.getByText('This draft started before automatic timing.', {exact: false})).toBeVisible();
+    await expect(guided.getByRole('timer')).toHaveCount(0);
+    await expect(guided.getByText('Estimated finish', {exact: true})).toHaveCount(0);
+    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+    const rest = await startGuidedRestNow(page, guided, 10);
+    await page.clock.runFor(5500);
+    await rest.getByRole('button', {name: 'Pause rest', exact: true}).click();
+    await expect(rest.getByRole('timer')).toContainText('00:00:05 remaining');
+    await rest.getByRole('button', {name: 'Close', exact: true}).last().click();
+    await page.clock.runFor(300);
+    await expect(guided.getByRole('timer')).toHaveCount(1);
+    await expect(guided.getByRole('timer', {name: 'Rest remaining'})).toHaveText('0:05');
+    await guided.getByRole('button', {name: 'View rest timer', exact: true}).click();
+    await rest.getByRole('button', {name: 'Resume rest', exact: true}).click();
+    await rest.getByRole('button', {name: 'Close', exact: true}).last().click();
+    await page.clock.runFor(6500);
+    await expect(guided.getByRole('timer', {name: 'Rest overtime'})).toBeVisible();
+    await guided.getByRole('button', {name: 'View rest timer', exact: true}).click();
+    await rest.getByRole('button', {name: 'Pause rest', exact: true}).click();
+    await expect(rest.getByRole('timer')).toHaveText('Paused · +00:00:02 overtime');
+    await rest.getByRole('button', {name: 'Resume rest', exact: true}).click();
+    await rest.getByRole('button', {name: 'Continue', exact: true}).click();
+    await page.clock.resume();
+    await expect(guided.getByRole('timer')).toHaveCount(0);
     await completeGuidedSetWithoutRest(page, guided);
     await guided.getByRole('button', {name: 'Review', exact: true}).click();
     const saving = page.waitForRequest(request => request.url().endsWith('/api/workouts') && request.method() === 'POST');
@@ -15872,7 +15925,7 @@ for (const exercise of ['strength', 'cardio']) {
         const running = await preparationDraft(page);
         expect(running.exerciseTimer.startedAt).toBe(started);
         expect(running.completedSegmentKeys).toHaveLength(2);
-        await expect(guided.getByRole('timer', {name: 'Set elapsed time'})).toHaveText('00:00:04');
+        await expect(guided.getByRole('timer', {name: 'Interval remaining'})).toHaveText('0:16');
     });
 }
 
@@ -15899,7 +15952,7 @@ test('guided preparation countdown keeps its absolute deadline across reload and
     await expect(resume).toBeVisible();
     await page.clock.fastForward(6000);
     await resume.click();
-    await expect(guided.getByRole('timer', {name: 'Set elapsed time'})).toHaveText('00:00:03');
+    await expect(guided.getByRole('timer', {name: 'Interval remaining'})).toHaveText('0:17');
     await expect(preparationDialog(page)).toHaveCount(0);
     const restored = await preparationDraft(page);
     expect(restored.exerciseTimer.startedAt).toBe(initial.preparation.endsAt);
@@ -15978,6 +16031,7 @@ test('guided after-set rest resumes the next set timer after Escape and header C
     await estimatedWorkoutPlan(page, exercises => [estimatedLine(exercises[0], [{repetitions: 10}, {repetitions: 8}])]);
     const guided = await startEstimatedPlan(page);
     await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+    await openTimingDetails(guided);
     const rest = await openGuidedRest(page, guided);
     const elapsed = guided.getByRole('timer', {name: 'Set elapsed time', exact: true});
     const choose = guided.getByRole('button', {name: 'Choose rest', exact: true});
@@ -16501,7 +16555,7 @@ test('return to guided mode resumes edited unfinished sets after reload and save
     await page.clock.fastForward(7000);
     await guided.getByRole('button', {name: 'Pause', exact: true}).click();
     const phaseTimes = (await readGuided()).timer.elapsed;
-    const setTimer = guided.getByRole('timer', {name: 'Set elapsed time', exact: true});
+    const setTimer = guided.getByRole('timer', {name: 'Interval remaining', exact: true});
     const elapsed = await setTimer.innerText();
 
     const toManual = guided.getByRole('button', {name: 'Continue manually', exact: true});
@@ -16576,8 +16630,9 @@ test('return to guided mode resumes the remaining rest countdown and running pha
     await page.clock.runFor(300);
     await expect(page.locator('.p-dialog-mask')).toHaveCount(0);
     await page.clock.fastForward(14700);
-    const countdown = guided.getByRole('timer', {name: /^Rest timer /});
-    await expect(countdown).toContainText('00:00:45 remaining');
+    const countdown = guided.getByRole('timer', {name: 'Rest remaining', exact: true});
+    await expect(countdown).toHaveText('0:45');
+    await openTimingDetails(guided);
     const phaseTimer = guided.getByRole('timer', {name: 'Training elapsed time', exact: true});
     const previousPhase = await phaseTimer.innerText();
     await guided.getByRole('button', {name: 'Continue manually', exact: true}).click();
@@ -16588,11 +16643,12 @@ test('return to guided mode resumes the remaining rest countdown and running pha
     await page.clock.fastForward(119700);
     await editor.getByRole('button', {name: 'Return to guided mode', exact: true}).click();
     await expect(guided.locator('.guided-card')).toHaveAccessibleName(/, set 2$/);
-    await expect(countdown).toContainText('00:00:45 remaining');
+    await expect(countdown).toHaveText('0:45');
+    await openTimingDetails(guided);
     await expect(phaseTimer).toHaveText(previousPhase);
     await expect(guided.getByRole('button', {name: 'Pause', exact: true})).toBeVisible();
     await page.clock.fastForward(5000);
-    await expect(countdown).toContainText('00:00:40 remaining');
+    await expect(countdown).toHaveText('0:40');
     await expect(phaseTimer).not.toHaveText(previousPhase);
     await expect(guided.getByRole('timer', {name: 'Set elapsed time', exact: true})).toHaveText('00:00:00');
 });
@@ -17358,6 +17414,7 @@ for (const scenario of [
         await applyGuidedPhaseRemoval(page, guided, scenario.remove);
         await expect(guided.locator('.guided-card')).toHaveAccessibleName(`${state.exercises[0].name}, set 1`);
         const after = await draft();
+        await openTimingDetails(guided);
         const atApply = await setSeconds();
         await page.clock.fastForward(5000);
         if (scenario.remove === 'Warm-up') {
@@ -17436,6 +17493,12 @@ for (const [restState, editorMode] of [['deferred', 'guided'], ['active', 'guide
             await guided.getByRole('button', {name: 'View rest timer', exact: true}).click();
         }
         expect((await draft()).timer.runningPhase).toBe('warmUpMinutes');
+        await active.getByRole('button', {name: 'Close', exact: true}).last().click();
+        await page.clock.runFor(300);
+        await expect(guided.getByRole('timer')).toHaveCount(1);
+        await expect(guided.getByRole('timer', {name: 'Rest remaining'})).toHaveText(/^1:\d{2}$/);
+        await guided.getByRole('button', {name: 'View rest timer', exact: true}).click();
+        await expect(active.getByRole('timer')).toContainText('remaining');
         await page.clock.fastForward(3000);
         await active.getByRole('button', {name: 'Pause rest', exact: true}).click();
         const paused = await draft();
@@ -17542,7 +17605,8 @@ for (const [version, removed] of [['current', 'Warm-up'], ['legacy', 'Warm-up'],
         }
         await expect(guided.getByRole('button', {name: 'Complete set', exact: true})).toBeVisible();
         await page.clock.fastForward(5000);
-        await expect(guided.getByRole('timer', {name: 'Set elapsed time', exact: true})).toHaveText('00:00:05');
+        if (removed === 'Training') await expect(guided.getByRole('timer', {name: 'Interval remaining', exact: true})).toHaveText('0:20');
+        else await expect(guided.getByRole('timer', {name: 'Set elapsed time', exact: true})).toHaveText('0:05');
     });
 }
 
@@ -17642,7 +17706,91 @@ test('guided workout edit reorders sets while keeping the current segment by ide
     await expect(guided.locator('.guided-card')).toContainText('10 reps · 20 kg');
 });
 
-test('guided finish time follows remaining work and rest directly below Total and is absent in manual mode', async ({page}, testInfo) => {
+test('guided action clock follows the current set, interval and rest with one visible timer', async ({page}, testInfo) => {
+    await estimatedWorkoutPlan(page, exercises => {
+        Object.assign(exercises[0], {name: 'Squat', imageUrl: '/api/workout-exercises/1/image?v=squat'});
+        exercises[3].imageUrl = '/api/workout-exercises/4/image?v=plank';
+        return [
+            estimatedLine(exercises[0], [{repetitions: 12, weight: 20}], {restSeconds: 60}),
+            estimatedLine(exercises[3], [{durationSeconds: 30}], {restSeconds: 0})
+        ];
+    }, new Date('2026-09-27T12:00:00+02:00'));
+    for (const [id, picture] of [[1, 'squat'], [4, 'plank']]) {
+        await page.route(`**/api/workout-exercises/${id}/image*`, route => route.fulfill({path: path.resolve(__dirname, `../../backend/src/main/resources/exercise-images/${picture}.jpg`)}));
+    }
+    await page.clock.pauseAt(new Date('2026-09-27T12:00:10+02:00'));
+    const guided = await startEstimatedPlan(page);
+    const current = guided.getByRole('article', {name: 'Squat, set 1'});
+    const next = guided.getByRole('article', {name: 'Plank, set 1'});
+    await expect(current).toContainText('12 reps · 20 kg');
+    await expect(next.getByRole('heading')).toHaveText('Plank');
+    await expect(next).toContainText('0 min 30 sec');
+    await next.getByRole('button', {name: 'Details', exact: true}).click();
+    const exerciseDetails = page.getByRole('dialog', {name: 'Exercise details'});
+    await expect(exerciseDetails).toContainText('Hold steadily.');
+    await exerciseDetails.getByRole('button', {name: 'Close', exact: true}).last().click();
+    await page.clock.runFor(5000);
+    await expect(guided.getByRole('timer')).toHaveCount(1);
+    await expect(current.getByRole('timer', {name: 'Set elapsed time'})).toHaveText('0:05');
+    const details = timingDisclosure(guided);
+    const summary = details.locator('summary');
+    await expect(details).toHaveJSProperty('open', false);
+    const capture = async stage => {
+        for (const [width, height] of [[390, 844], [1280, 800]]) {
+            await page.setViewportSize({width, height});
+            expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+            await page.evaluate(() => window.scrollTo({top: 0, behavior: 'instant'}));
+            await page.screenshot({animations: 'disabled', path: testInfo.outputPath(`guided-${stage}-${width}.png`)});
+        }
+    };
+    await capture('repetitions');
+    await summary.press('Enter');
+    await expect(timingValue(details, 'Started')).toHaveText('12:00');
+    await expect(timingValue(details, 'Workout elapsed')).toHaveText('00:00:05');
+    await expect(timingValue(details, 'Phase elapsed · includes rest')).toHaveText('00:00:05');
+    await expect(timingValue(details, 'Exercise time')).toHaveText('00:00:05');
+    await expect(timingValue(details, 'Estimated set time')).toHaveText('00:00:36');
+    await expect(timingValue(details, 'Next · Planned duration')).toHaveText('00:00:30');
+    await expect(timingValue(details, 'Original estimate')).toHaveText('3 min');
+    await capture('timing-details');
+    await summary.press('Space');
+    await expect(details).toHaveJSProperty('open', false);
+    const rest = await startGuidedRestNow(page, guided, 30);
+    await expect(rest.getByRole('timer')).toContainText('00:00:30 remaining');
+    await rest.getByRole('button', {name: 'Close', exact: true}).last().click();
+    await page.clock.runFor(1000);
+    await expect(guided.getByRole('timer')).toHaveCount(1);
+    await expect(guided.getByRole('timer', {name: 'Rest remaining'})).toHaveText('0:29');
+    await capture('rest');
+    await guided.getByRole('button', {name: 'View rest timer'}).click();
+    await rest.getByRole('button', {name: 'Continue', exact: true}).click();
+    await page.clock.runFor(300);
+    await completeGuidedSetWithoutRest(page, guided, {clockPaused: true});
+    await expect(guided.getByRole('timer')).toHaveCount(1);
+    await expect(next.getByRole('timer', {name: 'Interval remaining'})).toHaveText('0:30');
+    await capture('interval');
+    await applyGuidedSetEdit(page, guided, {Seconds: '45'}, {clockPaused: true});
+    await expect(next.getByRole('timer', {name: 'Interval remaining'})).toHaveText('0:45');
+    await expectTimingDetail(guided, 'Planned duration', '00:00:30');
+    await expectTimingDetail(guided, 'Original estimate', '3 min');
+    await page.clock.runFor(32000);
+    await guided.getByRole('button', {name: 'Pause', exact: true}).click();
+    await expect(next.getByRole('timer', {name: 'Interval remaining'})).toHaveText('0:13');
+    await expect(next.locator('#guided-set-time-status')).toHaveCount(0);
+    await guided.getByRole('button', {name: 'Resume', exact: true}).click();
+    await page.clock.runFor(5000);
+    await expect(next.getByRole('timer', {name: 'Interval remaining'})).toHaveAccessibleDescription('Near interval time');
+    await page.clock.runFor(10000);
+    await guided.getByRole('button', {name: 'Pause', exact: true}).click();
+    const overtime = next.getByRole('timer', {name: 'Interval overtime'});
+    await expect(overtime).toHaveText('+0:02');
+    await expect(overtime).toHaveAccessibleDescription('Over interval time');
+    await completeGuidedSetWithoutRest(page, guided, {clockPaused: true});
+    await guided.getByRole('button', {name: 'Review', exact: true}).click();
+    await expect(guided.getByRole('region', {name: 'Review workout'})).toContainText('0 min 45 sec');
+});
+
+test('guided forecast pairs time remaining and estimated finish through work and rest and is absent in manual mode', async ({page}, testInfo) => {
     const state = await estimatedWorkoutPlan(page, exercises => [
         estimatedLine(exercises[4], [{durationSeconds: 180, speedKph: 8}, {durationSeconds: 120, speedKph: 8}], {restSeconds: 60}),
         estimatedLine(exercises[3], [{durationSeconds: 240}], {restSeconds: 180})
@@ -17650,26 +17798,34 @@ test('guided finish time follows remaining work and rest directly below Total an
     state.exercises[4].estimatedSecondsPerSet = 600;
     await page.clock.pauseAt(new Date('2026-09-27T12:00:10+02:00'));
     const guided = await startEstimatedPlan(page);
-    const total = guided.getByRole('timer', {name: 'Total elapsed time', exact: true});
-    const finish = guided.getByText(/^Finish around \d{2}:\d{2}$/);
+    const remaining = timingValue(guided.getByLabel('Workout forecast', {exact: true}), 'Time remaining');
+    const finish = timingValue(guided.getByLabel('Workout forecast', {exact: true}), 'Estimated finish');
+    const details = timingDisclosure(guided);
+    await expect(details).toHaveJSProperty('open', false);
+    await expect(guided.getByRole('timer')).toHaveCount(1);
+    await expect(guided.getByRole('timer', {name: 'Interval remaining', exact: true})).toHaveText('3:00');
+    await expect(remaining).toHaveText('11 min');
     // Two inter-set rests add 120 seconds to 540 seconds of timed work. No rest follows the final plank.
-    await expect(finish).toHaveText('Finish around 12:11');
+    await expect(finish).toHaveText('12:11');
     for (const width of [376, 1280]) {
         await page.setViewportSize({width, height: 900});
-        const totalBox = await total.boundingBox();
+        const remainingBox = await remaining.boundingBox();
         const finishBox = await finish.boundingBox();
-        expect(finishBox.y).toBeGreaterThanOrEqual(totalBox.y + totalBox.height - 1);
-        expect(finishBox.y - (totalBox.y + totalBox.height)).toBeLessThanOrEqual(16);
+        expect(finishBox.y).toBeCloseTo(remainingBox.y, 0);
+        expect(finishBox.x).toBeGreaterThanOrEqual(remainingBox.x + remainingBox.width);
         expect(await guided.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
         await guided.getByRole('region', {name: 'Guided workout timer'}).screenshot({animations: 'disabled', path: testInfo.outputPath(`guided-finish-time-${width}.png`)});
     }
     await page.clock.fastForward(60000);
-    await expect(total).toContainText('00:01:00');
-    await expect(finish).toHaveText('Finish around 12:11');
+    await expect(remaining).toHaveText('10 min');
+    await expect(guided.getByRole('timer', {name: 'Interval remaining', exact: true})).toHaveText('2:00');
+    await openTimingDetails(guided);
+    await expect(details.getByRole('timer', {name: 'Total elapsed time', exact: true})).toContainText('00:01:00');
+    await expect(finish).toHaveText('12:11');
     const choice = await openGuidedRest(page, guided);
     await choice.getByRole('button', {name: 'Decide later', exact: true}).click();
     await page.clock.runFor(300);
-    await expect(finish).toHaveText('Finish around 12:09');
+    await expect(finish).toHaveText('12:09');
     await guided.getByRole('button', {name: 'Choose rest', exact: true}).click();
     await choice.getByRole('button', {name: 'Start rest', exact: true}).click();
     const active = page.getByRole('dialog', {name: 'Rest', exact: true});
@@ -17677,20 +17833,20 @@ test('guided finish time follows remaining work and rest directly below Total an
     await active.getByRole('button', {name: '+30 sec', exact: true}).click();
     await active.getByRole('button', {name: 'Close', exact: true}).last().click();
     await page.clock.runFor(300);
-    await expect(finish).toHaveText('Finish around 12:10');
+    await expect(finish).toHaveText('12:10');
     await page.clock.fastForward(60000);
-    await expect(finish).toHaveText('Finish around 12:10');
+    await expect(finish).toHaveText('12:10');
     await guided.getByRole('button', {name: 'View rest timer', exact: true}).click();
     await active.getByRole('button', {name: 'Continue', exact: true}).click();
     await page.clock.runFor(300);
-    await expect(finish).toHaveText('Finish around 12:09');
+    await expect(finish).toHaveText('12:09');
     await confirmGuidedMove(page, guided, 'Remove', state.exercises[4].name, 1, false, {clockPaused: true});
     await expect(guided.locator('.guided-card')).toHaveAccessibleName(`${state.exercises[3].name}, set 1`);
-    await expect(finish).toHaveText('Finish around 12:06');
+    await expect(finish).toHaveText('12:06');
     await guided.getByRole('button', {name: 'Continue manually', exact: true}).click();
     const editor = page.getByRole('dialog', {name: 'Workout', exact: true});
     await expect(editor).toBeVisible();
-    await expect(page.getByText(/^Finish around /)).toHaveCount(0);
+    await expect(page.getByText('Estimated finish', {exact: true})).toHaveCount(0);
 });
 
 test('guided finish time follows edited intervals and repetitions across Apply and reload while planned targets stay fixed', async ({page}) => {
@@ -17708,12 +17864,12 @@ test('guided finish time follows edited intervals and repetitions across Apply a
         ? route.fulfill({path: path.resolve(__dirname, '../../dist/index.html')}) : route.fallback());
     await page.clock.pauseAt(new Date('2026-09-27T12:00:10+02:00'));
     const guided = await startEstimatedPlan(page);
-    const finish = guided.getByText(/^Finish around /);
+    const finish = timingValue(guided.getByLabel('Workout forecast', {exact: true}), 'Estimated finish');
     const draft = () => page.evaluate(() => JSON.parse(localStorage.getItem('guided-workout-v1:jllado@gmail.com')));
     const planned = (await draft()).workout.plannedTargets;
-    await expect(finish).toHaveText('Finish around 12:05');
+    await expect(finish).toHaveText('12:05');
     await applyGuidedSetEdit(page, guided, {'Duration (minutes)': '8'}, {clockPaused: true});
-    await expect(finish).toHaveText('Finish around 12:10');
+    await expect(finish).toHaveText('12:10');
     await guided.getByRole('button', {name: 'Edit workout', exact: true}).click();
     const editor = page.getByRole('dialog', {name: 'Workout', exact: true});
     await editor.getByRole('button', {name: /^Expand Cardio,/}).click();
@@ -17721,19 +17877,20 @@ test('guided finish time follows edited intervals and repetitions across Apply a
     await editor.getByLabel('Minutes', {exact: true}).fill('6');
     await editor.getByRole('button', {name: 'Apply', exact: true}).click();
     await page.clock.runFor(300);
-    await expect(finish).toHaveText('Finish around 12:08');
+    await expect(finish).toHaveText('12:08');
     await page.reload();
     await page.getByRole('button', {name: 'Resume guided workout', exact: true}).click();
-    await expect(finish).toHaveText('Finish around 12:08');
+    await expect(finish).toHaveText('12:08');
+    await expectTimingDetail(guided, 'Original estimate', '5 min');
     expect((await draft()).workout.plannedTargets).toEqual(planned);
     await completeGuidedSetWithoutRest(page, guided, {clockPaused: true});
-    await expect(finish).toHaveText('Finish around 12:02');
+    await expect(finish).toHaveText('12:02');
     await applyGuidedSetEdit(page, guided, {Repetitions: '40'}, {clockPaused: true});
-    await expect(finish).toHaveText('Finish around 12:03');
+    await expect(finish).toHaveText('12:03');
     await completeGuidedSetWithoutRest(page, guided, {clockPaused: true});
-    await expect(finish).toHaveText('Finish around 12:01');
+    await expect(finish).toHaveText('12:01');
     await applyGuidedSetEdit(page, guided, {Repetitions: '40'}, {clockPaused: true});
-    await expect(finish).toHaveText('Finish around 12:01');
+    await expect(finish).toHaveText('12:01');
     await completeGuidedSetWithoutRest(page, guided, {clockPaused: true});
     await guided.getByRole('button', {name: 'Review', exact: true}).click();
     const saving = page.waitForRequest(request => request.url().endsWith('/api/workouts') && request.method() === 'POST');
@@ -17751,8 +17908,8 @@ test('guided finish time uses a newly added exercise catalog duration and retain
     }, new Date('2026-09-27T12:00:00+02:00'));
     await page.clock.pauseAt(new Date('2026-09-27T12:00:10+02:00'));
     const guided = await startEstimatedPlan(page);
-    const finish = guided.getByText(/^Finish around /);
-    await expect(finish).toHaveText('Finish around 12:01');
+    const finish = timingValue(guided.getByLabel('Workout forecast', {exact: true}), 'Estimated finish');
+    await expect(finish).toHaveText('12:01');
     state.exercises[0].estimatedSecondsPerSet = 300;
     state.exercises.push({...state.exercises[0], id: 14, name: 'Cable row', estimatedSecondsPerSet: 120});
     await guided.getByRole('button', {name: 'Edit workout', exact: true}).click();
@@ -17764,12 +17921,12 @@ test('guided finish time uses a newly added exercise catalog duration and retain
     await added.getByLabel('Repetitions', {exact: true}).fill('10');
     await editor.getByRole('button', {name: 'Apply', exact: true}).click();
     await page.clock.runFor(300);
-    await expect(finish).toHaveText('Finish around 12:03');
+    await expect(finish).toHaveText('12:03');
     await completeGuidedSetWithoutRest(page, guided, {clockPaused: true});
     await expect(guided.locator('.guided-card')).toHaveAccessibleName('Cable row, set 1');
-    await expect(finish).toHaveText('Finish around 12:02');
+    await expect(finish).toHaveText('12:02');
     await applyGuidedSetEdit(page, guided, {Repetitions: '20'}, {clockPaused: true});
-    await expect(finish).toHaveText('Finish around 12:02');
+    await expect(finish).toHaveText('12:02');
 });
 
 test('guided finish time includes the Madrid date across midnight and updates during a pause', async ({page}) => {
@@ -17777,14 +17934,14 @@ test('guided finish time includes the Madrid date across midnight and updates du
         new Date('2026-09-27T23:58:00+02:00'));
     await page.clock.pauseAt(new Date('2026-09-27T23:58:10+02:00'));
     const guided = await startEstimatedPlan(page);
-    const finish = guided.getByText(/^Finish around /);
-    await expect(finish).toHaveText('Finish around 28/09/2026 00:01');
+    const finish = timingValue(guided.getByLabel('Workout forecast', {exact: true}), 'Estimated finish');
+    await expect(finish).toHaveText('28/09/2026 00:01');
     await guided.getByRole('button', {name: 'Pause', exact: true}).click();
     await page.clock.fastForward(120000);
-    await expect(finish).toHaveText('Finish around 00:03');
+    await expect(finish).toHaveText('00:03');
     await guided.getByRole('button', {name: 'Resume', exact: true}).click();
     await page.clock.fastForward(120000);
-    await expect(finish).toHaveText('Finish around 00:03');
+    await expect(finish).toHaveText('00:03');
     await completeGuidedSetWithoutRest(page, guided, {clockPaused: true});
     await expect(guided.getByRole('heading', {name: 'Workout complete', exact: true})).toBeVisible();
     await expect(finish).toHaveCount(0);
@@ -17803,34 +17960,33 @@ test('exercise estimates use planned reps, timed sets, cardio and breath rules w
         ];
     });
     const guided = await startEstimatedPlan(page);
-    const card = guided.locator('.guided-card');
-    await expect(guided).toContainText('Estimated total 00:01:48');
-    await expect(card).toContainText('Estimated set time 00:00:36');
-    await expect(guided.locator('.guided-next')).toContainText('Estimated set time 00:00:36');
+    await expectTimingDetail(guided, 'Estimated exercise total', '00:01:48');
+    await expectTimingDetail(guided, 'Estimated set time', '00:00:36');
+    await expectTimingDetail(guided, 'Next · Estimated set time', '00:00:36');
     await applyGuidedSetEdit(page, guided, {'Repetitions': '20'});
-    await expect(guided).toContainText('Estimated total 00:01:48');
+    await expectTimingDetail(guided, 'Estimated exercise total', '00:01:48');
     for (const width of [376, 390, 1280]) {
         await page.setViewportSize({width, height: 900});
         expect(await guided.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
         await guided.screenshot({animations: 'disabled', path: testInfo.outputPath(`exercise-estimates-active-${width}.png`)});
     }
     for (let index = 0; index < 3; index++) { await page.clock.fastForward(2000); await completeGuidedSetWithoutRest(page, guided); }
-    await expect(guided).toContainText('Estimated total 00:01:15');
-    await expect(card).toContainText('Planned duration 00:00:30');
-    await expect(guided.locator('.guided-next')).toContainText('Planned duration 00:00:45');
+    await expectTimingDetail(guided, 'Estimated exercise total', '00:01:15');
+    await expectTimingDetail(guided, 'Planned duration', '00:00:30');
+    await expectTimingDetail(guided, 'Next · Planned duration', '00:00:45');
     await applyGuidedSetEdit(page, guided, {'Seconds': '37'});
     await page.clock.fastForward(2000); await completeGuidedSetWithoutRest(page, guided);
-    await expect(guided).toContainText('Estimated total 00:01:15');
-    await expect(card).toContainText('Planned duration 00:00:45');
+    await expectTimingDetail(guided, 'Estimated exercise total', '00:01:15');
+    await expectTimingDetail(guided, 'Planned duration', '00:00:45');
     await page.clock.fastForward(2000); await completeGuidedSetWithoutRest(page, guided);
-    await expect(card).toContainText('Planned duration 00:01:00');
-    await expect(guided.locator('.guided-next')).toContainText('Planned duration 00:01:30');
+    await expectTimingDetail(guided, 'Planned duration', '00:01:00');
+    await expectTimingDetail(guided, 'Next · Planned duration', '00:01:30');
     for (let index = 0; index < 2; index++) { await page.clock.fastForward(2000); await completeGuidedSetWithoutRest(page, guided); }
-    await expect(guided).toContainText('Estimated total 00:01:30');
-    await expect(card).toContainText('Estimated set time 00:00:45');
+    await expectTimingDetail(guided, 'Estimated exercise total', '00:01:30');
+    await expectTimingDetail(guided, 'Estimated set time', '00:00:45');
     for (let index = 0; index < 2; index++) { await page.clock.fastForward(2000); await completeGuidedSetWithoutRest(page, guided); }
-    await expect(guided).toContainText('Estimated total 00:02:00');
-    await expect(card).toContainText('Estimated set time 00:01:00');
+    await expectTimingDetail(guided, 'Estimated exercise total', '00:02:00');
+    await expectTimingDetail(guided, 'Estimated set time', '00:01:00');
     await page.clock.fastForward(2000); await completeGuidedSetWithoutRest(page, guided);
     await expect(guided.locator('.guided-next')).toHaveCount(0);
     await page.clock.fastForward(2000); await completeGuidedSetWithoutRest(page, guided);
@@ -17867,18 +18023,18 @@ test('exercise estimates snapshot catalog overrides in manual sessions through p
         return page.getByRole('region', {name: 'Guided workout', exact: true});
     }
     let guided = await start();
-    await expect(guided).toContainText('Estimated total 00:03:00');
+    await expectTimingDetail(guided, 'Estimated exercise total', '00:03:00');
     const rest = await openGuidedRest(page, guided);
     await rest.getByRole('button', {name: 'Start rest', exact: true}).click();
     await page.clock.fastForward(120000);
-    await expect(guided).toContainText('Estimated total 00:03:00');
+    await expectTimingDetail(guided, 'Estimated exercise total', '00:03:00');
     await rest.getByRole('button', {name: 'Continue', exact: true}).click();
     await expect(guided.locator('.guided-progress')).toHaveText('2 of 3 sets');
-    await expect(guided).toContainText('Estimated total 00:03:00');
+    await expectTimingDetail(guided, 'Estimated exercise total', '00:03:00');
     await guided.getByRole('button', {name: 'Pause', exact: true}).click();
     await guided.getByRole('button', {name: 'Minimize', exact: true}).click();
     await page.getByRole('button', {name: 'Reopen workout', exact: true}).click();
-    await expect(guided).toContainText('Estimated total 00:03:00');
+    await expectTimingDetail(guided, 'Estimated exercise total', '00:03:00');
     await guided.getByRole('button', {name: 'Close', exact: true}).click();
     exercises[0].estimatedSecondsPerSet = 120;
     let resume = await openGuidedWorkoutResumePanel(page, 'jllado@gmail.com', exercises);
@@ -17886,15 +18042,15 @@ test('exercise estimates snapshot catalog overrides in manual sessions through p
     await page.locator('.home-panels-tabs').getByRole('tab', {name: /^Workout/}).click();
     resume = page.locator('.home-panels-tabs .p-tabview-panel:visible .guided-workout-resume');
     await resume.getByRole('button', {name: 'Resume guided workout', exact: true}).click();
-    await expect(guided).toContainText('Estimated total 00:03:00');
-    await expect(guided.locator('.guided-timer-summary').getByRole('status')).toContainText('Paused');
+    await expectTimingDetail(guided, 'Estimated exercise total', '00:03:00');
+    await expect(guidedTimerStatus(guided)).toContainText('Paused');
     await guided.screenshot({animations: 'disabled', path: testInfo.outputPath('exercise-estimates-restored.png')});
     await guided.getByRole('button', {name: 'Close', exact: true}).click();
     await page.locator('.guided-workout-resume').getByRole('button', {name: 'Discard guided workout', exact: true}).click();
     await page.getByRole('dialog', {name: 'Discard guided workout?'}).getByRole('button', {name: 'Discard', exact: true}).click();
     await expect(page.locator('.guided-workout-resume')).toBeHidden();
     guided = await start();
-    await expect(guided).toContainText('Estimated total 00:06:00');
+    await expectTimingDetail(guided, 'Estimated exercise total', '00:06:00');
 });
 
 test('exercise estimates derive legacy drafts from targets instead of edited actual values or catalog', async ({page}) => {
@@ -17905,14 +18061,16 @@ test('exercise estimates derive legacy drafts from targets instead of edited act
     await page.evaluate(() => {
         const key = 'guided-workout-v1:jllado@gmail.com', draft = JSON.parse(localStorage.getItem(key));
         delete draft.estimatedSecondsByLine;
+        delete draft.originalEstimateSeconds;
         localStorage.setItem(key, JSON.stringify(draft));
     });
     state.exercises[3].estimatedSecondsPerSet = 120;
     const resume = await openGuidedWorkoutResumePanel(page, 'jllado@gmail.com', state.exercises);
     await resume.getByRole('button', {name: 'Resume guided workout', exact: true}).click();
     guided = page.getByRole('region', {name: 'Guided workout', exact: true});
-    await expect(guided).toContainText('Estimated total 00:01:15');
-    await expect(guided.locator('.guided-card')).toContainText('Planned duration 00:00:30');
+    await expectTimingDetail(guided, 'Estimated exercise total', '00:01:15');
+    await expectTimingDetail(guided, 'Planned duration', '00:00:30');
+    await expect(timingDisclosure(guided).getByText('Original estimate', {exact: true})).toHaveCount(0);
     const values8 = await openGuidedSetEdit(page, guided);
     await expect(values8.getByLabel('Seconds', {exact: true})).toHaveValue('37');
     await values8.getByRole('button', {name: 'Cancel', exact: true}).click();
@@ -17940,7 +18098,7 @@ test('exercise estimates wait for catalog loading and retry before weekly launch
     await plan.screenshot({animations: 'disabled', path: testInfo.outputPath('exercise-estimates-catalog-error-376.png')});
     failed = false; await page.getByRole('button', {name: 'Retry exercises', exact: true}).click();
     await expect(start).toBeEnabled(); await start.click();
-    await expect(page.getByRole('region', {name: 'Guided workout', exact: true})).toContainText('Estimated total 00:03:00');
+    await expectTimingDetail(page.getByRole('region', {name: 'Guided workout', exact: true}), 'Estimated exercise total', '00:03:00');
 });
 
 test('exercise estimates catalog validates fractions and preserves failed drafts then saves and clears metadata', async ({page}, testInfo) => {
@@ -17975,25 +18133,25 @@ test('exercise estimates follow supersets and exclude skipped or unlogged sets w
             estimatedLine(exercises[4], [{durationSeconds: 60}])
         ];
     });
-    const guided = await startEstimatedPlan(page), card = guided.locator('.guided-card');
-    await expect(guided).toContainText('Estimated total 00:01:30');
+    const guided = await startEstimatedPlan(page);
+    await expectTimingDetail(guided, 'Estimated exercise total', '00:01:30');
     await expect(guided.locator('.guided-next')).toContainText('Plank');
-    await expect(guided.locator('.guided-next')).toContainText('Planned duration 00:00:30');
+    await expectTimingDetail(guided, 'Next · Planned duration', '00:00:30');
     await completeGuidedSetWithoutRest(page, guided);
-    await expect(guided).toContainText('Estimated total 00:01:30');
-    await expect(guided.locator('.guided-next')).toContainText('Estimated set time 00:00:30');
+    await expectTimingDetail(guided, 'Estimated exercise total', '00:01:30');
+    await expectTimingDetail(guided, 'Next · Estimated set time', '00:00:30');
     await completeGuidedSetWithoutRest(page, guided);
-    await expect(guided).toContainText('Estimated total 00:01:30');
+    await expectTimingDetail(guided, 'Estimated exercise total', '00:01:30');
     await confirmGuidedMove(page, guided, 'Remove', state.exercises[0].name, 2);
-    await expect(guided).toContainText('Estimated total 00:01:30');
+    await expectTimingDetail(guided, 'Estimated exercise total', '00:01:30');
     await confirmGuidedMove(page, guided, 'Skip', 'Plank', 2);
-    await expect(card).toContainText('Planned duration 00:01:00');
+    await expectTimingDetail(guided, 'Planned duration', '00:01:00');
     await expect(guided.locator('.guided-next')).toHaveCount(0);
     await guided.getByRole('button', {name: 'Back', exact: true}).click();
-    await expect(guided).toContainText('Estimated total 00:00:30');
+    await expectTimingDetail(guided, 'Estimated exercise total', '00:00:30');
     await guided.getByRole('button', {name: 'Back', exact: true}).click();
-    await expect(guided).toContainText('Estimated total 00:00:36');
-    await expect(guided.locator('.guided-next')).toContainText('Planned duration 00:00:30');
+    await expectTimingDetail(guided, 'Estimated exercise total', '00:00:36');
+    await expectTimingDetail(guided, 'Next · Planned duration', '00:00:30');
 });
 
 
@@ -18001,6 +18159,7 @@ async function startTwelveSecondGuidedSet(page) {
     await estimatedWorkoutPlan(page, exercises => [estimatedLine(exercises[3], [{durationSeconds: 30, weight: 5}])], new Date('2026-09-27T12:00:00Z'));
     await page.clock.pauseAt(new Date('2026-09-27T12:00:10Z'));
     const guided = await startEstimatedPlan(page);
+    await openTimingDetails(guided);
     const elapsed = guided.getByRole('timer', {name: 'Set elapsed time', exact: true});
     await page.clock.runFor(12000);
     await expect(elapsed).toHaveText('00:00:12');
@@ -18087,6 +18246,7 @@ test('guided Edit set discards an open edit after reload and resumes its previou
     await page.clock.runFor(4000);
     await resume.click();
     await expect(edit).toHaveCount(0);
+    await openTimingDetails(guided);
     await expect(guided.locator('.guided-card')).toContainText('0 min 30 sec · 5 kg');
     await expect(elapsed).toHaveText('00:00:12');
     await page.clock.runFor(3000);
@@ -18105,32 +18265,35 @@ test('guided page keeps active set time separate through Edit rest pause and rep
     await expect(guided.locator('.guided-card')).toContainText('10 reps · 20 kg');
     await expect(guided.locator('.guided-next')).toContainText('8 reps · 20 kg');
     await page.clock.fastForward(5000);
-    await expect(elapsed).toContainText(/00:00:0[56]/);
+    await expect(elapsed).toHaveText(/0:0[56]/);
     await guided.getByRole('button', {name: 'Edit set', exact: true}).click();
     const edit = page.getByRole('dialog', {name: 'Edit current set', exact: true});
     await edit.getByLabel('Repetitions', {exact: true}).fill('12');
     await page.clock.fastForward(3000);
     await edit.getByRole('button', {name: 'Cancel', exact: true}).click();
     await expect(guided.locator('.guided-card')).toContainText('10 reps · 20 kg');
-    await expect(elapsed).toContainText(/00:00:0[56]/);
+    await expect(elapsed).toHaveText(/0:0[56]/);
     await openGuidedRest(page, guided);
     const rest = page.getByRole('dialog', {name: /^(Rest|Rest after this set\?|Rest after this workout\?)$/});
     await expect(rest.getByLabel('Rest duration (seconds)', {exact: true})).toHaveValue('60');
     await rest.getByRole('button', {name: 'Decide later', exact: true}).click();
+    await openTimingDetails(guided);
     await page.clock.fastForward(2000);
     await expect(elapsed).toContainText(/00:00:0[12]/);
     await openGuidedRest(page, guided);
     await rest.getByRole('button', {name: 'Start rest', exact: true}).click();
-    const frozenRest = await elapsed.textContent();
     await rest.getByRole('button', {name: 'Close', exact: true}).last().click();
+    await openTimingDetails(guided);
+    const frozenRest = await elapsed.textContent();
     await page.clock.fastForward(5000);
     await expect(elapsed).toHaveText(frozenRest);
     await expect(guided.getByRole('button', {name: 'View rest timer', exact: true})).toBeVisible();
-    await expect(guided.locator('.guided-rest-status')).toContainText('remaining');
+    await expect(guided.getByRole('timer', {name: 'Rest remaining', exact: true})).toBeVisible();
     await openGuidedRest(page, guided);
     await rest.getByRole('button', {name: 'Continue', exact: true}).click();
     await page.clock.fastForward(2000);
-    await expect(elapsed).not.toHaveText(frozenRest);
+    const frozenSeconds = Number(frozenRest.split(':').at(-1));
+    await expect.poll(async () => Number((await elapsed.textContent()).split(':').at(-1))).toBeGreaterThan(frozenSeconds);
     await guided.getByRole('button', {name: 'Pause', exact: true}).click();
     const frozenPause = await elapsed.textContent();
     await page.clock.fastForward(5000);
@@ -18142,7 +18305,8 @@ test('guided page keeps active set time separate through Edit rest pause and rep
     await completeGuidedSetWithoutRest(page, guided);
     await expect(elapsed).toHaveCount(0);
     expect(await page.evaluate(() => JSON.parse(localStorage.getItem('guided-workout-v1:jllado@gmail.com')).exerciseTimer.startedAt)).toBeNull();
-    expect(await guided.getByRole('timer', {name: 'Total elapsed time', exact: true}).textContent()).toContain('Total');
+    await openTimingDetails(guided);
+    await expect(guided.getByRole('timer', {name: 'Total elapsed time', exact: true})).toHaveText(/^\d+:\d{2}:\d{2}$/);
     await expect(guided.locator('.guided-next')).toHaveCount(0);
 });
 
@@ -18206,7 +18370,7 @@ test('guided page restores direct drafts and preserves ownership across browser 
     await expect(guided.locator('.guided-card')).toContainText('12 reps · 20 kg');
     await page.reload();
     await expect(guided.locator('.guided-card')).toContainText('12 reps · 20 kg');
-    await expect(guided.locator('.guided-timer-summary')).toContainText('Running');
+    await expect(guided.getByRole('region', {name: 'Guided workout timer'})).toContainText('Running');
     await guided.getByRole('button', {name: 'Minimize', exact: true}).click();
     await expect(page).toHaveURL(/\/workouts(?:\?tab=diary)?$/);
     const secondPage = await context.newPage();
@@ -18221,7 +18385,7 @@ test('guided page restores direct drafts and preserves ownership across browser 
     await secondGuided.getByRole('button', {name: 'Close', exact: true}).click();
     await secondPage.getByRole('button', {name: 'Resume guided workout', exact: true}).click();
     await expect(secondGuided.locator('.guided-card')).toContainText('12 reps · 20 kg');
-    await expect(secondGuided.locator('.guided-timer-summary')).toContainText('Running');
+    await expect(secondGuided.getByRole('region', {name: 'Guided workout timer'})).toContainText('Running');
     await secondPage.close();
 });
 
@@ -18248,7 +18412,7 @@ test('guided page validates Edit buffers returns focus and blocks dismissal whil
     await expect(guided.locator('.guided-card')).toContainText('0 min 30 sec · 5 kg');
     await applyGuidedSetEdit(page, guided, {'Seconds': '37', 'Weight (kg)': '7.5'});
     await expect(guided.locator('.guided-card')).toContainText('0 min 37 sec · 7.5 kg');
-    await expect(guided.locator('.guided-card')).toContainText('Planned duration 00:00:30');
+    await expectTimingDetail(guided, 'Planned duration', '00:00:30');
     await completeGuidedSetWithoutRest(page, guided);
     await expect(guided.getByRole('button', {name: 'Edit workout', exact: true})).toBeVisible();
     await guided.getByRole('button', {name: 'Review', exact: true}).click();
@@ -18350,12 +18514,12 @@ test('guided Edit applies every cardio field and breath count while preserving s
     const guided = await startEstimatedPlan(page);
     await applyGuidedSetEdit(page, guided, {'Duration (minutes)': '2', 'Seconds': '37', 'Speed (km/h)': '9.5', 'Cadence (rpm)': '77', 'Distance (km)': '1.5', 'Incline (%)': '3', 'Resistance': '4', 'Calories': '210', 'Average heart rate (bpm)': '144'});
     for (const value of ['2 min 37 sec', '9.5 km/h', '77 RPM', '1.5 km', '3% incline', 'Resistance 4', '210 kcal', '144 bpm']) await expect(guided.locator('.guided-card')).toContainText(value);
-    await expect(guided.locator('.guided-card')).toContainText('Planned duration 00:01:30');
+    await expectTimingDetail(guided, 'Planned duration', '00:01:30');
     await completeGuidedSetWithoutRest(page, guided);
     await expect(guided.locator('.guided-card')).toContainText('6 breaths');
     await applyGuidedSetEdit(page, guided, {'Breaths': '8'});
     await expect(guided.locator('.guided-card')).toContainText('8 breaths');
-    await expect(guided.locator('.guided-card')).toContainText('Estimated set time 00:00:45');
+    await expectTimingDetail(guided, 'Estimated set time', '00:00:45');
     await completeGuidedSetWithoutRest(page, guided);
     await guided.getByRole('button', {name: 'Review', exact: true}).click();
     const save = page.waitForRequest(request => request.url().endsWith('/api/workouts') && request.method() === 'POST');
@@ -18828,7 +18992,7 @@ test('workout source copied planned 35-second targets remain immutable when guid
     await editor.locator('label[for="workout-sauna-session"]').click();
     await editor.getByRole('button', {name: 'Start guided workout', exact: true}).click();
     const guided = page.getByRole('region', {name: 'Guided workout', exact: true});
-    await expect(guided.locator('.guided-card')).toContainText('Planned duration 00:00:35');
+    await expectTimingDetail(guided, 'Planned duration', '00:00:35');
     await applyGuidedSetEdit(page, guided, {'Seconds': '37'});
     await expect(guided.locator('.guided-card')).toContainText('0 min 37 sec');
     await completeGuidedSetWithoutRest(page, guided);
@@ -19321,29 +19485,29 @@ test('guided Rest now buffers 70 to 90 seconds until Start and remembers the cha
     const seconds = setup.getByLabel('Rest duration (seconds)', {exact: true});
     const elapsed = guided.getByRole('timer', {name: 'Set elapsed time', exact: true});
     await expect(guided.getByRole('spinbutton')).toHaveCount(0);
+    const before = await elapsed.textContent();
     await restNow.click();
     await expect(seconds).toHaveValue('70');
     await seconds.fill('90');
-    const before = await elapsed.textContent();
     await page.clock.fastForward(4000);
-    await expect(elapsed).not.toHaveText(before);
     await setup.getByRole('button', {name: 'Cancel', exact: true}).click();
     await page.clock.runFor(300);
+    await expect(elapsed).not.toHaveText(before);
     await expect(restNow).toBeFocused();
     await expect(guided.getByRole('button', {name: 'View rest timer'})).toHaveCount(0);
     await expect(guided.locator('.guided-card')).toHaveAccessibleName(`${state.exercises[0].name}, set 1`);
+    const atStart = await elapsed.textContent();
     await restNow.press('Enter');
     await expect(seconds).toHaveValue('70');
     await seconds.fill('90');
     await setup.getByRole('button', {name: 'Start rest', exact: true}).click();
     const rest = page.getByRole('dialog', {name: 'Rest', exact: true});
     await expect(rest.getByRole('timer')).toContainText('00:01:30 remaining');
-    const atStart = await elapsed.textContent();
     await page.clock.fastForward(5000);
     await expect(rest.getByRole('timer')).toContainText('00:01:25 remaining');
-    await expect(elapsed).toHaveText(atStart);
     await rest.getByRole('button', {name: 'Continue', exact: true}).click();
     await page.clock.runFor(300);
+    await expect(elapsed).toHaveText(atStart);
     await expect(guided.locator('.guided-card')).toHaveAccessibleName(`${state.exercises[0].name}, set 1`);
     const afterSet = await openGuidedRest(page, guided);
     await expect(afterSet.getByLabel('Rest duration (seconds)', {exact: true})).toHaveValue('90');
@@ -19381,6 +19545,7 @@ for (const width of [390, 1280]) {
         const elapsed = guided.getByRole('timer', {name: 'Set elapsed time', exact: true});
         await page.clock.fastForward(5000);
         const before = await draft();
+        await openTimingDetails(guided);
         const restNow = guided.getByRole('button', {name: 'Rest now', exact: true});
         await expect(restNow).toBeVisible();
         await restNow.focus();
@@ -19511,14 +19676,14 @@ test('guided Rest now stays available with zero rest and a deferred after-set ch
 
 for (const scenario of [
     {name: 'repetition estimate', exercise: 0, segment: {repetitions: 10}, target: 30000, wording: 'estimate'},
-    {name: 'planned timed set', exercise: 3, segment: {durationSeconds: 10}, target: 10000, wording: 'planned time'},
-    {name: 'planned cardio interval', exercise: 4, segment: {durationSeconds: 10}, target: 10000, wording: 'planned time'},
+    {name: 'planned timed set', exercise: 3, segment: {durationSeconds: 10}, target: 10000, wording: 'interval time'},
+    {name: 'planned cardio interval', exercise: 4, segment: {durationSeconds: 10}, target: 10000, wording: 'interval time'},
     {name: 'breath estimate', exercise: 2, segment: {breaths: 2}, extra: {stretchingUnit: 'BREATHS'}, target: 45000, wording: 'estimate'}
 ]) {
     test(`set time warning follows raw boundaries for ${scenario.name}`, async ({page}, testInfo) => {
         const state = await estimatedWorkoutPlan(page, exercises => [estimatedLine(exercises[scenario.exercise], [scenario.segment], scenario.extra)]);
         // Planned duration must win over a different rough catalog estimate.
-        if (scenario.wording === 'planned time') state.exercises[scenario.exercise].estimatedSecondsPerSet = 90;
+        if (scenario.wording === 'interval time') state.exercises[scenario.exercise].estimatedSecondsPerSet = 90;
         const guided = await startEstimatedPlan(page);
         await guided.getByRole('button', {name: 'Pause', exact: true}).click();
         for (const [milliseconds, cue, background] of [
@@ -19536,14 +19701,19 @@ for (const scenario of [
                 localStorage.setItem(key, JSON.stringify(draft));
             }, milliseconds);
             await page.getByRole('button', {name: 'Resume guided workout', exact: true}).click();
-            const timer = guided.getByRole('timer', {name: 'Set elapsed time', exact: true});
+            const timed = scenario.wording === 'interval time';
+            const overtime = milliseconds > scenario.target;
+            const name = timed ? (overtime ? 'Interval overtime' : 'Interval remaining') : 'Set elapsed time';
+            const timer = guided.getByRole('timer', {name, exact: true});
             const status = guided.locator('#guided-set-time-status');
             if (cue) {
                 await expect(status).toHaveText(cue);
                 await expect(timer).toHaveAccessibleDescription(cue);
             } else await expect(status).toHaveCount(0);
             await expect(timer).toHaveCSS('background-color', background);
-            await expect(timer).toHaveText(`00:00:${String(Math.floor(milliseconds / 1000)).padStart(2, '0')}`);
+            const displaySeconds = timed && !overtime ? Math.ceil((scenario.target - milliseconds) / 1000)
+                : Math.floor((timed ? milliseconds - scenario.target : milliseconds) / 1000);
+            await expect(timer).toHaveText(`${timed && overtime ? '+' : ''}0:${String(displaySeconds).padStart(2, '0')}`);
             if (milliseconds === scenario.target || milliseconds === scenario.target + 1) {
                 for (const width of [390, 1280]) {
                     await page.setViewportSize({width, height: 900});
@@ -19564,12 +19734,13 @@ test('set time warning freezes during rest and pause, survives reload and resets
     await expect(status).toHaveText('Near estimate');
     await startGuidedRestNow(page, guided);
     await page.clock.fastForward(10000);
-    await expect(status).toHaveText('Near estimate');
     await page.reload();
     await page.getByRole('button', {name: 'Resume guided workout', exact: true}).click();
-    await expect(status).toHaveText('Near estimate');
+    await expect(guided.getByRole('timer', {name: 'Rest remaining'})).toBeVisible();
+    await expect(status).toHaveCount(0);
     await guided.getByRole('button', {name: 'View rest timer', exact: true}).click();
     await page.getByRole('dialog', {name: 'Rest', exact: true}).getByRole('button', {name: 'Continue', exact: true}).click();
+    await expect(status).toHaveText('Near estimate');
     await page.clock.fastForward(6000);
     await expect(status).toHaveText('Over estimate');
     await guided.getByRole('button', {name: 'Pause', exact: true}).click();
@@ -19582,10 +19753,10 @@ test('set time warning freezes during rest and pause, survives reload and resets
     await edit.getByLabel('Repetitions', {exact: true}).fill('100');
     await edit.getByRole('button', {name: 'Apply', exact: true}).click();
     await expect(status).toHaveText('Over estimate');
-    await expect(guided.locator('.guided-card')).toContainText('Estimated set time 00:00:30');
+    await expectTimingDetail(guided, 'Estimated set time', '00:00:30');
     await completeGuidedSetWithoutRest(page, guided);
     await expect(status).toHaveCount(0);
-    await expect(guided.locator('.guided-card')).toContainText('Estimated set time 00:01:00');
+    await expectTimingDetail(guided, 'Estimated set time', '00:01:00');
     await guided.getByRole('button', {name: 'Resume', exact: true}).click();
     await page.clock.fastForward(49000);
     await expect(status).toHaveText('Near estimate');
@@ -19615,7 +19786,7 @@ for (const scenario of [
             await startNextGuidedExercise(page);
             await expect(guided.getByRole('button', {name: 'Complete set', exact: true})).toBeVisible();
             await page.clock.fastForward(3000);
-            await expect(guided.getByRole('timer', {name: 'Set elapsed time', exact: true})).toHaveText('00:00:03');
+            await expect(guided.getByRole('timer', {name: 'Interval remaining', exact: true})).toHaveText('0:05');
         } else {
             await expect(rest.getByLabel('Rest duration (seconds)', {exact: true})).toHaveValue(String(scenario.expected));
             await rest.getByRole('button', {name: 'Start rest', exact: true}).click();
@@ -19645,7 +19816,7 @@ for (const width of [390, 1280]) {
             }
             await expect(guided.locator('.guided-card h2')).toHaveText(nextExercise);
             await page.clock.fastForward(3000);
-            await expect(guided.getByRole('timer', {name: 'Set elapsed time', exact: true})).toHaveText('00:00:03');
+            await expect(guided.getByRole('timer', {name: 'Interval remaining', exact: true})).toHaveText(nextExercise === 'Plank' ? '0:05' : '0:12');
         }
         await expectGuidedRestNowDuration(page, guided, 41);
         await guided.getByRole('button', {name: 'Complete set', exact: true}).click();
