@@ -11,7 +11,7 @@
       <p v-if="review" :aria-label="assessment_label" :title="assessment_label">{{ review_period }}</p>
     </div>
     <div class="warning-metrics">
-      <table v-if="review" class="warning-goal-table" :aria-label="`${label} current metrics and goals`">
+      <table v-if="review && !is_weight_trend" class="warning-goal-table" :aria-label="`${label} current metrics and goals`">
         <thead><tr><th scope="col">{{ metric_heading }}</th><th scope="col">Current</th><th scope="col">Goal</th></tr></thead>
         <tbody>
           <tr v-for="metric in review.metrics" :key="metric.key">
@@ -21,8 +21,8 @@
           </tr>
         </tbody>
       </table>
-      <p class="warning-short-status">{{ review ? review.shortStatus : 'Progress not recorded.' }}</p>
-      <p v-if="is_pressure_trend" class="warning-short-status">{{ progress.evidence }}</p>
+      <p v-if="!is_weight_trend" class="warning-short-status">{{ review ? review.shortStatus : 'Progress not recorded.' }}</p>
+      <p v-if="has_dated_evidence" class="warning-short-status warning-evidence">{{ progress.evidence }}</p>
     </div>
   </article>
 </template>
@@ -43,14 +43,15 @@ export default {
   computed: {
     progress() { return this.warning.progress; },
     review() { return this.progress?.metricsReview; },
-    is_pressure_trend() { return this.warning.type === 'BLOOD_PRESSURE_TREND'; },
+    is_weight_trend() { return this.warning.type === 'WEIGHT_TREND'; },
+    has_dated_evidence() { return this.is_weight_trend || this.warning.type === 'BLOOD_PRESSURE_TREND'; },
     label() { return warningLabel(this.warning.type); },
     trigger_date() { return this.warning.createdAt ? madridDate.format(new Date(this.warning.createdAt)) : null; },
     goal_status() { return this.review ? this.progress.goalStatus : 'UNKNOWN'; },
     status_label() { return statusLabels[this.goal_status]; },
     status_icon() { return {MET: 'pi pi-check', NOT_MET: 'pi pi-exclamation-circle', UNKNOWN: 'pi pi-question-circle'}[this.goal_status]; },
     review_period() {
-      return this.is_pressure_trend ? `Reviewed ${dayjs(this.progress.reviewedDate).format('D MMM YYYY')}` : `Last ${this.review.windowDays} days`;
+      return this.has_dated_evidence ? `Reviewed ${dayjs(this.progress.reviewedDate).format('D MMM YYYY')}` : `Last ${this.review.windowDays} days`;
     },
     metric_heading() {
       const aggregations = new Set(this.review.metrics.map(metric => metric.aggregation));
@@ -58,7 +59,7 @@ export default {
     },
     assessment_label() {
       const assessed = this.progress.reviewedAt ? `${madridTimestamp.format(new Date(this.progress.reviewedAt))} Europe/Madrid` : dayjs(`${this.progress.reviewedDate}T00:00:00`).format('D MMM YYYY');
-      if (this.is_pressure_trend) return `Home trend reviewed ${assessed}.`;
+      if (this.has_dated_evidence) return `${this.is_weight_trend ? this.label : 'Home trend'} reviewed ${assessed}.`;
       const end = dayjs(`${this.review.windowEnd}T00:00:00`);
       const start = end.subtract(this.review.windowDays - 1, 'day');
       return `${start.format('D MMM YYYY')} – ${end.format('D MMM YYYY')}. Assessed ${assessed}.`;
@@ -86,7 +87,7 @@ export default {
     },
     metric_accessible_label(metric) {
       const current = `Current ${metric.label}: ${metric.value == null ? 'Not recorded' : `${metric.value} ${metric.unit}`}. ${metricStatusLabels[this.metric_status(metric)]}.`;
-      return this.is_pressure_trend ? current : `${current} ${metric.coveredDays} of ${this.review.windowDays} days recorded.`;
+      return this.has_dated_evidence ? current : `${current} ${metric.coveredDays} of ${this.review.windowDays} days recorded.`;
     }
   }
 };
@@ -116,6 +117,7 @@ export default {
 .goal-not_met { color: #c05621; }
 .goal-unknown { color: #6c757d; }
 .warning-short-status { margin: 0.7rem 0 0; line-height: 1.45; }
+.warning-evidence { white-space: pre-line; }
 .warning-short-status:first-child { margin-top: 0; }
 @media (max-width: 640px) {
   .warning-metrics { padding: 0.75rem; }

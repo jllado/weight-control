@@ -253,7 +253,7 @@ class CalorieWarningCreationTest {
             if (type == CoachWarningType.NUTRITION_IMBALANCE) continue;
             var owner = owner(end);
             record(owner, end.minusDays(7), 2500, 2500, 2500, 2500, 2500, 2500, 2500, 3190);
-            if (type == CoachWarningType.BLOOD_PRESSURE_TREND) {
+            if (type == CoachWarningType.BLOOD_PRESSURE_TREND || type == CoachWarningType.WEIGHT_TREND) {
                 var rejected = assertThrows(BadRequestException.class, () -> warnings.create(owner, request(type, base)));
                 assertTrue(rejected.getMessage().contains("confirmed reflection"));
                 assertTrue(warnings.overview(owner).active().isEmpty());

@@ -305,13 +305,14 @@ public final class CoachDtos {
         }
     }
 
-    public enum BloodPressureProposalAction { CREATE, REVIEW, RESOLVE }
+    public enum ReflectionProposalAction { CREATE, REVIEW, RESOLVE }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    public record BloodPressureProposal(BloodPressureProposalAction action, NewWarningReview newWarning, ExistingWarningReview existingReview) {}
+    public record ReflectionWarningProposal(ReflectionProposalAction action, NewWarningReview newWarning, ExistingWarningReview existingReview) {}
 
     public record WarningReadResponse(List<WarningResponse> items, int page, boolean hasMore, boolean hasHistory,
-                                      @JsonInclude(JsonInclude.Include.NON_NULL) BloodPressureProposal bloodPressureProposal) {}
+                                      @JsonInclude(JsonInclude.Include.NON_NULL) ReflectionWarningProposal bloodPressureProposal,
+                                      @JsonInclude(JsonInclude.Include.NON_NULL) ReflectionWarningProposal weightProposal) {}
 
     public record WarningResponse(
         Long id, CoachWarningType type,

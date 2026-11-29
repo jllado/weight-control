@@ -5,6 +5,21 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jllado.weightcontrol.api.dto.CoachDtos.ReflectionsContext;
 import com.jllado.weightcontrol.api.dto.CoachDtos.WarningView;
+import com.jllado.weightcontrol.api.dto.CoachDtos.ResolveWarningRequest;
+import com.jllado.weightcontrol.api.dto.WeightDtos.WeightRequest;
+import com.jllado.weightcontrol.api.dto.RoutineDtos.RoutineRequest;
+import com.jllado.weightcontrol.api.dto.RoutineDtos.WeeklyReminderRequest;
+import com.jllado.weightcontrol.api.dto.UserProfileDtos.CalorieShortcutsRequest;
+import com.jllado.weightcontrol.api.dto.UserProfileDtos.TypicalCaloriesPerDayRequest;
+import com.jllado.weightcontrol.api.dto.UserProfileDtos.UserProfileRequest;
+import com.jllado.weightcontrol.domain.Routine;
+import com.jllado.weightcontrol.domain.RoutineAutomaticTrigger;
+import com.jllado.weightcontrol.util.RoutinePeriods;
+import java.time.DayOfWeek;
+import java.time.LocalTime;
+import java.time.temporal.ChronoUnit;
+import java.time.temporal.TemporalAdjusters;
+import java.math.BigDecimal;
 import com.jllado.weightcontrol.domain.BloodPressure;
 import com.jllado.weightcontrol.repository.BloodPressureRepository;
 import com.jllado.weightcontrol.api.dto.CoachDtos.CreateWarningRequest;
@@ -60,8 +75,198 @@ class ReflectionSectionsPersistenceTest {
     @Autowired DashboardReflectionRepository records;
     @Autowired CoachWarningService warnings;
     @Autowired BloodPressureRepository pressures;
+    @Autowired WeightService weightService;
+    @Autowired WeightReflectionEvidence weightEvidence;
+    @Autowired RoutineService routines;
+    @Autowired UserProfileService profiles;
+    @Autowired DashboardService dashboard;
+    @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
     @Autowired GptActionNotificationService actionNotifications;
     @Autowired InAppNotificationRepository notifications;
+
+    @Test
+    void oneConfirmationSavesBothWarningsAndWeightResolvesOnlyAfterEveryReasonClears() {
+        var today = LocalDate.now(DateTimes.USER_ZONE);
+        var selected = today.minusDays(1);
+        var owner = trackedWeightUser(today);
+        snapshots.getOrBuild(owner, selected);
+        pressure(owner, today.minusDays(50), 119);
+        pressure(owner, selected, 119);
+        pressure(owner, today, 129);
+        var weekStart = PlanningWeekService.period(owner, today).start();
+        var lastWeighIn = weekStart.minusDays(15);
+        weigh(owner, weekStart.minusDays(40), 66);
+        weigh(owner, lastWeighIn, 68);
+
+        var active = warnings.read(owner, WarningView.ACTIVE, null, 0);
+        var weight = active.weightProposal().newWarning();
+        var pressure = active.bloodPressureProposal().newWarning();
+        assertEquals(CoachWarningType.WEIGHT_TREND, weight.type());
+        assertEquals(2, weight.assessment().metricsReview().metrics().getFirst().value().intValueExact());
+        assertTrue(weight.assessment().evidence().contains("68 kg on " + lastWeighIn));
+        assertTrue(weight.assessment().evidence().contains(ChronoUnit.DAYS.between(lastWeighIn, today) + " days since"));
+        assertTrue(weight.assessment().evidence().contains("Missed 3"));
+        assertEquals(weight, warnings.read(owner, WarningView.ACTIVE, null, 0).weightProposal().newWarning());
+        var section = new ReflectionSection("Reviewed evidence.", "Continue recording.");
+        var both = confirmed(section, new WarningReviewEnvelope(today, List.of(), List.of(pressure, weight)));
+        var onlyPressure = confirmed(section, new WarningReviewEnvelope(today, List.of(), List.of(pressure)));
+        assertThrows(org.springframework.web.server.ResponseStatusException.class, () -> reflections.save(owner, selected, onlyPressure));
+        assertTrue(warnings.overview(owner).active().isEmpty());
+        assertTrue(reflections.find(owner, selected).isEmpty());
+
+        var created = reflections.save(owner, selected, both).getWarningReview().items();
+        assertEquals(2, created.size());
+        var weightId = created.stream().filter(item -> item.type() == CoachWarningType.WEIGHT_TREND).findFirst().orElseThrow().id();
+        assertEquals(weight.assessment().evidence(), warnings.current(owner, weightId).progress().evidence());
+        assertNull(warnings.read(owner, WarningView.REVISIONS, weightId, 0).weightProposal());
+        var previous = warnings.read(owner, WarningView.ACTIVE, null, 0);
+        weigh(owner, today, 65);
+        var oldRequest = confirmed(section, new WarningReviewEnvelope(today,
+            List.of(previous.bloodPressureProposal().existingReview(), previous.weightProposal().existingReview()), List.of()));
+        assertEquals(409, assertThrows(org.springframework.web.server.ResponseStatusException.class,
+            () -> reflections.save(owner, selected, oldRequest)).getStatusCode().value());
+        assertEquals(0, warnings.current(owner, weightId).version());
+
+        var partial = warnings.read(owner, WarningView.ACTIVE, null, 0);
+        assertEquals(weightId, partial.weightProposal().existingReview().id());
+        assertEquals("REVIEW", partial.weightProposal().action().name());
+        assertEquals(1, partial.weightProposal().existingReview().assessment().metricsReview().metrics().getFirst().value().intValueExact());
+        var partialRequest = confirmed(section, new WarningReviewEnvelope(today,
+            List.of(partial.bloodPressureProposal().existingReview(), partial.weightProposal().existingReview()), List.of()));
+        reflections.save(owner, selected, partialRequest);
+
+        weigh(owner, weekStart.minusDays(24), 67);
+        weigh(owner, weekStart.minusDays(10), 67);
+        var clear = warnings.read(owner, WarningView.ACTIVE, null, 0);
+        assertEquals("RESOLVE", clear.weightProposal().action().name());
+        assertEquals(weightId, clear.weightProposal().existingReview().id());
+        var review = clear.weightProposal().existingReview();
+        var oldContent = warnings.current(owner, weightId).content();
+        assertThrows(BadRequestException.class, () -> warnings.update(owner, weightId, new UpdateWarningRequest(review.version(), oldContent)));
+        assertThrows(BadRequestException.class, () -> warnings.resolve(owner, weightId,
+            new ResolveWarningRequest(review.version(), today, "Clear", review.assessment().metricsReview())));
+        reflections.save(owner, selected, confirmed(section, new WarningReviewEnvelope(today,
+            List.of(clear.bloodPressureProposal().existingReview(), review), List.of())));
+        assertEquals(CoachWarningStatus.RESOLVED, warnings.current(owner, weightId).status());
+        assertNull(warnings.read(owner, WarningView.ACTIVE, null, 0).weightProposal());
+        assertEquals(1, warnings.overview(owner).active().size());
+    }
+
+    @Test
+    void neverMeasuredOwnerHasOneProvableMissedWeeksReasonAndNoInventedWeight() {
+        var today = LocalDate.now(DateTimes.USER_ZONE);
+        var owner = trackedWeightUser(today);
+        var first = warnings.read(owner, WarningView.ACTIVE, null, 0).weightProposal().newWarning();
+        var assessment = first.assessment();
+        assertTrue(assessment.evidence().contains("No weight measurement recorded through " + today));
+        assertTrue(assessment.evidence().contains("Missed 4"));
+        assertFalse(assessment.evidence().contains(" kg"));
+        assertEquals(1, assessment.metricsReview().metrics().getFirst().value().intValueExact());
+        snapshots.getOrBuild(owner, today.minusDays(1));
+        var result = reflections.save(owner, today.minusDays(1), confirmed(new ReflectionSection("Reviewed.", "Continue."),
+            new WarningReviewEnvelope(today, List.of(), List.of(first))));
+        assertEquals(com.jllado.weightcontrol.domain.WarningGoalStatus.NOT_MET, result.getWarningReview().items().getFirst().progress().goalStatus());
+    }
+
+    @Test
+    void anActiveWeightWarningSurvivesLossOfTheOnlySupportingMeasurement() {
+        var today = LocalDate.now(DateTimes.USER_ZONE);
+        var selected = today.minusDays(1);
+        var owner = user("unknown-weight-" + UUID.randomUUID() + "@example.com", selected);
+        routines.initializeMeasurementRoutines(owner);
+        snapshots.getOrBuild(owner, selected);
+        var measurement = weigh(owner, today.minusDays(15), 68);
+        var first = warnings.read(owner, WarningView.ACTIVE, null, 0).weightProposal().newWarning();
+        var section = new ReflectionSection("Reviewed.", "Continue recording.");
+        var saved = reflections.save(owner, selected, confirmed(section, new WarningReviewEnvelope(today, List.of(), List.of(first))));
+        var weightId = saved.getWarningReview().items().getFirst().id();
+        weightService.delete(owner, measurement.getId());
+        var pending = warnings.read(owner, WarningView.ACTIVE, null, 0).weightProposal();
+        assertEquals("REVIEW", pending.action().name());
+        assertEquals(weightId, pending.existingReview().id());
+        assertNull(pending.existingReview().assessment().metricsReview().metrics().getFirst().value());
+        var reviewed = reflections.save(owner, selected, confirmed(section,
+            new WarningReviewEnvelope(today, List.of(pending.existingReview()), List.of())));
+        var item = reviewed.getWarningReview().items().getFirst();
+        assertEquals(CoachWarningStatus.ACTIVE, item.status());
+        assertEquals(WarningDirection.INSUFFICIENT_EVIDENCE, item.progress().direction());
+    }
+
+    @Test
+    void weightWarningAndCheckinsFollowTheDashboardsShortTransitionWeekAfterReminderEdits() {
+        var today = LocalDate.now(DateTimes.USER_ZONE);
+        var owner = trackedWeightUser(today);
+        var monday = today.with(TemporalAdjusters.next(DayOfWeek.MONDAY));
+        var profile = new UserProfileRequest(null, 175, null, null, false, 2500,
+            new TypicalCaloriesPerDayRequest(2100, 2100, 2100, 2100, 2100, 2100, 2100),
+            new CalorieShortcutsRequest(1800, 2100, 2500, 2900), null, DayOfWeek.MONDAY, monday);
+        var updated = profiles.update(owner, profile);
+        var saturday = monday.minusDays(2);
+        var tuesday = monday.plusDays(1);
+        weigh(updated, saturday, 70);
+        weigh(updated, tuesday, 71);
+
+        var home = dashboard.getDashboard(updated, tuesday);
+        assertEquals(saturday, home.weekAgoStatus().saturday().date());
+        assertEquals(monday.minusDays(1), home.weekAgoStatus().sunday().date());
+        assertNull(home.weekAgoStatus().monday());
+        assertEquals(monday, home.weekStatus().monday().date());
+        assertEquals(tuesday, home.weekStatus().tuesday().date());
+
+        var routine = weightRoutine(updated);
+        var checkins = routines.getCheckins(routine);
+        assertEquals(List.of(saturday, tuesday), checkins.stream().map(DateTimes::toLocalDate).toList());
+        var completed = RoutinePeriods.completedPeriods(updated, routine.getCadence(), checkins, tuesday);
+        assertEquals(List.of(home.weekAgoStatus().saturday().date(), home.weekStatus().monday().date()), completed);
+        var before = weightEvidence.assess(updated, tuesday);
+        assertEquals(2, before.consecutiveHighWeeks());
+        assertEquals(3, before.missedWeeks());
+        assertEquals(2, before.reasons().size());
+
+        var notification = new WeeklyReminderRequest(DayOfWeek.THURSDAY, LocalTime.of(18, 15));
+        var edited = routines.update(updated, routine.getId(), new RoutineRequest(routine.getName(), routine.getTypes(), null,
+            routine.getPersonalRecordsEnabled(), routine.getAutomaticTrigger(), true, routine.getCadence(), List.of(notification)));
+        assertEquals(List.of(notification), edited.getReminders().stream()
+            .map(reminder -> new WeeklyReminderRequest(reminder.getDay(), reminder.getReminderTime())).toList());
+        assertEquals(before, weightEvidence.assess(updated, tuesday));
+        routines.update(updated, routine.getId(), new RoutineRequest(routine.getName(), routine.getTypes(), null,
+            routine.getPersonalRecordsEnabled(), routine.getAutomaticTrigger(), true, routine.getCadence(), List.of()));
+        assertEquals(before, weightEvidence.assess(updated, tuesday));
+    }
+
+    @Test
+    void accountAgeDoesNotCreateMissesBeforeTheWeightRoutineStarts() {
+        var today = LocalDate.now(DateTimes.USER_ZONE);
+        var owner = user("new-weight-routine-" + UUID.randomUUID() + "@example.com", today.minusDays(1));
+        var registration = java.sql.Timestamp.from(DateTimes.startOfDay(today.minusDays(60)).toInstant());
+        jdbc.update("update users set created_at = ? where id = ?", registration, owner.getId());
+        var trackedOwner = users.findById(owner.getId()).orElseThrow();
+        assertNull(warnings.read(trackedOwner, WarningView.ACTIVE, null, 0).weightProposal());
+        routines.initializeMeasurementRoutines(trackedOwner);
+        assertNull(warnings.read(trackedOwner, WarningView.ACTIVE, null, 0).weightProposal());
+        var start = PlanningWeekService.period(trackedOwner, today).start();
+        assertEquals(1, weightEvidence.assess(trackedOwner, start.plusWeeks(1)).missedWeeks());
+        assertEquals(2, weightEvidence.assess(trackedOwner, start.plusWeeks(2)).missedWeeks());
+    }
+
+    private User trackedWeightUser(LocalDate today) {
+        var owner = user("weight-warning-" + UUID.randomUUID() + "@example.com", today.minusDays(1));
+        var trackedSince = java.sql.Timestamp.from(DateTimes.startOfDay(today.minusDays(60)).toInstant());
+        jdbc.update("update users set created_at = ? where id = ?", trackedSince, owner.getId());
+        var trackedOwner = users.findById(owner.getId()).orElseThrow();
+        routines.initializeMeasurementRoutines(trackedOwner);
+        jdbc.update("update routines set start_date = ? where id = ?", trackedSince, weightRoutine(trackedOwner).getId());
+        return trackedOwner;
+    }
+
+    private Routine weightRoutine(User owner) {
+        return routines.findAll(owner).stream()
+            .filter(routine -> routine.getAutomaticTrigger() == RoutineAutomaticTrigger.WEIGHT_MEASUREMENT).findFirst().orElseThrow();
+    }
+
+    private com.jllado.weightcontrol.domain.Weight weigh(User owner, LocalDate date, int kg) {
+        return weightService.create(owner, new WeightRequest(DateTimes.startOfDay(date), BigDecimal.valueOf(kg), BigDecimal.valueOf(18), BigDecimal.valueOf(40)));
+    }
 
     @Test
     void confirmedReflectionsFollowTheHomePressureEpisodeWithOtherWarningsAndRejectStaleEvidence() {
@@ -195,14 +400,17 @@ class ReflectionSectionsPersistenceTest {
     }
 
     @Test
-    void concurrentConfirmedWeeklyProposalsCreateOnePressureWarningAndOneReflection() throws Exception {
+    void concurrentConfirmedWeeklyProposalsCreateBothWarningsAndOneReflection() throws Exception {
         var today = LocalDate.now(DateTimes.USER_ZONE);
         var owner = user("weekly-pressure-" + UUID.randomUUID() + "@example.com", today.minusDays(1));
+        routines.initializeMeasurementRoutines(owner);
         pressure(owner, today.minusDays(55), 115);
         pressure(owner, today.minusDays(5), 115);
         pressure(owner, today, 150);
-        var proposal = warnings.read(owner, WarningView.ACTIVE, null, 0).bloodPressureProposal();
-        assertNotNull(proposal);
+        weigh(owner, today.minusDays(15), 68);
+        var proposals = warnings.read(owner, WarningView.ACTIVE, null, 0);
+        var pressure = proposals.bloodPressureProposal().newWarning();
+        var weight = proposals.weightProposal().newWarning();
         var summary = new com.jllado.weightcontrol.domain.SavedWeeklySummary();
         summary.setUser(owner);
         summary.setFridayDate(today.with(java.time.temporal.TemporalAdjusters.previous(java.time.DayOfWeek.FRIDAY)));
@@ -212,7 +420,7 @@ class ReflectionSectionsPersistenceTest {
         var section = new com.jllado.weightcontrol.api.dto.WeeklyReflectionDtos.WeeklyReflectionSection("Recorded evidence.", "Keep recording.");
         var request = new com.jllado.weightcontrol.api.dto.WeeklyReflectionDtos.SaveWeeklyReflectionRequest(true, "Weekly review",
             "Reviewed records.", section, section, section, section, section, section, List.of("Continue"),
-            new WarningReviewEnvelope(today, List.of(), List.of(proposal.newWarning())));
+            new WarningReviewEnvelope(today, List.of(), List.of(pressure, weight)));
         var start = new CyclicBarrier(2);
         Callable<Integer> save = () -> {
             start.await(10, TimeUnit.SECONDS);
@@ -229,9 +437,11 @@ class ReflectionSectionsPersistenceTest {
             assertEquals(List.of(200, 409), java.util.stream.Stream.of(a.get(20, TimeUnit.SECONDS),
                 b.get(20, TimeUnit.SECONDS)).sorted().toList());
         }
-        var warning = warnings.overview(owner).active().getFirst();
-        assertEquals(1, warnings.revisions(owner, warning.id(), 0).items().size());
-        assertEquals(warning.id(), weeklyRecords.findByWeeklySummary(summary).orElseThrow().getWarningReview().items().getFirst().id());
+        var active = warnings.overview(owner).active();
+        assertEquals(2, active.size());
+        var items = weeklyRecords.findByWeeklySummary(summary).orElseThrow().getWarningReview().items();
+        assertEquals(active.stream().map(warning -> warning.id()).toList(), items.stream().map(item -> item.id()).toList());
+        for (var warning : active) assertEquals(1, warnings.revisions(owner, warning.id(), 0).items().size());
     }
 
     private BloodPressure pressure(User user, LocalDate date, int systolic) {

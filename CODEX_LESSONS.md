@@ -1,5 +1,7 @@
 # Weight Control lessons
 
+- Use the weekly routine’s dated planning periods to assess missed weigh-ins. The legacy reminder weekday seeds a notification and can disagree with the actual tracking period. Count completed opportunities from the tracking start, keep actual imported readings, and verify a shortened transition week and a reminder change against Home.
+
 - When a Coach warning uses the Home blood pressure trend, calculate the selected day and its calendar-month window in Europe/Madrid on both surfaces. A browser west of UTC previously dropped the selected day’s readings and showed NORMAL while Coach saw ELEVATED. Compare the displayed averages and stage in a Pacific browser at month end and across both Madrid clock changes.
 
 - Define both outcomes of an optional Coach proposal. The private GPT initially treated an incomplete reflection date as uncertainty after a successful current warning read. Verify a fresh, open-ended question against both the GPT and installed plugin when the proposal is absent.

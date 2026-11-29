@@ -9,6 +9,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface WeightRepository extends JpaRepository<Weight, Long> {
     List<Weight> findByUserOrderByMeasuredAtDesc(User user);
+    List<Weight> findByUserAndMeasuredAtLessThanOrderByMeasuredAtAscIdAsc(User user, OffsetDateTime endExclusive);
     Optional<Weight> findFirstByUserOrderByMeasuredAtAsc(User user);
     Optional<Weight> findFirstByUserOrderByMeasuredAtDesc(User user);
     Optional<Weight> findFirstByUserAndMeasuredAtLessThanOrderByMeasuredAtDesc(User user, OffsetDateTime measuredAt);
