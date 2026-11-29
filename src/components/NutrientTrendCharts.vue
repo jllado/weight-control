@@ -1,13 +1,13 @@
 <template>
-  <section class="nutrient-trend-charts" aria-label="Nutrient charts">
-    <p v-if="loading" role="status">Loading nutrient charts…</p>
+  <section class="nutrient-trend-charts" :aria-label="$t('Nutrient charts')">
+    <p v-if="loading" role="status">{{ $t('Loading nutrient charts…') }}</p>
     <p v-else-if="error" role="alert">{{ error }}</p>
-    <p v-else-if="!fieldsWithData.length">No completed days with recorded nutrient values in the selected period.</p>
+    <p v-else-if="!fieldsWithData.length">{{ $t('No completed days with recorded nutrient values in the selected period.') }}</p>
     <template v-else>
-      <p class="trend-legend">Daily values · Green: goal met · Amber: goal not met · Blue: reference or unavailable assessment. Current targets apply. Diamonds include estimates; outlined Fiber and Salt points are partial totals.</p>
+      <p class="trend-legend">{{ $t('Daily values · Green: goal met · Amber: goal not met · Blue: reference or unavailable assessment. Current targets apply. Diamonds include estimates; outlined Fiber and Salt points are partial totals.') }}</p>
       <div v-for="field in fieldsWithData" :key="field.key" class="trend-chart">
         <h4>{{ field.label }} ({{ field.unit }})</h4>
-        <div class="chart-canvas"><Chart class="nutrient-line-chart" type="line" :data="chart(field)" :options="options" :canvasProps="{role: 'img', 'aria-label': `${field.label} nutrient trend`, 'aria-describedby': `nutrient-chart-${field.key}`}" /></div>
+        <div class="chart-canvas"><Chart class="nutrient-line-chart" type="line" :data="chart(field)" :options="options" :canvasProps="{role: 'img', 'aria-label': $t('{0} nutrient trend', field.label), 'aria-describedby': `nutrient-chart-${field.key}`}" /></div>
         <p class="sr-only" :id="`nutrient-chart-${field.key}`">{{ chartDescription(field) }}</p>
       </div>
     </template>
@@ -15,6 +15,7 @@
 </template>
 <script>
 import dayjs from 'dayjs';
+import {displayLocale} from '../i18n/format.js';
 import nutritionService from '../services/NutritionService';
 import {trendNutrientFields} from '../model/Dish';
 import {coveredNutrientDays, partialNutrientDays, nutrientChartData, nutrientChartDescription} from '../model/NutrientTrends';
@@ -22,11 +23,12 @@ import {coveredNutrientDays, partialNutrientDays, nutrientChartData, nutrientCha
 export default {
   props: {date: {type: [String, Date], required: true}, chartType: {type: String, required: true}, mealRevision: {type: Number, required: true}, completed: {type: Boolean, required: true}},
   data() {
-    return {fields: trendNutrientFields, summaries: [], targets: null, loading: true, error: null, requestId: 0, options: {responsive: true, maintainAspectRatio: false,
-      plugins: {legend: {display: false}, tooltip: {callbacks: {label: context => context.dataset.pointLabels[context.dataIndex]}}},
-      scales: {y: {beginAtZero: true}, x: {ticks: {autoSkip: true, maxTicksLimit: 12}}}}};
+    return {fields: trendNutrientFields, summaries: [], targets: null, loading: true, error: null, requestId: 0};
   },
   computed: {
+    options() { return {locale: displayLocale(), responsive: true, maintainAspectRatio: false,
+      plugins: {legend: {display: false}, tooltip: {callbacks: {label: context => context.dataset.pointLabels[context.dataIndex]}}},
+      scales: {y: {beginAtZero: true}, x: {ticks: {autoSkip: true, maxTicksLimit: 12}}}}; },
     dateKey() { return dayjs(this.date).format('YYYY-MM-DD'); },
     loadKey() { return `${this.dateKey}|${this.chartType}|${this.mealRevision}|${this.completed}`; },
     periodStart() {

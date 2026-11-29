@@ -1,5 +1,6 @@
 package com.jllado.weightcontrol.service;
 
+import com.jllado.weightcontrol.domain.AccessRole;
 import com.jllado.weightcontrol.config.AppProperties;
 import com.jllado.weightcontrol.domain.User;
 import com.jllado.weightcontrol.repository.UserRepository;
@@ -35,7 +36,7 @@ public class WeeklySummaryScheduler {
     @Scheduled(cron = "0 * * * * *", zone = "Europe/Madrid")
     public void sendScheduledSummary() {
         if (!backfillMode.isBlank()) return;
-        User owner = userRepository.findByEmail(properties.weeklySummary().ownerEmail())
+        User owner = userRepository.findByEmailAndAccessRoleAndAccessRevokedFalse(properties.weeklySummary().ownerEmail(), AccessRole.OWNER)
             .orElseThrow(() -> new IllegalStateException("Weekly summary owner not found"));
         ZonedDateTime now = ZonedDateTime.now(DateTimes.USER_ZONE);
         if (properties.weeklySummary().enabled()) {

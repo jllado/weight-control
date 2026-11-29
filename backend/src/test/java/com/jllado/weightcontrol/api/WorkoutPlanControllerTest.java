@@ -1,5 +1,6 @@
 package com.jllado.weightcontrol.api;
 
+import com.jllado.weightcontrol.domain.AccessRole;
 import static org.mockito.Mockito.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -33,10 +34,10 @@ class WorkoutPlanControllerTest {
 
     @Test void requiresAuthenticationAndValidatesRequests() throws Exception {
         mvc.perform(get("/api/workout-plans/current")).andExpect(status().isForbidden());
-        mvc.perform(get("/api/chatgpt-actions/coach/active-plan?target=WORKOUT").with(user("owner"))).andExpect(status().isUnauthorized());
-        mvc.perform(get("/api/chatgpt-actions/coach/active-plan?target=WORKOUT&exerciseQuery=push").with(user("owner"))).andExpect(status().isUnauthorized());
-        mvc.perform(post("/api/workout-plans").with(user("owner")).contentType("application/json").content("{\"days\":[]}")).andExpect(status().isBadRequest());
-        when(users.findByEmail("plan@example.com")).thenReturn(Optional.of(new com.jllado.weightcontrol.domain.User()));
+        mvc.perform(get("/api/chatgpt-actions/coach/active-plan?target=WORKOUT").with(user("owner").roles("OWNER"))).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/chatgpt-actions/coach/active-plan?target=WORKOUT&exerciseQuery=push").with(user("owner").roles("OWNER"))).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/workout-plans").with(user("owner").roles("OWNER")).contentType("application/json").content("{\"days\":[]}")).andExpect(status().isBadRequest());
+        when(users.findByEmailAndAccessRoleAndAccessRevokedFalse("plan@example.com", AccessRole.OWNER)).thenReturn(Optional.of(new com.jllado.weightcontrol.domain.User()));
         mvc.perform(put("/api/chatgpt-actions/coach/active-plan?target=WORKOUT").header("Authorization", "Bearer plan-test-token").contentType("application/json").content("{\"confirmed\":false}")).andExpect(status().isBadRequest());
         mvc.perform(put("/api/chatgpt-actions/coach/active-plan?target=WORKOUT").header("Authorization", "Bearer plan-test-token").contentType("application/json").content("{}")).andExpect(status().isBadRequest());
         verifyNoInteractions(plans, notifications);
@@ -44,11 +45,11 @@ class WorkoutPlanControllerTest {
     @ParameterizedTest
     @ValueSource(strings = {"-1", "1.5", "2147483648"})
     void rejectsInvalidRestSecondsBeforeAppOrCoachWrites(String restSeconds) throws Exception {
-        when(users.findByEmail("plan@example.com")).thenReturn(Optional.of(new com.jllado.weightcontrol.domain.User()));
+        when(users.findByEmailAndAccessRoleAndAccessRevokedFalse("plan@example.com", AccessRole.OWNER)).thenReturn(Optional.of(new com.jllado.weightcontrol.domain.User()));
         String plan = planWithRest(restSeconds);
-        mvc.perform(post("/api/workout-plans").with(user("owner")).contentType("application/json").content(plan))
+        mvc.perform(post("/api/workout-plans").with(user("owner").roles("OWNER")).contentType("application/json").content(plan))
             .andExpect(status().isBadRequest());
-        mvc.perform(put("/api/workout-plans/1").with(user("owner")).contentType("application/json")
+        mvc.perform(put("/api/workout-plans/1").with(user("owner").roles("OWNER")).contentType("application/json")
             .content("{\"plan\":" + plan + ",\"updateToken\":\"token\"}"))
             .andExpect(status().isBadRequest());
         mvc.perform(put("/api/chatgpt-actions/coach/active-plan?target=WORKOUT")
@@ -68,7 +69,7 @@ class WorkoutPlanControllerTest {
     @Test void returnsEmptyCurrentPlanForAuthenticatedOwner() throws Exception {
         var owner = new com.jllado.weightcontrol.domain.User(); when(currentUser.requireUser()).thenReturn(owner);
         when(plans.current(owner)).thenReturn(Optional.empty());
-        mvc.perform(get("/api/workout-plans/current").with(user("owner"))).andExpect(status().isNoContent());
+        mvc.perform(get("/api/workout-plans/current").with(user("owner").roles("OWNER"))).andExpect(status().isNoContent());
         verify(plans).current(owner);
     }
 }

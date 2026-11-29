@@ -1,5 +1,7 @@
 package com.jllado.weightcontrol.service;
 
+import com.jllado.weightcontrol.util.DeliveryLanguage;
+import com.jllado.weightcontrol.domain.AccessRole;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jllado.weightcontrol.config.AppProperties;
@@ -72,7 +74,7 @@ public class MedicationReminderService {
         OffsetDateTime scheduledAt = ZonedDateTime.of(now.toLocalDate(), time, DateTimes.USER_ZONE).toOffsetDateTime();
         Map<Long, List<PushSubscription>> subscriptionsByUser = enabledSubscriptionsByUser();
 
-        for (MedicationReminderTime reminder : reminderRepository.findByReminderTime(time)) {
+        for (MedicationReminderTime reminder : reminderRepository.findOwnerReminders(time)) {
             Medication medication = reminder.getMedication();
             if (!isScheduledOn(medication, now.toLocalDate()) || doseRepository.findByMedicationAndScheduledAt(medication, scheduledAt).isPresent()) {
                 continue;
@@ -82,7 +84,7 @@ public class MedicationReminderService {
             deliver(dose, scheduledAt, subscriptionsByUser);
         }
 
-        for (MedicationDose dose : doseRepository.findByStatusAndSnoozedUntilLessThanEqual(MedicationDoseStatus.SNOOZED, now.toOffsetDateTime())) {
+        for (MedicationDose dose : doseRepository.findSnoozedOwnerDoses(MedicationDoseStatus.SNOOZED, now.toOffsetDateTime())) {
             dose.setStatus(MedicationDoseStatus.PENDING);
             dose.setSnoozedUntil(null);
             doseRepository.save(dose);
@@ -121,7 +123,7 @@ public class MedicationReminderService {
         if (!properties.push().enabled()) {
             return Map.of();
         }
-        return subscriptionRepository.findAll().stream()
+        return subscriptionRepository.findByUserAccessRole(AccessRole.OWNER).stream()
             .collect(java.util.stream.Collectors.groupingBy(
                 subscription -> subscription.getUser().getId(),
                 LinkedHashMap::new,
@@ -144,13 +146,14 @@ public class MedicationReminderService {
 
     private String payload(MedicationDose dose, Long notificationId) {
         return serialize(new MedicationPushPayload(
-            "Medication reminder",
+            DeliveryLanguage.forLanguage(dose.getMedication().getUser().getLanguage()).text("Medication reminder"),
             dose.getMedicationName() + ": " + dose.getDoseAmount().stripTrailingZeros().toPlainString() + " " + dose.getDoseUnit(),
             "/?medicationDoseId=" + dose.getId(),
             "medication-dose-" + dose.getId(),
             "/api/medications/doses/" + dose.getId() + "/snooze",
             dismissUrl(notificationId),
-            notificationId
+            notificationId,
+            dose.getMedication().getUser().getLanguage()
         ));
     }
 
@@ -166,6 +169,6 @@ public class MedicationReminderService {
         return "/api/notifications/" + notificationId + "/dismiss";
     }
 
-    private record MedicationPushPayload(String title, String body, String url, String tag, String snoozeUrl, String dismissUrl, Long notificationId) {
+    private record MedicationPushPayload(String title, String body, String url, String tag, String snoozeUrl, String dismissUrl, Long notificationId, String language) {
     }
 }

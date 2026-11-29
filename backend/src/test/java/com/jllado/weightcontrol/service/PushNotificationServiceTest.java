@@ -1,5 +1,6 @@
 package com.jllado.weightcontrol.service;
 
+import com.jllado.weightcontrol.domain.AccessRole;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -117,6 +118,7 @@ class PushNotificationServiceTest {
     @Test
     void scheduledRescheduledNotificationUsesTheUpdatedOccurrenceUrlAndMarksItDelivered() throws Exception {
         User user = user(1L);
+        user.setLanguage("es");
         PushSubscription subscription = subscription(10L, user, "https://push.example/rescheduled");
         InAppNotification notification = notification(81L);
         notification.setUser(user);
@@ -124,7 +126,7 @@ class PushNotificationServiceTest {
         notification.setTitle("Weight reminder");
         notification.setMessage("Record your weight.");
         notification.setReminderDate(LocalDate.of(2026, 8, 23));
-        when(subscriptionRepository.findAll()).thenReturn(List.of(subscription));
+        when(subscriptionRepository.findByUserAccessRole(AccessRole.OWNER)).thenReturn(List.of(subscription));
         when(inAppNotificationService.findDueRescheduled(any())).thenReturn(List.of(notification));
         when(gateway.send(eq(subscription), anyString(), eq(PushNotificationService.REMINDER_TTL_SECONDS))).thenReturn(201);
 
@@ -133,6 +135,8 @@ class PushNotificationServiceTest {
         ArgumentCaptor<String> payload = ArgumentCaptor.forClass(String.class);
         verify(gateway).send(eq(subscription), payload.capture(), eq(PushNotificationService.REMINDER_TTL_SECONDS));
         var json = new ObjectMapper().readTree(payload.getValue());
+        assertEquals("es", json.path("language").textValue());
+        assertEquals("Recordatorio de peso", json.path("title").textValue());
         assertEquals("/?measurementReminder=weight&measurementReminderDate=2026-08-23&notificationId=81", json.get("url").asText());
         assertEquals("/api/notifications/81/snooze", json.get("snoozeUrl").asText());
         verify(inAppNotificationService).markRescheduledDelivered(notification);
@@ -197,7 +201,7 @@ class PushNotificationServiceTest {
         assertEquals("/api/notifications/60/dismiss", json.get("dismissUrl").asText());
         assertEquals(60L, json.get("notificationId").asLong());
         verify(subscriptionRepository).delete(expired);
-        verify(subscriptionRepository, never()).findAll();
+        verify(subscriptionRepository, never()).findByUserAccessRole(AccessRole.OWNER);
         verifyNoInteractions(inAppNotificationService);
         assertTrue(output.getOut().matches("(?s).*coach_action_timing action=coachWrite stage=pushDelivery request_id=[0-9a-f-]+ elapsed_ms=\\d+ outcome=error.*"));
     }
@@ -269,8 +273,8 @@ class PushNotificationServiceTest {
         User user = user(1L);
         PushSubscription phone = subscription(10L, user, "https://push.example/phone");
         PushSubscription tablet = subscription(11L, user, "https://push.example/tablet");
-        when(userRepository.findAll()).thenReturn(List.of(user));
-        when(subscriptionRepository.findAll()).thenReturn(List.of(phone, tablet));
+        when(userRepository.findByAccessRoleAndAccessRevokedFalse(AccessRole.OWNER)).thenReturn(List.of(user));
+        when(subscriptionRepository.findByUserAccessRole(AccessRole.OWNER)).thenReturn(List.of(phone, tablet));
         when(gateway.send(any(), anyString(), eq(PushNotificationService.REMINDER_TTL_SECONDS))).thenReturn(201);
 
         service.sendDailyCheckInReminders(date, LocalTime.of(7, 30, 45));
@@ -297,8 +301,8 @@ class PushNotificationServiceTest {
         User user = user(1L);
         PushSubscription phone = subscription(10L, user, "https://push.example/phone");
         PushSubscription tablet = subscription(11L, user, "https://push.example/tablet");
-        when(userRepository.findAll()).thenReturn(List.of(user));
-        when(subscriptionRepository.findAll()).thenReturn(List.of(phone, tablet));
+        when(userRepository.findByAccessRoleAndAccessRevokedFalse(AccessRole.OWNER)).thenReturn(List.of(user));
+        when(subscriptionRepository.findByUserAccessRole(AccessRole.OWNER)).thenReturn(List.of(phone, tablet));
         when(moodRepository.existsByUserAndMoodDateAndPeriod(user, date, MoodPeriod.MIDDAY)).thenReturn(true);
         when(gateway.send(any(), anyString(), eq(PushNotificationService.REMINDER_TTL_SECONDS))).thenReturn(201);
 
@@ -315,8 +319,8 @@ class PushNotificationServiceTest {
         User user = user(1L);
         PushSubscription phone = subscription(10L, user, "https://push.example/phone");
         PushSubscription tablet = subscription(11L, user, "https://push.example/tablet");
-        when(userRepository.findAll()).thenReturn(List.of(user));
-        when(subscriptionRepository.findAll()).thenReturn(List.of(phone, tablet));
+        when(userRepository.findByAccessRoleAndAccessRevokedFalse(AccessRole.OWNER)).thenReturn(List.of(user));
+        when(subscriptionRepository.findByUserAccessRole(AccessRole.OWNER)).thenReturn(List.of(phone, tablet));
         when(backPainEpisodeRepository.existsByUserAndEpisodeDateAndPeriod(user, date, MoodPeriod.EVENING)).thenReturn(true);
         when(gateway.send(any(), anyString(), eq(PushNotificationService.REMINDER_TTL_SECONDS))).thenReturn(201);
 
@@ -335,8 +339,8 @@ class PushNotificationServiceTest {
         later.setMorningCheckInReminderTime(LocalTime.of(8, 0));
         PushSubscription duePhone = subscription(10L, due, "https://push.example/due");
         PushSubscription laterPhone = subscription(11L, later, "https://push.example/later");
-        when(userRepository.findAll()).thenReturn(List.of(due, later));
-        when(subscriptionRepository.findAll()).thenReturn(List.of(duePhone, laterPhone));
+        when(userRepository.findByAccessRoleAndAccessRevokedFalse(AccessRole.OWNER)).thenReturn(List.of(due, later));
+        when(subscriptionRepository.findByUserAccessRole(AccessRole.OWNER)).thenReturn(List.of(duePhone, laterPhone));
         when(gateway.send(any(), anyString(), eq(PushNotificationService.REMINDER_TTL_SECONDS))).thenReturn(201);
 
         service.sendDailyCheckInReminders(date, LocalTime.of(7, 30));
@@ -349,8 +353,8 @@ class PushNotificationServiceTest {
     void dailyCheckInRemindersCreateInboxEntriesWithoutPushSubscriptions() {
         LocalDate date = LocalDate.of(2026, 8, 13);
         User user = user(1L);
-        when(userRepository.findAll()).thenReturn(List.of(user));
-        when(subscriptionRepository.findAll()).thenReturn(List.of());
+        when(userRepository.findByAccessRoleAndAccessRevokedFalse(AccessRole.OWNER)).thenReturn(List.of(user));
+        when(subscriptionRepository.findByUserAccessRole(AccessRole.OWNER)).thenReturn(List.of());
 
         service.sendDailyCheckInReminders(date, LocalTime.of(7, 30));
 
@@ -378,7 +382,7 @@ class PushNotificationServiceTest {
         );
         LocalDate date = LocalDate.of(2026, 8, 13);
         User user = user(1L);
-        when(userRepository.findAll()).thenReturn(List.of(user));
+        when(userRepository.findByAccessRoleAndAccessRevokedFalse(AccessRole.OWNER)).thenReturn(List.of(user));
 
         service.sendDailyCheckInReminders(date, LocalTime.of(7, 30));
 
@@ -432,7 +436,7 @@ class PushNotificationServiceTest {
     @Test
     void checkInSchedulerDoesNotRecreateRetiredMeasurementReminders() {
         User owner = user(1L);
-        when(userRepository.findAll()).thenReturn(List.of(owner));
+        when(userRepository.findByAccessRoleAndAccessRevokedFalse(AccessRole.OWNER)).thenReturn(List.of(owner));
         service.sendDailyCheckInReminders(LocalDate.of(2026, 10, 24), owner.getWeightReminderTime());
         service.sendDailyCheckInReminders(LocalDate.of(2026, 10, 24), owner.getBloodPressureReminderTime());
         verify(inAppNotificationService, never()).recordWeightReminder(any(), any(), any());
@@ -448,7 +452,7 @@ class PushNotificationServiceTest {
         routine.setCadence(com.jllado.weightcontrol.domain.RoutineCadence.WEEKLY);
         RoutineReminder matching = reminder(30L, routine, time); matching.setDay(DayOfWeek.WEDNESDAY);
         RoutineReminder otherDay = reminder(31L, routine, time); otherDay.setDay(DayOfWeek.FRIDAY);
-        when(routineReminderRepository.findByReminderTime(time)).thenReturn(List.of(matching, otherDay));
+        when(routineReminderRepository.findOwnerReminders(time)).thenReturn(List.of(matching, otherDay));
         when(checkinRepository.existsByRoutineAndCheckedAtGreaterThanEqualAndCheckedAtLessThan(routine,
             DateTimes.startOfDay(LocalDate.of(2026, 10, 24)), DateTimes.startOfDay(date.plusDays(1)))).thenReturn(true);
         service.sendRoutineReminders(date, time);
@@ -470,8 +474,8 @@ class PushNotificationServiceTest {
         RoutineReminder stretchingReminder = reminder(31L, stretching, time);
         PushSubscription phone = subscription(10L, user, "https://push.example/phone");
         PushSubscription tablet = subscription(11L, user, "https://push.example/tablet");
-        when(subscriptionRepository.findAll()).thenReturn(List.of(phone, tablet));
-        when(routineReminderRepository.findByReminderTime(time)).thenReturn(List.of(meditationReminder, stretchingReminder));
+        when(subscriptionRepository.findByUserAccessRole(AccessRole.OWNER)).thenReturn(List.of(phone, tablet));
+        when(routineReminderRepository.findOwnerReminders(time)).thenReturn(List.of(meditationReminder, stretchingReminder));
         when(gateway.send(any(), anyString(), eq(PushNotificationService.REMINDER_TTL_SECONDS))).thenReturn(201);
 
         service.sendRoutineReminders(date, time);
@@ -494,9 +498,9 @@ class PushNotificationServiceTest {
         RoutineReminder morning = reminder(30L, routine, LocalTime.of(7, 30));
         RoutineReminder evening = reminder(31L, routine, LocalTime.of(18, 0));
         PushSubscription subscription = subscription(10L, user, "https://push.example/phone");
-        when(subscriptionRepository.findAll()).thenReturn(List.of(subscription));
-        when(routineReminderRepository.findByReminderTime(LocalTime.of(7, 30))).thenReturn(List.of(morning));
-        when(routineReminderRepository.findByReminderTime(LocalTime.of(18, 0))).thenReturn(List.of(evening));
+        when(subscriptionRepository.findByUserAccessRole(AccessRole.OWNER)).thenReturn(List.of(subscription));
+        when(routineReminderRepository.findOwnerReminders(LocalTime.of(7, 30))).thenReturn(List.of(morning));
+        when(routineReminderRepository.findOwnerReminders(LocalTime.of(18, 0))).thenReturn(List.of(evening));
         when(gateway.send(any(), anyString(), eq(PushNotificationService.REMINDER_TTL_SECONDS))).thenReturn(201);
 
         service.sendRoutineReminders(date, LocalTime.of(7, 30));
@@ -519,8 +523,8 @@ class PushNotificationServiceTest {
         reminder.setReminderSnoozedUntil(OffsetDateTime.parse("2026-08-06T13:07:30+02:00"));
         PushSubscription phone = subscription(10L, user, "https://push.example/phone");
         PushSubscription tablet = subscription(11L, user, "https://push.example/tablet");
-        when(subscriptionRepository.findAll()).thenReturn(List.of(phone, tablet));
-        when(routineReminderRepository.findByReminderSnoozedUntilBetween(DateTimes.startOfDay(date), OffsetDateTime.parse("2026-08-06T13:08:00+02:00")))
+        when(subscriptionRepository.findByUserAccessRole(AccessRole.OWNER)).thenReturn(List.of(phone, tablet));
+        when(routineReminderRepository.findSnoozedOwnerReminders(DateTimes.startOfDay(date), OffsetDateTime.parse("2026-08-06T13:08:00+02:00")))
             .thenReturn(List.of(reminder));
         when(gateway.send(any(), anyString(), eq(PushNotificationService.REMINDER_TTL_SECONDS))).thenReturn(201);
 
@@ -542,8 +546,8 @@ class PushNotificationServiceTest {
         RoutineReminder reminder = reminder(30L, routine, LocalTime.of(7, 30));
         reminder.setReminderSnoozedUntil(OffsetDateTime.parse("2026-08-06T13:07:30+02:00"));
         PushSubscription subscription = subscription(10L, user, "https://push.example/phone");
-        when(subscriptionRepository.findAll()).thenReturn(List.of(subscription));
-        when(routineReminderRepository.findByReminderSnoozedUntilBetween(DateTimes.startOfDay(date), OffsetDateTime.parse("2026-08-06T13:08:00+02:00")))
+        when(subscriptionRepository.findByUserAccessRole(AccessRole.OWNER)).thenReturn(List.of(subscription));
+        when(routineReminderRepository.findSnoozedOwnerReminders(DateTimes.startOfDay(date), OffsetDateTime.parse("2026-08-06T13:08:00+02:00")))
             .thenReturn(List.of(reminder));
         when(checkinRepository.existsByRoutineAndCheckedAtGreaterThanEqualAndCheckedAtLessThan(routine, DateTimes.startOfDay(date), DateTimes.startOfDay(date.plusDays(1))))
             .thenReturn(true);
@@ -564,8 +568,8 @@ class PushNotificationServiceTest {
         Routine completed = routine(21L, user, "Stretching", date.minusDays(10));
         Routine future = routine(22L, user, "Walking", date.plusDays(1));
         PushSubscription subscription = subscription(10L, user, "https://push.example/phone");
-        when(subscriptionRepository.findAll()).thenReturn(List.of(subscription));
-        when(routineReminderRepository.findByReminderTime(time)).thenReturn(List.of(
+        when(subscriptionRepository.findByUserAccessRole(AccessRole.OWNER)).thenReturn(List.of(subscription));
+        when(routineReminderRepository.findOwnerReminders(time)).thenReturn(List.of(
             reminder(30L, unfinished, time),
             reminder(31L, completed, time),
             reminder(32L, future, time)
@@ -590,8 +594,8 @@ class PushNotificationServiceTest {
         RoutineReminder reminder = reminder(30L, routine, time);
         PushSubscription failing = subscription(10L, user, "https://push.example/failing");
         PushSubscription expired = subscription(11L, user, "https://push.example/expired");
-        when(subscriptionRepository.findAll()).thenReturn(List.of(failing, expired));
-        when(routineReminderRepository.findByReminderTime(time)).thenReturn(List.of(reminder));
+        when(subscriptionRepository.findByUserAccessRole(AccessRole.OWNER)).thenReturn(List.of(failing, expired));
+        when(routineReminderRepository.findOwnerReminders(time)).thenReturn(List.of(reminder));
         when(gateway.send(any(), anyString(), eq(PushNotificationService.REMINDER_TTL_SECONDS)))
             .thenThrow(new PushDeliveryException("failed"))
             .thenReturn(410);
@@ -600,6 +604,20 @@ class PushNotificationServiceTest {
 
         verify(gateway, times(2)).send(any(), anyString(), eq(PushNotificationService.REMINDER_TTL_SECONDS));
         verify(subscriptionRepository).delete(expired);
+    }
+
+    @Test
+    void pushTestUsesTheRecipientsSavedLanguage() {
+        User user = user(1L);
+        user.setLanguage("es");
+        PushSubscription subscription = subscription(10L, user, "https://push.example/es");
+        when(subscriptionRepository.findByEndpointHash(anyString())).thenReturn(Optional.of(subscription));
+        when(gateway.send(any(), anyString(), eq(PushNotificationService.TEST_TTL_SECONDS))).thenReturn(201);
+        service.sendTest(user, subscription.getEndpoint());
+        ArgumentCaptor<String> payload = ArgumentCaptor.forClass(String.class);
+        verify(gateway).send(eq(subscription), payload.capture(), eq(PushNotificationService.TEST_TTL_SECONDS));
+        assertTrue(payload.getValue().contains("Prueba de notificaciones"));
+        assertTrue(payload.getValue().contains("Las notificaciones funcionan."));
     }
 
     @Test
@@ -638,8 +656,8 @@ class PushNotificationServiceTest {
         PushSubscription phone = subscription(10L, owner, "https://push.example/phone");
         PushSubscription tablet = subscription(11L, owner, "https://push.example/tablet");
         PushSubscription otherPhone = subscription(12L, otherOwner, "https://push.example/other-phone");
-        when(userRepository.findAll()).thenReturn(List.of(owner, otherOwner));
-        when(subscriptionRepository.findAll()).thenReturn(List.of(phone, tablet, otherPhone));
+        when(userRepository.findByAccessRoleAndAccessRevokedFalse(AccessRole.OWNER)).thenReturn(List.of(owner, otherOwner));
+        when(subscriptionRepository.findByUserAccessRole(AccessRole.OWNER)).thenReturn(List.of(phone, tablet, otherPhone));
         when(gateway.send(any(), anyString(), eq(PushNotificationService.APP_UPDATE_TTL_SECONDS))).thenReturn(201);
 
         service.sendAppUpdate(releaseNotificationRequest());
@@ -674,8 +692,8 @@ class PushNotificationServiceTest {
         PushSubscription failing = subscription(10L, user(1L), "https://push.example/failing");
         PushSubscription expired = subscription(11L, user(1L), "https://push.example/expired");
         PushSubscription active = subscription(12L, user(1L), "https://push.example/active");
-        when(subscriptionRepository.findAll()).thenReturn(List.of(failing, expired, active));
-        when(userRepository.findAll()).thenReturn(List.of(failing.getUser()));
+        when(subscriptionRepository.findByUserAccessRole(AccessRole.OWNER)).thenReturn(List.of(failing, expired, active));
+        when(userRepository.findByAccessRoleAndAccessRevokedFalse(AccessRole.OWNER)).thenReturn(List.of(failing.getUser()));
         when(gateway.send(any(), anyString(), eq(PushNotificationService.APP_UPDATE_TTL_SECONDS)))
             .thenThrow(new PushDeliveryException("failed"))
             .thenReturn(410)

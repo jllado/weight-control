@@ -41,24 +41,43 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Locale;
+import com.jllado.weightcontrol.util.DeliveryLanguage;
 import org.springframework.stereotype.Component;
 
 @Component
 public class WeeklySummaryEmailViewFactory {
 
-    private static final DateTimeFormatter SUBJECT_DATE = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH);
-    private static final DateTimeFormatter RANGE_END_DATE = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.ENGLISH);
+    private final DeliveryLanguage copy;
+    private final DateTimeFormatter shortDate;
+    private final DateTimeFormatter fullDate;
+
+    public WeeklySummaryEmailViewFactory() { this(DeliveryLanguage.EN); }
+
+    WeeklySummaryEmailViewFactory(DeliveryLanguage copy) {
+        this.copy = copy;
+        shortDate = DateTimeFormatter.ofPattern("d MMM", copy.locale());
+        fullDate = DateTimeFormatter.ofPattern(copy == DeliveryLanguage.ES ? "d 'de' MMMM 'de' yyyy" : "d MMMM yyyy", copy.locale());
+    }
+
+    private WeeklySummaryEmailViewFactory forUser(User user) {
+        var language = DeliveryLanguage.forLanguage(user.getLanguage());
+        return language == copy ? this : new WeeklySummaryEmailViewFactory(language);
+    }
 
     public WeeklySummaryEmailView create(User user, Progress progress, WeeklySummaryMeasurements measurements, String appUrl) {
         return create(user, progress, measurements, List.of(), appUrl);
     }
 
     public WeeklySummaryEmailView create(User user, Progress progress, WeeklySummaryMeasurements measurements, List<HistoryEventResponse> records, String appUrl) {
+        return forUser(user).progressView(user, progress, measurements, records, appUrl);
+    }
+
+    private WeeklySummaryEmailView progressView(User user, Progress progress, WeeklySummaryMeasurements measurements, List<HistoryEventResponse> records, String appUrl) {
         Summary current = progress.currentPeriod();
         Summary previous = progress.previousComparablePeriod();
         Summary yearAgo = progress.yearAgoComparablePeriod();
         RoutineCompletion routines = current.routineCompletion();
-        String dateRange = current.startDate().format(SUBJECT_DATE) + " – " + current.endDate().format(RANGE_END_DATE);
+        String dateRange = current.startDate().format(shortDate) + " – " + current.endDate().format(fullDate);
         List<MetricCard> cards = List.of(
             calorieCard(current, previous, yearAgo),
             sleepCard(current, previous, yearAgo),
@@ -71,7 +90,7 @@ public class WeeklySummaryEmailViewFactory {
             dailyStatusCard(current, previous, yearAgo)
         );
         return new WeeklySummaryEmailView(
-            "Your Weight Control weekly summary — " + current.startDate().format(SUBJECT_DATE) + "–" + current.endDate().format(SUBJECT_DATE),
+            copy.text("Your Weight Control weekly summary — ") + current.startDate().format(shortDate) + "–" + current.endDate().format(shortDate),
             user.getDisplayName() == null ? user.getEmail() : user.getDisplayName(),
             dateRange,
             routines.percentage() == null ? "Not applicable" : percentage(routines.percentage()),
@@ -82,7 +101,7 @@ public class WeeklySummaryEmailViewFactory {
             routineComparison(routines, yearAgo.routineCompletion(), "52 weeks ago"),
             current.routineCompletion().days().stream()
                 .map(day -> new DayView(
-                    day.date().getDayOfWeek().getDisplayName(TextStyle.SHORT, Locale.ENGLISH),
+                    day.date().getDayOfWeek().getDisplayName(TextStyle.SHORT, copy.locale()),
                     day.percentage() == null ? "—" : percentage(day.percentage()),
                     dayCssClass(day.percentage())
                 ))
@@ -105,6 +124,10 @@ public class WeeklySummaryEmailViewFactory {
     }
 
     public WeeklySummaryEmailView create(User user, WeeklySummarySnapshot snapshot, WeeklyReflection reflection, String appUrl, LocalDate reviewDue) {
+        return forUser(user).snapshotView(user, snapshot, reflection, appUrl, reviewDue);
+    }
+
+    private WeeklySummaryEmailView snapshotView(User user, WeeklySummarySnapshot snapshot, WeeklyReflection reflection, String appUrl, LocalDate reviewDue) {
         Progress progress = snapshot.progress();
         Summary current = progress.currentPeriod();
         Summary previous = progress.previousComparablePeriod();
@@ -127,15 +150,15 @@ public class WeeklySummaryEmailViewFactory {
             outcomeBloodPressure(snapshot.outcomes().bloodPressure())
         );
         return new WeeklySummaryEmailView(
-            "Your Weight Control weekly summary — " + current.startDate().format(SUBJECT_DATE) + "–" + current.endDate().format(SUBJECT_DATE),
+            copy.text("Your Weight Control weekly summary — ") + current.startDate().format(shortDate) + "–" + current.endDate().format(shortDate),
             user.getDisplayName() == null ? user.getEmail() : user.getDisplayName(),
-            (snapshot.transition() ? "Transition period · " : "") + periodLabel(current),
+            (snapshot.transition() ? copy.text("Transition period · ") : "") + periodLabel(current),
             routines.percentage() == null ? "Not applicable" : percentage(routines.percentage()),
             routines.opportunities() == 0 ? "No active routine opportunities" : routines.completed() + " of " + routines.opportunities() + " routine opportunities completed",
             routineComparison(routines, previous.routineCompletion(), "last week"),
             routineComparison(routines, yearAgo.routineCompletion(), "52 weeks ago"),
             routines.days().stream().map(day -> new DayView(
-                day.date().getDayOfWeek().getDisplayName(TextStyle.SHORT, Locale.ENGLISH),
+                day.date().getDayOfWeek().getDisplayName(TextStyle.SHORT, copy.locale()),
                 day.percentage() == null ? "—" : percentage(day.percentage()),
                 dayCssClass(day.percentage())
             )).toList(),
@@ -156,16 +179,16 @@ public class WeeklySummaryEmailViewFactory {
             summaryUrl(appUrl, snapshot.fridayDate()),
             WeeklySummaryPresentationMapper.create(snapshot,
                 reflection == null ? null : com.jllado.weightcontrol.api.dto.WeeklyReflectionDtos.WeeklyReflectionResponse.from(reflection),
-                reflection == null ? null : "weekly:" + reflection.getId()),
+                reflection == null ? null : "weekly:" + reflection.getId(), copy),
             visualSummary(snapshot, reflection == null ? null : com.jllado.weightcontrol.api.dto.WeeklyReflectionDtos.WeeklyReflectionResponse.from(reflection)),
-            reviewDue == null ? null : reviewDue.format(RANGE_END_DATE)
+            reviewDue == null ? null : reviewDue.format(fullDate)
         );
     }
 
     private static final String MET_COLOR = "#2f855a";
     private static final String MISSED_COLOR = "#c05621";
     private static final String NEUTRAL_COLOR = "#486277";
-    private static final String UNAVAILABLE = "Not available";
+    private String unavailable() { return copy.text("Not available"); }
 
     private WeeklySummarySnapshot legacySnapshot(Progress progress, WeeklySummaryMeasurements measurements) {
         var period = measurements.currentPeriod();
@@ -188,80 +211,80 @@ public class WeeklySummaryEmailViewFactory {
         var attention = snapshot.routines().stream().filter(routine -> routine.eligibleDays() > 0
                 && (long) routine.completedDays() * 100 < (long) routine.eligibleDays() * 60)
             .sorted(java.util.Comparator.comparing(WeeklySummarySnapshot.RoutineProgress::percentage).thenComparing(WeeklySummarySnapshot.RoutineProgress::name)).toList();
-        var hero = new RoutineHero(completion.percentage() == null ? UNAVAILABLE : percentage(completion.percentage()), completion.completed(), completion.opportunities(),
+        var hero = new RoutineHero(completion.percentage() == null ? unavailable() : percentage(completion.percentage()), completion.completed(), completion.opportunities(),
             visualDelta(completion.percentage(), previous.routineCompletion().percentage(), "pp", 1, true),
             visualDelta(completion.percentage(), year.routineCompletion().percentage(), "pp", 1, true),
-            completion.days().stream().map(day -> new DayBar(day.date().getDayOfWeek().getDisplayName(TextStyle.SHORT, Locale.ENGLISH),
+            completion.days().stream().map(day -> new DayBar(day.date().getDayOfWeek().getDisplayName(TextStyle.SHORT, copy.locale()),
                 day.percentage() == null ? "—" : percentage(day.percentage()), day.percentage() == null ? 0 : day.percentage().setScale(0, RoundingMode.HALF_UP).intValue(),
-                day.percentage() == null ? neutral("No opportunities") : new Status(day.percentage().compareTo(BigDecimal.valueOf(60)) < 0 ? "Needs attention" : "Recorded",
+                day.percentage() == null ? neutral(copy.text("No opportunities")) : new Status(day.percentage().compareTo(BigDecimal.valueOf(60)) < 0 ? copy.text("Needs attention") : copy.text("Recorded"),
                     day.percentage().compareTo(BigDecimal.valueOf(60)) < 0 ? MISSED_COLOR : MET_COLOR))).toList(),
-            attention.stream().limit(3).map(routine -> new RoutineAttention(routine.name(), routine.completedDays() + "/" + routine.eligibleDays() + " days · " + percentage(routine.percentage()))).toList(), attention.size());
+            attention.stream().limit(3).map(routine -> new RoutineAttention(routine.name(), routine.completedDays() + "/" + routine.eligibleDays() + copy.text(" days · ") + percentage(routine.percentage()))).toList(), attention.size());
         BigDecimal sleep = sleepSeconds(current), calorie = current.calories().averageCalories();
         BigDecimal weight = current.weight() == null ? null : current.weight().weightKg();
         BigDecimal fat = current.weight() == null ? null : current.weight().fatPercentage();
         var outcome = snapshot.outcomes().weight();
         var bp = snapshot.outcomes().bloodPressure();
         long dayCount = current.dayCount();
-        String followUp = snapshot.followUpStart().format(RANGE_END_DATE) + " – " + snapshot.followUpEnd().format(RANGE_END_DATE);
-        String sleepDetail = current.sleep() == null ? "No nights recorded" : current.sleep().nightCount() + "/" + dayCount + " nights · "
-            + (rules == null ? "Target unavailable" : "Goal ≥ " + duration(BigDecimal.valueOf(rules.sleepMinimumSeconds())) + " · " + rules.sleepBasis());
+        String followUp = snapshot.followUpStart().format(fullDate) + " – " + snapshot.followUpEnd().format(fullDate);
+        String sleepDetail = current.sleep() == null ? copy.text("No nights recorded") : current.sleep().nightCount() + "/" + dayCount + copy.text(" nights · ")
+            + (rules == null ? copy.text("Target unavailable") : copy.text("Goal ≥ ") + duration(BigDecimal.valueOf(rules.sleepMinimumSeconds())) + " · " + copy.text(rules.sleepBasis()));
         var cards = List.of(
-            new OverviewCard("sleep", "Average sleep", sleep == null ? UNAVAILABLE : duration(sleep), sleepDetail,
+            new OverviewCard("sleep", copy.text("Average sleep"), sleep == null ? unavailable() : duration(sleep), sleepDetail,
                 sleepStatus(current.sleep(), rules),
                 sleepDelta(current, previous, rules), sleepDelta(current, year, rules)),
-            new OverviewCard("calories", "Calories/day", amount(calorie, "kcal", 0), current.calories().entryCount() + "/" + dayCount + " days · "
-                + (goals == null ? "Target unavailable" : "Goal ≤ " + amount(goals.weeklyAverageCalorieMaximum(), "kcal/day", 0)),
-                calorie == null ? neutral(UNAVAILABLE) : goals == null ? neutral("Target unavailable") : goalStatus(calorie, goals.weeklyAverageCalorieMaximum(), true, "Within calorie ceiling", "Above calorie ceiling"),
+            new OverviewCard("calories", copy.text("Calories/day"), amount(calorie, "kcal", 0), current.calories().entryCount() + "/" + dayCount + copy.text(" days · ")
+                + (goals == null ? copy.text("Target unavailable") : copy.text("Goal ≤ ") + amount(goals.weeklyAverageCalorieMaximum(), copy.text("kcal/day"), 0)),
+                calorie == null ? neutral(unavailable()) : goals == null ? neutral(copy.text("Target unavailable")) : goalStatus(calorie, goals.weeklyAverageCalorieMaximum(), true, copy.text("Within calorie ceiling"), copy.text("Above calorie ceiling")),
                 calorieDelta(current, previous, goals), calorieDelta(current, year, goals)),
-            new OverviewCard("weight", "Average weight", amount(weight, "kg", 1), bodyFatDetail(fat, goals)
+            new OverviewCard("weight", copy.text("Average weight"), amount(weight, "kg", 1), bodyFatDetail(fat, goals)
                 + (current.weight() == null ? "" : " · " + readingCount(current.weight().measurementCount())), bodyFatStatus(fat, goals),
                 visualDelta(weight, previous.weight() == null ? null : previous.weight().weightKg(), "kg", 1, false),
                 visualDelta(weight, year.weight() == null ? null : year.weight().weightKg(), "kg", 1, false)),
-            new OverviewCard("mood", "Average mood", moodValue(current.moodAverage(), rules), current.moodDayCount() + "/" + dayCount + " days recorded", moodStatus(current.moodAverage(), rules),
-                visualDelta(current.moodAverage(), previous.moodAverage(), "points", 1, false), visualDelta(current.moodAverage(), year.moodAverage(), "points", 1, false)),
-            new OverviewCard("weekendWeight", "Follow-up weight", outcome == null ? UNAVAILABLE : amount(outcome.weightKg(), "kg", 1),
-                followUp + (outcome == null ? missingWeightDetail(snapshot) : " · Measured " + outcome.measuredDate().format(RANGE_END_DATE) + " · " + bodyFatDetail(outcome.fatPercentage(), goals)),
-                outcome == null ? neutral(UNAVAILABLE) : bodyFatStatus(outcome.fatPercentage(), goals), unavailableDelta(), unavailableDelta()),
-            new OverviewCard("bloodPressure", "Follow-up blood pressure", bp == null ? UNAVAILABLE : bp.systolic() + "/" + bp.diastolic() + " mm Hg",
-                followUp + (bp == null ? missingPressureDetail(snapshot) : " · Measured " + bp.measuredDate().format(RANGE_END_DATE)), pressureStatus(bp, rules), unavailableDelta(), unavailableDelta())
+            new OverviewCard("mood", copy.text("Average mood"), moodValue(current.moodAverage(), rules), current.moodDayCount() + "/" + dayCount + copy.text(" days recorded"), moodStatus(current.moodAverage(), rules),
+                visualDelta(current.moodAverage(), previous.moodAverage(), copy.text("points"), 1, false), visualDelta(current.moodAverage(), year.moodAverage(), copy.text("points"), 1, false)),
+            new OverviewCard("weekendWeight", copy.text("Follow-up weight"), outcome == null ? unavailable() : amount(outcome.weightKg(), "kg", 1),
+                followUp + (outcome == null ? missingWeightDetail(snapshot) : copy.text(" · Measured ") + outcome.measuredDate().format(fullDate) + " · " + bodyFatDetail(outcome.fatPercentage(), goals)),
+                outcome == null ? neutral(unavailable()) : bodyFatStatus(outcome.fatPercentage(), goals), unavailableDelta(), unavailableDelta()),
+            new OverviewCard("bloodPressure", copy.text("Follow-up blood pressure"), bp == null ? unavailable() : bp.systolic() + "/" + bp.diastolic() + " mm Hg",
+                followUp + (bp == null ? missingPressureDetail(snapshot) : copy.text(" · Measured ") + bp.measuredDate().format(fullDate)), pressureStatus(bp, rules), unavailableDelta(), unavailableDelta())
         );
         var workouts = List.of(
-            workoutRow("Total sessions", BigDecimal.valueOf(current.workouts().workoutCount()), BigDecimal.valueOf(previous.workouts().workoutCount()), BigDecimal.valueOf(year.workouts().workoutCount()), "", false, false, false, snapshot.workoutTargets(), WeeklyWorkoutTargets.Period::totalSessions),
-            workoutRow("Strength sessions", number(current.workouts().strengthSessionCount()), number(previous.workouts().strengthSessionCount()), number(year.workouts().strengthSessionCount()), "", false, false, false, snapshot.workoutTargets(), WeeklyWorkoutTargets.Period::strengthSessions),
-            workoutRow("Cardio sessions", number(current.workouts().cardioSessionCount()), number(previous.workouts().cardioSessionCount()), number(year.workouts().cardioSessionCount()), "", false, false, false, snapshot.workoutTargets(), WeeklyWorkoutTargets.Period::cardioSessions),
-            workoutRow("Stretching sessions", number(current.workouts().stretchingSessionCount()), number(previous.workouts().stretchingSessionCount()), number(year.workouts().stretchingSessionCount()), "", false, false, false, snapshot.workoutTargets(), WeeklyWorkoutTargets.Period::stretchingSessions),
-            workoutRow("Active cardio minutes", minutes(number(current.workouts().activeCardioSeconds())), minutes(number(previous.workouts().activeCardioSeconds())), minutes(number(year.workouts().activeCardioSeconds())), "min",
+            workoutRow(copy.text("Total sessions"), BigDecimal.valueOf(current.workouts().workoutCount()), BigDecimal.valueOf(previous.workouts().workoutCount()), BigDecimal.valueOf(year.workouts().workoutCount()), "", false, false, false, snapshot.workoutTargets(), WeeklyWorkoutTargets.Period::totalSessions),
+            workoutRow(copy.text("Strength sessions"), number(current.workouts().strengthSessionCount()), number(previous.workouts().strengthSessionCount()), number(year.workouts().strengthSessionCount()), "", false, false, false, snapshot.workoutTargets(), WeeklyWorkoutTargets.Period::strengthSessions),
+            workoutRow(copy.text("Cardio sessions"), number(current.workouts().cardioSessionCount()), number(previous.workouts().cardioSessionCount()), number(year.workouts().cardioSessionCount()), "", false, false, false, snapshot.workoutTargets(), WeeklyWorkoutTargets.Period::cardioSessions),
+            workoutRow(copy.text("Stretching sessions"), number(current.workouts().stretchingSessionCount()), number(previous.workouts().stretchingSessionCount()), number(year.workouts().stretchingSessionCount()), "", false, false, false, snapshot.workoutTargets(), WeeklyWorkoutTargets.Period::stretchingSessions),
+            workoutRow(copy.text("Active cardio minutes"), minutes(number(current.workouts().activeCardioSeconds())), minutes(number(previous.workouts().activeCardioSeconds())), minutes(number(year.workouts().activeCardioSeconds())), "min",
                 Boolean.FALSE.equals(current.workouts().cardioDurationComplete()), Boolean.FALSE.equals(previous.workouts().cardioDurationComplete()), Boolean.FALSE.equals(year.workouts().cardioDurationComplete()), snapshot.workoutTargets(), WeeklyWorkoutTargets.Period::activeCardioSeconds)
         );
         var weekly = snapshot.weeklyRoutines() == null ? List.<WeeklyRoutineView>of() : snapshot.weeklyRoutines().stream()
-            .map(routine -> new WeeklyRoutineView(routine.name(), routine.completedWeeks() + "/" + routine.eligibleWeeks() + " weeks",
-                routine.checkinDates().isEmpty() ? "No check-ins" : routine.checkinDates().stream().map(date -> date.format(SUBJECT_DATE)).collect(java.util.stream.Collectors.joining(", ")))).toList();
+            .map(routine -> new WeeklyRoutineView(routine.name(), routine.completedWeeks() + "/" + routine.eligibleWeeks() + copy.text(" weeks"),
+                routine.checkinDates().isEmpty() ? copy.text("No check-ins") : routine.checkinDates().stream().map(date -> date.format(shortDate)).collect(java.util.stream.Collectors.joining(", ")))).toList();
         return new VisualSummary(new PeriodHeaders(periodLabel(current), periodLabel(previous), periodLabel(year)), hero, cards, workouts,
             workoutTargetNotes(snapshot.workoutTargets(), snapshot.progress()), nutritionTable(snapshot.nutrition()), weekly,
             reflection == null ? null : new ReflectionTeaser(reflection.title(), reflection.summary()),
-            goals == null ? "Personal targets unavailable for this report" : "Goals saved with report · " + goals.capturedAt().atZone(DateTimes.USER_ZONE).toLocalDate().format(RANGE_END_DATE));
+            goals == null ? copy.text("Personal targets unavailable for this report") : copy.text("Goals saved with report · ") + goals.capturedAt().atZone(DateTimes.USER_ZONE).toLocalDate().format(fullDate));
     }
 
     private String missingWeightDetail(WeeklySummarySnapshot snapshot) {
         var prior = snapshot.outcomes().priorWeight();
         return prior == null ? missingMeasurementDetail(snapshot)
-            : " · Latest earlier reading: " + amount(prior.weightKg(), "kg", 1) + " on " + prior.measuredDate().format(RANGE_END_DATE);
+            : copy.text(" · Latest earlier reading: ") + amount(prior.weightKg(), "kg", 1) + copy.text(" on ") + prior.measuredDate().format(fullDate);
     }
 
     private String missingPressureDetail(WeeklySummarySnapshot snapshot) {
         var prior = snapshot.outcomes().priorBloodPressure();
         return prior == null ? missingMeasurementDetail(snapshot)
-            : " · Latest earlier reading: " + prior.systolic() + "/" + prior.diastolic() + " mm Hg on " + prior.measuredDate().format(RANGE_END_DATE);
+            : copy.text(" · Latest earlier reading: ") + prior.systolic() + "/" + prior.diastolic() + copy.text(" mm Hg on ") + prior.measuredDate().format(fullDate);
     }
 
     private String missingMeasurementDetail(WeeklySummarySnapshot snapshot) {
-        return snapshot.schemaVersion() >= 12 ? " · No earlier reading" : " · Earlier readings were not captured in this report";
+        return snapshot.schemaVersion() >= 12 ? copy.text(" · No earlier reading") : copy.text(" · Earlier readings were not captured in this report");
     }
 
-    private String readingCount(int count) { return count + (count == 1 ? " reading" : " readings"); }
+    private String readingCount(int count) { return count + (count == 1 ? copy.text(" reading") : copy.text(" readings")); }
 
     private String moodValue(BigDecimal value, WeeklySummarySnapshot.FixedRules rules) {
-        if (value == null) return UNAVAILABLE;
+        if (value == null) return unavailable();
         var rounded = value.setScale(1, RoundingMode.HALF_UP);
         var display = moodStatus(value, rules).equals(moodStatus(rounded, rules)) ? rounded : value.stripTrailingZeros();
         return display.toPlainString() + "/5";
@@ -270,51 +293,51 @@ public class WeeklySummaryEmailViewFactory {
     private BigDecimal sleepSeconds(Summary period) { return period.sleep() == null ? null : period.sleep().totalSleepSeconds(); }
     private BigDecimal minutes(BigDecimal seconds) { return seconds == null ? null : seconds.divide(BigDecimal.valueOf(60), 8, RoundingMode.HALF_UP); }
     private BigDecimal number(Integer value) { return value == null ? null : BigDecimal.valueOf(value); }
-    private String amount(BigDecimal value, String unit, int scale) { return value == null ? UNAVAILABLE : decimal(value, scale) + (unit.isEmpty() ? "" : " " + unit); }
+    private String amount(BigDecimal value, String unit, int scale) { return value == null ? unavailable() : decimal(value, scale) + (unit.isEmpty() ? "" : " " + unit); }
     private Status neutral(String label) { return new Status(label, NEUTRAL_COLOR); }
     private Status goalStatus(BigDecimal value, BigDecimal target, boolean maximum, String met, String missed) {
-        if (target == null) return neutral("Target unavailable");
+        if (target == null) return neutral(copy.text("Target unavailable"));
         boolean reached = maximum ? value.compareTo(target) <= 0 : value.compareTo(target) >= 0;
         return new Status(reached ? met : missed, reached ? MET_COLOR : MISSED_COLOR);
     }
     private String bodyFatDetail(BigDecimal fat, WeeklySummarySnapshot.EmailGoals goals) {
-        return (fat == null ? "Body fat unavailable" : "Body fat " + fat.stripTrailingZeros().toPlainString() + "%") + " · "
-            + (goals == null || goals.inShapeBodyFatLimit() == null ? "Target unavailable" : "Goal ≤ " + goals.inShapeBodyFatLimit().stripTrailingZeros().toPlainString() + "%");
+        return (fat == null ? copy.text("Body fat unavailable") : copy.text("Body fat ") + fat.stripTrailingZeros().toPlainString() + "%") + " · "
+            + (goals == null || goals.inShapeBodyFatLimit() == null ? copy.text("Target unavailable") : copy.text("Goal ≤ ") + goals.inShapeBodyFatLimit().stripTrailingZeros().toPlainString() + "%");
     }
     private Status bodyFatStatus(BigDecimal fat, WeeklySummarySnapshot.EmailGoals goals) {
-        if (fat == null) return neutral("Body fat unavailable");
-        if (goals == null) return neutral("Target unavailable");
+        if (fat == null) return neutral(copy.text("Body fat unavailable"));
+        if (goals == null) return neutral(copy.text("Target unavailable"));
         var rules = goals.rules();
         if (rules != null && rules.bodyFatStages() != null)
             return rules.bodyFatStages().stream().filter(stage -> fat.compareTo(stage.threshold()) > 0)
-                .findFirst().map(stage -> new Status(stage.label(), stage.color())).orElse(neutral("Not classified"));
-        return goalStatus(fat, goals.inShapeBodyFatLimit(), true, "Body-fat goal met", "Above body-fat goal");
+                .findFirst().map(stage -> new Status(copy.text(stage.label()), stage.color())).orElse(neutral(copy.text("Not classified")));
+        return goalStatus(fat, goals.inShapeBodyFatLimit(), true, copy.text("Body-fat goal met"), copy.text("Above body-fat goal"));
     }
     private Status sleepStatus(AverageSleep sleep, WeeklySummarySnapshot.FixedRules rules) {
         BigDecimal value = sleep == null ? null : sleep.totalSleepSeconds();
-        if (value == null) return neutral(UNAVAILABLE);
-        if (rules == null) return neutral("Target unavailable");
+        if (value == null) return neutral(unavailable());
+        if (rules == null) return neutral(copy.text("Target unavailable"));
         if (rules.sleepStages() != null && sleep.statusScore() != null)
             return rules.sleepStages().stream().filter(stage -> BigDecimal.valueOf(sleep.statusScore()).compareTo(stage.threshold()) >= 0)
-                .findFirst().map(stage -> new Status(stage.label(), stage.color())).orElseThrow();
-        return goalStatus(value, BigDecimal.valueOf(rules.sleepMinimumSeconds()), false, "Sleep goal met", "Below sleep goal");
+                .findFirst().map(stage -> new Status(copy.text(stage.label()), stage.color())).orElseThrow();
+        return goalStatus(value, BigDecimal.valueOf(rules.sleepMinimumSeconds()), false, copy.text("Sleep goal met"), copy.text("Below sleep goal"));
     }
     private Status moodStatus(BigDecimal value, WeeklySummarySnapshot.FixedRules rules) {
-        if (value == null) return neutral(UNAVAILABLE);
-        if (rules == null) return neutral("Rule unavailable");
-        if (value.compareTo(rules.moodGoodMinimum()) >= 0) return new Status("Good", MET_COLOR);
-        return value.compareTo(rules.moodNeutralMinimum()) >= 0 ? neutral("Neutral") : new Status("Low", MISSED_COLOR);
+        if (value == null) return neutral(unavailable());
+        if (rules == null) return neutral(copy.text("Rule unavailable"));
+        if (value.compareTo(rules.moodGoodMinimum()) >= 0) return new Status(copy.text("Good"), MET_COLOR);
+        return value.compareTo(rules.moodNeutralMinimum()) >= 0 ? neutral(copy.text("Neutral")) : new Status(copy.text("Low"), MISSED_COLOR);
     }
     private Status pressureStatus(BloodPressureMeasurement value, WeeklySummarySnapshot.FixedRules rules) {
-        if (value == null) return neutral(UNAVAILABLE);
-        if (rules == null) return neutral("Rule unavailable");
+        if (value == null) return neutral(unavailable());
+        if (rules == null) return neutral(copy.text("Rule unavailable"));
         var rule = rules.bloodPressureStages().stream().filter(stage ->
             (stage.systolicAbove() == null && stage.diastolicAbove() == null)
                 || (stage.systolicAbove() != null && value.systolic() > stage.systolicAbove())
                 || (stage.diastolicAbove() != null && value.diastolic() > stage.diastolicAbove())).findFirst().orElseThrow();
-        return new Status(rule.label(), rule.color());
+        return new Status(copy.text(rule.label()), rule.color());
     }
-    private Delta unavailableDelta() { return new Delta(UNAVAILABLE, NEUTRAL_COLOR, null); }
+    private Delta unavailableDelta() { return new Delta(unavailable(), NEUTRAL_COLOR, null); }
     private Delta visualDelta(BigDecimal current, BigDecimal previous, String unit, int scale, boolean higherBetter) {
         if (current == null || previous == null) return unavailableDelta();
         var difference = current.subtract(previous).setScale(scale, RoundingMode.HALF_UP);
@@ -330,7 +353,7 @@ public class WeeklySummaryEmailViewFactory {
 
     private Delta calorieDelta(Summary current, Summary baseline, WeeklySummarySnapshot.EmailGoals goals) {
         boolean covered = current.calories().entryCount() == current.dayCount() && baseline.calories().entryCount() == baseline.dayCount();
-        return overviewGoalDelta(current.calories().averageCalories(), baseline.calories().averageCalories(), "kcal/day",
+        return overviewGoalDelta(current.calories().averageCalories(), baseline.calories().averageCalories(), copy.text("kcal/day"),
             goals == null ? null : goals.weeklyAverageCalorieMaximum(), false, covered);
     }
 
@@ -344,8 +367,8 @@ public class WeeklySummaryEmailViewFactory {
     }
 
     private Delta movementDelta(String text, int direction) {
-        if (direction > 0) return new Delta(text, MET_COLOR, "Toward goal");
-        if (direction < 0) return new Delta(text, MISSED_COLOR, "Away from goal");
+        if (direction > 0) return new Delta(text, MET_COLOR, copy.text("Toward goal"));
+        if (direction < 0) return new Delta(text, MISSED_COLOR, copy.text("Away from goal"));
         return new Delta(text, NEUTRAL_COLOR, null);
     }
     private List<String> workoutTargetNotes(WeeklyWorkoutTargets targets, Progress progress) {
@@ -360,14 +383,14 @@ public class WeeklySummaryEmailViewFactory {
         if (targets == null || targets.totalSessions() == null) {
             var reasons = targets == null ? List.<String>of() : targets.days().stream().map(day -> day.evidence().evidenceStatus())
                 .filter(status -> !status.equals("AVAILABLE")).distinct().map(status -> switch (status) {
-                    case "HISTORICAL_VERSION_UNAVAILABLE" -> "the historical plan version was unavailable";
-                    case "AMBIGUOUS" -> "the applicable plan was ambiguous";
-                    default -> "the saved report contains no applicable plan targets";
+                    case "HISTORICAL_VERSION_UNAVAILABLE" -> copy.text("the historical plan version was unavailable");
+                    case "AMBIGUOUS" -> copy.text("the applicable plan was ambiguous");
+                    default -> copy.text("the saved report contains no applicable plan targets");
                 }).distinct().toList();
-            notes.add(periodLabel(week) + " · Plan targets unavailable because " +
-                (reasons.isEmpty() ? "plan evidence was not captured" : String.join(" and ", reasons)) + ".");
+            notes.add(periodLabel(week) + copy.text(" · Plan targets unavailable because ") +
+                (reasons.isEmpty() ? copy.text("plan evidence was not captured") : String.join(copy.text(" and "), reasons)) + ".");
         } else if (targets.activeCardioSeconds() == null) {
-            notes.add(periodLabel(week) + " · Cardio minute target unavailable because the plan did not specify every duration.");
+            notes.add(periodLabel(week) + copy.text(" · Cardio minute target unavailable because the plan did not specify every duration."));
         }
     }
 
@@ -390,17 +413,17 @@ public class WeeklySummaryEmailViewFactory {
         return unit.equals("min") ? minutes(value) : value;
     }
     private String workoutTargetLabel(BigDecimal target, String unit) {
-        return target == null ? "Plan unavailable" : "≥ " + amount(target, unit, unit.equals("min") ? 2 : 0);
+        return target == null ? copy.text("Plan unavailable") : "≥ " + amount(target, unit, unit.equals("min") ? 2 : 0);
     }
     private Status workoutStatus(BigDecimal actual, BigDecimal target, boolean partial) {
-        return target == null ? neutral("Plan unavailable")
+        return target == null ? neutral(copy.text("Plan unavailable"))
             : assessmentStatus(NutrientAssessment.compare(actual, target, MacroTargetComparison.MINIMUM, !partial));
     }
-    private String partialAmount(BigDecimal value, String unit, boolean partial) { return value == null ? UNAVAILABLE : (partial ? "≥ " : "") + (unit.equals("min") ? value.setScale(2, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString() + " min" : amount(value, unit, 0)) + (partial ? " · Partial coverage" : ""); }
+    private String partialAmount(BigDecimal value, String unit, boolean partial) { return value == null ? unavailable() : (partial ? "≥ " : "") + (unit.equals("min") ? value.setScale(2, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString() + " min" : amount(value, unit, 0)) + (partial ? copy.text(" · Partial coverage") : ""); }
 
     private NutritionTable nutritionTable(WeeklyNutritionSnapshot nutrition) {
         var keys = List.of("protein", "carbohydrate", "fat", "vitaminD", "omega3", "fiber", "salt", "magnesium");
-        var labels = List.of("Protein", "Carbs", "Fat", "Vitamin D", "Total omega-3", "Fiber", "Salt", "Magnesium");
+        var labels = List.of(copy.text("Protein"), copy.text("Carbs"), copy.text("Fat"), copy.text("Vitamin D"), copy.text("Total omega-3"), copy.text("Fiber"), copy.text("Salt"), copy.text("Magnesium"));
         var units = List.of("g", "g", "g", "µg", "mg", "g", "g", "mg");
         var rows = new ArrayList<NutrientRow>();
         for (int index = 0; index < keys.size(); index++)
@@ -411,10 +434,10 @@ public class WeeklySummaryEmailViewFactory {
             references.add(nutrientRow(nutrition, "ala", "ALA", "mg"));
             var total = nutrientMeasure(nutrition.current(), "omega3");
             if (total != null && total.target() != null)
-                references.add(nutrientRow(nutrition, "legacyOmega3", "Legacy total omega-3 goal", "mg"));
+                references.add(nutrientRow(nutrition, "legacyOmega3", copy.text("Legacy total omega-3 goal"), "mg"));
         }
         boolean hasYear = nutrition != null && nutrition.yearAgo() != null && nutrition.yearAgo().measures().stream().anyMatch(measure -> measure.average() != null);
-        return new NutritionTable(rows, hasYear, nutrition == null ? "Nutrient evidence and targets were not captured in this report." : "Targets captured with report; averages use complete recorded days.", references);
+        return new NutritionTable(rows, hasYear, nutrition == null ? copy.text("Nutrient evidence and targets were not captured in this report.") : copy.text("Targets captured with report; averages use complete recorded days."), references);
     }
     private NutrientRow nutrientRow(WeeklyNutritionSnapshot nutrition, String key, String label, String unit) {
         String measureKey = key.equals("legacyOmega3") ? "omega3" : key;
@@ -430,47 +453,47 @@ public class WeeklySummaryEmailViewFactory {
             nutrientDelta(nutrition, current, previous, previousPeriod, unit, key),
             baselineNutrientAmount(year, yearPeriod), nutrientTarget(nutrition, yearPeriod, year, key),
             nutrientDelta(nutrition, current, year, yearPeriod, unit, key),
-            current == null ? "No captured nutrient evidence" : (current.eligibleDays() < currentPeriod.dayCount() ? "Partial coverage · " : "") + current.eligibleDays() + "/" + currentPeriod.dayCount() + " complete days"
-                + (current.totalFoods() == 0 ? "" : " · " + current.coveredFoods() + "/" + current.totalFoods() + " foods")
-                + (current.estimatedFoods() == 0 ? "" : " · estimates"),
+            current == null ? copy.text("No captured nutrient evidence") : (current.eligibleDays() < currentPeriod.dayCount() ? copy.text("Partial coverage · ") : "") + current.eligibleDays() + "/" + currentPeriod.dayCount() + copy.text(" complete days")
+                + (current.totalFoods() == 0 ? "" : " · " + current.coveredFoods() + "/" + current.totalFoods() + copy.text(" foods"))
+                + (current.estimatedFoods() == 0 ? "" : copy.text(" · estimates")),
             nutrientStatus(nutrition, previousPeriod, previous, key), nutrientStatus(nutrition, yearPeriod, year, key));
     }
     private WeeklyNutritionSnapshot.Measure nutrientMeasure(WeeklyNutritionSnapshot.Period period, String key) {
         return period == null ? null : period.measures().stream().filter(measure -> measure.key().equals(key)).findFirst().orElse(null);
     }
     private String nutrientAmount(WeeklyNutritionSnapshot.Measure measure) {
-        return measure == null || measure.average() == null ? UNAVAILABLE : (measure.estimatedFoods() > 0 ? "≈ " : "") + amount(measure.average(), measure.unit(), 2);
+        return measure == null || measure.average() == null ? unavailable() : (measure.estimatedFoods() > 0 ? "≈ " : "") + amount(measure.average(), measure.unit(), 2);
     }
     private String baselineNutrientAmount(WeeklyNutritionSnapshot.Measure measure, WeeklyNutritionSnapshot.Period period) {
-        return nutrientAmount(measure) + (measure == null ? "" : " · " + measure.eligibleDays() + "/" + period.dayCount() + " days" + (measure.eligibleDays() < period.dayCount() ? " · Partial coverage" : ""));
+        return nutrientAmount(measure) + (measure == null ? "" : " · " + measure.eligibleDays() + "/" + period.dayCount() + copy.text(" days") + (measure.eligibleDays() < period.dayCount() ? copy.text(" · Partial coverage") : ""));
     }
     private String nutrientTarget(WeeklyNutritionSnapshot.Measure measure) {
-        return measure == null || measure.target() == null || measure.comparison() == null || measure.unavailableReason() != null ? "Target unavailable"
+        return measure == null || measure.target() == null || measure.comparison() == null || measure.unavailableReason() != null ? copy.text("Target unavailable")
             : (measure.comparison() == MacroTargetComparison.MINIMUM ? "≥ " : measure.comparison() == MacroTargetComparison.STRICT_MAXIMUM ? "< " : "≤ ") + amount(measure.target(), measure.unit(), 2);
     }
     private String nutrientTarget(WeeklyNutritionSnapshot nutrition, WeeklyNutritionSnapshot.Period period, WeeklyNutritionSnapshot.Measure measure, String key) {
-        if (key.equals("omega3")) return period == null ? "Target unavailable"
+        if (key.equals("omega3")) return period == null ? copy.text("Target unavailable")
             : omegaFormEvidence("EPA+DHA", nutrientMeasure(period, "epaDha")) + " · " + omegaFormEvidence("ALA", nutrientMeasure(period, "ala"));
         if (key.equals("vitaminD") && nutrition != null && nutrition.targets() != null
             && nutrition.targets().vitaminD().source() == com.jllado.weightcontrol.api.dto.NutritionDtos.NutrientTargetSource.EFSA_AI)
-            return measure == null || measure.target() == null ? "Reference unavailable" : amount(measure.target(), measure.unit(), 2) + " reference";
+            return measure == null || measure.target() == null ? copy.text("Reference unavailable") : amount(measure.target(), measure.unit(), 2) + copy.text(" reference");
         return nutrientTarget(measure);
     }
     private String omegaFormEvidence(String label, WeeklyNutritionSnapshot.Measure measure) {
         var value = measure == null ? null : measure.valueForAssessment();
         var target = measure == null ? null : measure.targetForAssessment();
-        String evidence = "no complete-day intake average";
+        String evidence = copy.text("no complete-day intake average");
         if (value != null) {
             var shown = measure.average().stripTrailingZeros();
             boolean roundedAcrossTarget = target != null && value.compareTo(target) < 0 && shown.compareTo(target) >= 0;
-            evidence = roundedAcrossTarget ? "below " + target.stripTrailingZeros().toPlainString() : shown.toPlainString();
+            evidence = roundedAcrossTarget ? copy.text("below ") + target.stripTrailingZeros().toPlainString() : shown.toPlainString();
             evidence = (measure.estimatedFoods() > 0 ? "≈ " : "") + evidence + " " + measure.unit();
         }
-        String goal = target == null ? "target unavailable" : "target ≥ " + target.stripTrailingZeros().toPlainString() + " " + measure.unit();
-        String result = value == null || target == null ? "" : ", " + NutrientAssessment.compare(value, target, MacroTargetComparison.MINIMUM, true).label();
+        String goal = target == null ? copy.text("target unavailable") : copy.text("target ≥ ") + target.stripTrailingZeros().toPlainString() + " " + measure.unit();
+        String result = value == null || target == null ? "" : ", " + copy.text(NutrientAssessment.compare(value, target, MacroTargetComparison.MINIMUM, true).label());
         return label + ": " + evidence + " (" + goal + result + ")";
     }
-    private Status assessmentStatus(NutrientAssessment.Result result) { return new Status(result.label(), result.color()); }
+    private Status assessmentStatus(NutrientAssessment.Result result) { return new Status(copy.text(result.label()), result.color()); }
     private Status nutrientStatus(WeeklyNutritionSnapshot nutrition, WeeklyNutritionSnapshot.Period period,
         WeeklyNutritionSnapshot.Measure measure, String key) {
         if (key.equals("omega3")) {
@@ -478,11 +501,11 @@ public class WeeklySummaryEmailViewFactory {
             return assessmentStatus(NutrientAssessment.omega3(epa == null ? null : epa.valueForAssessment(), epa == null ? null : epa.targetForAssessment(), true,
                 ala == null ? null : ala.valueForAssessment(), ala == null ? null : ala.targetForAssessment(), true));
         }
-        if (measure == null) return neutral(UNAVAILABLE);
+        if (measure == null) return neutral(unavailable());
         if (key.equals("vitaminD"))
             return assessmentStatus(NutrientAssessment.vitaminD(measure.valueForAssessment(), measure.targetForAssessment(),
                 nutrition.targets() == null ? null : nutrition.targets().vitaminD().source(), true));
-        if (measure.unavailableReason() != null) return neutral("Target unavailable");
+        if (measure.unavailableReason() != null) return neutral(copy.text("Target unavailable"));
         return assessmentStatus(NutrientAssessment.compare(measure.valueForAssessment(), measure.targetForAssessment(), measure.comparison(), true));
     }
     private Delta nutrientDelta(WeeklyNutritionSnapshot nutrition, WeeklyNutritionSnapshot.Measure current,
@@ -578,11 +601,11 @@ public class WeeklySummaryEmailViewFactory {
         return decimal(value.weightKg(), 1) + " kg · "
             + bodyCompositionValue("fat", value.fatPercentage(), value.fatKg()) + " · "
             + bodyCompositionValue("muscle", value.musclePercentage(), value.muscleKg()) + " · "
-            + value.measuredDate().format(RANGE_END_DATE);
+            + value.measuredDate().format(fullDate);
     }
 
     private String outcomeBloodPressure(BloodPressureMeasurement value) {
-        return value == null ? "No measurement recorded" : value.systolic() + " / " + value.diastolic() + " mmHg · " + value.measuredDate().format(RANGE_END_DATE);
+        return value == null ? "No measurement recorded" : value.systolic() + " / " + value.diastolic() + " mmHg · " + value.measuredDate().format(fullDate);
     }
 
     private String bodyCompositionValue(String label, BigDecimal percentage, BigDecimal kilograms) {
@@ -610,7 +633,7 @@ public class WeeklySummaryEmailViewFactory {
 
     private RecordView recordView(PersonalRecordSnapshot record) {
         String label = record.subjectLabel() == null ? record.label() : record.label() + " — " + record.subjectLabel();
-        return new RecordView(label, recordValue(record.value(), record.unit()), record.date().format(SUBJECT_DATE));
+        return new RecordView(label, recordValue(record.value(), record.unit()), record.date().format(shortDate));
     }
 
     private MetricCard calorieCard(Summary current, Summary previous, Summary yearAgo) {
@@ -725,7 +748,7 @@ public class WeeklySummaryEmailViewFactory {
     }
 
     private String periodLabel(Summary period) {
-        return period.startDate().format(SUBJECT_DATE) + " – " + period.endDate().format(RANGE_END_DATE);
+        return period.startDate().format(shortDate) + " – " + period.endDate().format(fullDate);
     }
 
     private String sessionCount(Integer count) {
@@ -1019,7 +1042,7 @@ public class WeeklySummaryEmailViewFactory {
         if (!record.subject().type().equals(record.domain().name())) {
             label += " — " + record.subject().label();
         }
-        return new RecordView(label, recordValue(record.value(), record.unit()), record.recordDate().format(SUBJECT_DATE));
+        return new RecordView(label, recordValue(record.value(), record.unit()), record.recordDate().format(shortDate));
     }
 
     private String recordValue(BigDecimal value, PersonalRecordUnit unit) {
@@ -1111,7 +1134,7 @@ public class WeeklySummaryEmailViewFactory {
     }
 
     private String formattedMeasurementDate(java.time.OffsetDateTime measuredAt) {
-        return DateTimes.toLocalDate(measuredAt).format(SUBJECT_DATE);
+        return DateTimes.toLocalDate(measuredAt).format(shortDate);
     }
 
     private enum ImprovementDirection {

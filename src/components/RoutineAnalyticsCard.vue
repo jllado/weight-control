@@ -4,30 +4,30 @@
       <div>
         <h2>{{ routine.name }}</h2>
         <div class="routine-types">
-          <span v-for="type in routine.types" :key="type.name" class="routine-type">{{ format_type(type.name) }}</span>
+          <span v-for="type in routine.types" :key="type.name" class="routine-type">{{ $t(format_type(type.name)) }}</span>
         </div>
       </div>
-      <span class="routine-start-date">Since {{ routine.start_date_format }}</span>
+      <span class="routine-start-date">{{ $t('Since') }} {{ routine.start_date_format }}</span>
     </header>
 
     <div class="routine-metrics">
       <div class="routine-metric">
         <span class="routine-metric-value">{{ routine.completionCount(today.toDate()) }}</span>
-        <span class="routine-metric-label">Completions</span>
+        <span class="routine-metric-label">{{ $t('Completions') }}</span>
       </div>
       <div class="routine-metric">
         <span class="routine-metric-value">{{ current_streak }}</span>
-        <span class="routine-metric-label">Current streak ({{ routine.isWeekly() ? 'weeks' : 'days' }})</span>
+        <span class="routine-metric-label">{{ $t('Current streak (') }}{{ routine.isWeekly() ? $t('weeks') : $t('days') }})</span>
       </div>
       <div class="routine-metric">
         <span class="routine-metric-value">{{ routine.bestStreak(today.toDate()) }}</span>
-        <span class="routine-metric-label">Best streak ({{ routine.isWeekly() ? 'weeks' : 'days' }})</span>
+        <span class="routine-metric-label">{{ $t('Best streak (') }}{{ routine.isWeekly() ? $t('weeks') : $t('days') }})</span>
       </div>
     </div>
 
-    <section class="routine-heatmap-section" :aria-label="routine.isWeekly() ? 'Weekly completion heatmap' : 'Daily completion heatmap'">
+    <section class="routine-heatmap-section" :aria-label="routine.isWeekly() ? $t('Weekly completion heatmap') : $t('Daily completion heatmap')">
       <div class="routine-section-header">
-        <strong>{{ routine.isWeekly() ? 'Weekly completion' : 'Daily completion' }}</strong>
+        <strong>{{ routine.isWeekly() ? $t('Weekly completion') : $t('Daily completion') }}</strong>
         <span>{{ heatmap_range }}</span>
       </div>
       <div class="routine-heatmap-scroll">
@@ -36,13 +36,13 @@
           <div class="routine-heatmap-months" :style="heatmap_grid_style">
             <span v-for="month in heatmap_months" :key="month.key" class="routine-heatmap-month" :style="month.style">{{ month.label }}</span>
           </div>
-          <div v-if="routine.isWeekly()" aria-hidden="true">Week</div>
+          <div v-if="routine.isWeekly()" aria-hidden="true">{{ $t('Week') }}</div>
           <div v-else class="routine-heatmap-weekdays" aria-hidden="true">
-            <span>Mon</span>
+            <span>{{ $t('Mon') }}</span>
             <span></span>
-            <span>Wed</span>
+            <span>{{ $t('Wed') }}</span>
             <span></span>
-            <span>Fri</span>
+            <span>{{ $t('Fri') }}</span>
             <span></span>
             <span></span>
           </div>
@@ -61,10 +61,10 @@
         </div>
       </div>
       <div class="routine-heatmap-legend" aria-hidden="true">
-        <span><i class="routine-heatmap-day routine-heatmap-day-inactive"></i>Not started</span>
-        <span v-if="routine.isWeekly()"><i class="routine-heatmap-day routine-heatmap-day-pending"></i>Pending</span>
-        <span><i class="routine-heatmap-day routine-heatmap-day-missed"></i>Missed</span>
-        <span><i class="routine-heatmap-day routine-heatmap-day-completed"></i>Completed</span>
+        <span><i class="routine-heatmap-day routine-heatmap-day-inactive"></i>{{ $t('Not started') }}</span>
+        <span v-if="routine.isWeekly()"><i class="routine-heatmap-day routine-heatmap-day-pending"></i>{{ $t('Pending') }}</span>
+        <span><i class="routine-heatmap-day routine-heatmap-day-missed"></i>{{ $t('Missed') }}</span>
+        <span><i class="routine-heatmap-day routine-heatmap-day-completed"></i>{{ $t('Completed') }}</span>
       </div>
     </section>
 
@@ -75,7 +75,10 @@
 </template>
 
 <script>
+import {t as i18nText} from '../i18n/language.js';
+
 import dayjs from 'dayjs';
+import {displayLocale, displayNumber, localizedDay} from '../i18n/format.js';
 import {planningWeek, madridDate} from '../model/PlanningWeek';
 
 export default {
@@ -108,7 +111,7 @@ export default {
       return {'--heatmap-weeks': this.heatmap_week_count};
     },
     heatmap_range() {
-      return `${this.window_start.format('MMM YYYY')} – ${this.today.format('MMM YYYY')}`;
+      return `${localizedDay(this.window_start).format('MMM YYYY')} – ${localizedDay(this.today).format('MMM YYYY')}`;
     },
     routine_start() {
       return dayjs(this.routine.start_date).startOf('day');
@@ -138,7 +141,7 @@ export default {
         const next_column = Math.min(columnFor(month.add(1, 'month')), this.heatmap_week_count + 1);
         months.push({
           key: month.format('YYYY-MM'),
-          label: month.format('MMM'),
+          label: localizedDay(month).format('MMM'),
           style: {gridColumn: `${column} / span ${Math.max(1, next_column - column)}`}
         });
         month = month.add(1, 'month');
@@ -155,7 +158,7 @@ export default {
           key: date.format('YYYY-MM-DD'),
           status,
           today: date.isSame(this.today, 'day'),
-          label: status === 'outside' ? '' : `${date.format('D MMMM YYYY')}${week ? ' – ' + dayjs(week.end).format('D MMMM YYYY') + (week.transition ? ' (short transition)' : '') : ''}: ${this.format_day_status(status)}`
+          label: status === 'outside' ? '' : `${localizedDay(date).format('D MMMM YYYY')}${week ? ' – ' + localizedDay(dayjs(week.end)).format('D MMMM YYYY') + (week.transition ? i18nText(' (short transition)') : '') : ''}: ${this.format_day_status(status)}`
         });
         date = (week ? dayjs(week.end) : date).add(1, 'day');
       }
@@ -170,15 +173,15 @@ export default {
       while (!month.isAfter(this.today, 'month')) {
         const month_end = month.endOf('month');
         if (this.routine.isWeekly()) {
-          completion.push({label: month.format('MMM YYYY'), percentage: this.routine.month_percentage(month.toDate(), this.today.toDate()) ?? null});
+          completion.push({label: localizedDay(month).format('MMM YYYY'), percentage: this.routine.month_percentage(month.toDate(), this.today.toDate()) ?? null});
         } else if (month_end.isBefore(this.routine_start, 'day')) {
-          completion.push({label: month.format('MMM YYYY'), percentage: null});
+          completion.push({label: localizedDay(month).format('MMM YYYY'), percentage: null});
         } else {
           const active_start = this.routine_start.isAfter(month, 'day') ? this.routine_start : month;
           const active_end = this.today.isBefore(month_end, 'day') ? this.today : month_end;
           const active_days = active_end.diff(active_start, 'day') + 1;
           const completed_days = this.monthly_checkin_counts.get(month.format('YYYY-MM')) || 0;
-          completion.push({label: month.format('MMM YYYY'), percentage: Math.round(completed_days * 10000 / active_days) / 100});
+          completion.push({label: localizedDay(month).format('MMM YYYY'), percentage: Math.round(completed_days * 10000 / active_days) / 100});
         }
         month = month.add(1, 'month');
       }
@@ -188,7 +191,7 @@ export default {
       return {
         labels: this.monthly_completion.map(month => month.label),
         datasets: [{
-          label: 'Completion',
+          label: i18nText('Completion'),
           data: this.monthly_completion.map(month => month.percentage),
           borderColor: '#1976d2',
           backgroundColor: 'rgba(25, 118, 210, 0.12)',
@@ -202,6 +205,7 @@ export default {
     },
     chart_options() {
       return {
+        locale: displayLocale(),
         responsive: true,
         maintainAspectRatio: false,
         interaction: {
@@ -214,12 +218,12 @@ export default {
           },
           title: {
             display: true,
-            text: 'Monthly completion'
+            text: i18nText('Monthly completion')
           },
           tooltip: {
             callbacks: {
               label(context) {
-                return `${context.parsed.y}% completion`;
+                return i18nText('{0}% completion', displayNumber(context.parsed.y));
               }
             }
           }
@@ -262,10 +266,10 @@ export default {
     },
     format_day_status(status) {
       return {
-        inactive: 'Routine not started',
-        pending: 'Pending',
-        missed: 'Missed',
-        completed: 'Completed'
+        inactive: i18nText('Routine not started'),
+        pending: i18nText('Pending'),
+        missed: i18nText('Missed'),
+        completed: i18nText('Completed')
       }[status];
     },
     format_type(type) {

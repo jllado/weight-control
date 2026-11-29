@@ -1,5 +1,6 @@
 package com.jllado.weightcontrol.security;
 
+import com.jllado.weightcontrol.domain.AccessRole;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.mockito.Mockito.when;
@@ -62,7 +63,7 @@ class ChatGptActionAuthenticationFilterTest {
         User user = new User();
         user.setId(42L);
         user.setEmail("owner@example.com");
-        when(userRepository.findByEmail("owner@example.com")).thenReturn(Optional.of(user));
+        when(userRepository.findByEmailAndAccessRoleAndAccessRevokedFalse("owner@example.com", AccessRole.OWNER)).thenReturn(Optional.of(user));
         MockHttpServletRequest request = actionRequest("Bearer action-token");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
@@ -113,7 +114,7 @@ class ChatGptActionAuthenticationFilterTest {
 
     @Test
     void reportsMissingConfiguredUser() throws Exception {
-        when(userRepository.findByEmail("owner@example.com")).thenReturn(Optional.empty());
+        when(userRepository.findByEmailAndAccessRoleAndAccessRevokedFalse("owner@example.com", AccessRole.OWNER)).thenReturn(Optional.empty());
         MockHttpServletResponse response = new MockHttpServletResponse();
         filter.doFilter(actionRequest("Bearer action-token"), response, new MockFilterChain());
         assertEquals(401, response.getStatus());

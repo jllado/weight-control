@@ -4,23 +4,25 @@
       <Button v-tooltip.top="warning_tooltip"
             ref="warning_indicator"
             icon="pi pi-exclamation-triangle" class="p-button-outlined p-button-warning warning-indicator" aria-describedby="coach-warnings-tooltip"
-            :aria-label="`Current Coach warnings: ${warning_labels.length} ${warning_labels.length === 1 ? 'warning, ' + warning_labels[0] : 'warnings'}`" @focus="tooltip_event($event, 'mouseenter')" @blur="tooltip_event($event, 'mouseleave')" @click="open" />
+            :aria-label="warning_labels.length === 1 ? $t('Current Coach warnings: 1 warning, {0}', warning_labels[0]) : $t('Current Coach warnings: {0} warnings', warning_labels.length)" @focus="tooltip_event($event, 'mouseenter')" @blur="tooltip_event($event, 'mouseleave')" @click="open" />
       <CountBadge :value="warning_labels.length" tone="warning" />
     </span>
-    <span v-else-if="loading" role="status" class="warning-loading">Checking Coach warnings…</span>
-    <div v-if="error" role="alert" class="warning-error">{{ error }} <Button label="Retry" class="p-button-text" @click="refresh" /></div>
-    <Dialog v-model:visible="visible" header="Current Coach warnings" modal appendTo="body" :style="{width: '36rem'}" :breakpoints="{'640px': '95vw'}" @hide="restore_warning_focus">
-      <p v-if="!warning_labels.length">No active warnings.</p>
+    <span v-else-if="loading" role="status" class="warning-loading">{{ $t('Checking Coach warnings…') }}</span>
+    <div v-if="error" role="alert" class="warning-error">{{ error }} <Button :label="$t('Retry')" class="p-button-text" @click="refresh" /></div>
+    <Dialog v-model:visible="visible" :header="$t('Current Coach warnings')" modal appendTo="body" :style="{width: '36rem'}" :breakpoints="{'640px': '95vw'}" @hide="restore_warning_focus">
+      <p v-if="!warning_labels.length">{{ $t('No active warnings.') }}</p>
       <div v-else class="warning-list">
         <OvernightHeartRateWarning v-if="heart_rate_reasons.length" :reasons="heart_rate_reasons" />
         <WarningProgressCard v-for="warning in active" :key="warning.id" :warning="warning" />
       </div>
-      <template #footer><div class="action-group"><Button label="Close" class="p-button-secondary" @click="visible = false" /></div></template>
+      <template #footer><div class="action-group"><Button :label="$t('Close')" class="p-button-secondary" @click="visible = false" /></div></template>
     </Dialog>
   </div>
 </template>
 
 <script>
+import {t as i18nText} from '../i18n/language.js';
+
 import service from '../services/CoachWarningService';
 import Tooltip from 'primevue/tooltip';
 import CountBadge from './CountBadge.vue';
@@ -40,7 +42,7 @@ export default {
   computed: {
     warning_labels() {
       const labels = this.active.map(warning => warning.label);
-      if (this.heart_rate_reasons.length) labels.unshift('Overnight heart rate');
+      if (this.heart_rate_reasons.length) labels.unshift(i18nText('Overnight heart rate'));
       return labels;
     },
     warning_tooltip() {

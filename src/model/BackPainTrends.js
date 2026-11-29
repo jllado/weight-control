@@ -1,5 +1,8 @@
+
+import {t as i18nText} from '../i18n/language.js';
 import dayjs from 'dayjs';
-import {BACK_PAIN_AREAS, datedBackPainRecords, backPainDailyAverages} from './BackPainDaily';
+import {displayNumber} from '../i18n/format.js';
+import {BACK_PAIN_AREAS, datedBackPainRecords, backPainDailyAverages} from './BackPainDaily.js';
 
 function periodAverage(days) {
     return {days: days.length, average: days.length ? days.reduce((sum, day) => sum + day.average, 0) / days.length : null};
@@ -12,7 +15,7 @@ export function buildBackPainTrends(episodes, date) {
     const previousStart = dayjs(end).subtract(59, 'day').format('YYYY-MM-DD');
     const records = datedBackPainRecords(episodes).filter(record => record.date >= previousStart && record.date <= end);
     const activeAreas = new Set(records.filter(record => record.date >= start && record.severity !== 'NONE').map(record => `${record.region}_${record.side}`));
-    const areas = [{value: 'ALL', label: 'Back'}, ...BACK_PAIN_AREAS.filter(area => activeAreas.has(area.value))];
+    const areas = [{value: 'ALL', label: i18nText('Back')}, ...BACK_PAIN_AREAS.filter(area => activeAreas.has(area.value))];
     const rows = areas.map(area => {
         const days = [...backPainDailyAverages(records, area.value).values()];
         const current = periodAverage(days.filter(day => day.date >= start));
@@ -23,7 +26,9 @@ export function buildBackPainTrends(episodes, date) {
 }
 
 export function backPainTrendNumber(value) {
-    return value === null ? '—' : String(Number(value.toFixed(2)));
+    if (value === null) return '—';
+    const rounded = Number(value.toFixed(2));
+    return rounded === 0 ? '0' : displayNumber(rounded);
 }
 
 export function backPainTrendDelta(value) {

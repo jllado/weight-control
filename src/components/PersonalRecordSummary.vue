@@ -1,8 +1,8 @@
 <template>
   <div v-if="records.length" class="personal-record-summary">
-    <strong class="personal-record-summary__heading">All-time Records</strong>
+    <strong class="personal-record-summary__heading">{{ $t('All-time Records') }}</strong>
     <div v-if="layout === 'table'" class="personal-record-summary__table-wrapper">
-      <table class="personal-record-summary__table" aria-label="All-time records">
+      <table class="personal-record-summary__table" :aria-label="$t('All-time records')">
         <colgroup>
           <col class="personal-record-summary__record-column">
           <col class="personal-record-summary__value-column">
@@ -10,23 +10,23 @@
         </colgroup>
         <thead>
           <tr>
-            <th scope="col">Record</th>
-            <th scope="col">Value</th>
-            <th scope="col">Date</th>
+            <th scope="col">{{ $t('Record') }}</th>
+            <th scope="col">{{ $t('Value') }}</th>
+            <th scope="col">{{ $t('Date') }}</th>
           </tr>
         </thead>
         <tbody>
           <tr v-for="record in records" :key="record.metric">
             <th scope="row">{{ record.metricLabel }}</th>
             <td><strong>{{ formatRecordValue(record) }}</strong></td>
-            <td>{{ record.recordDate || 'Legacy baseline' }}</td>
+            <td>{{ record.recordDate || $t('Legacy baseline') }}</td>
           </tr>
         </tbody>
       </table>
     </div>
     <div v-else v-for="record in records" :key="record.metric" class="personal-record-summary__row">
       <span>{{ record.metricLabel }}</span>
-      <span><strong>{{ formatRecordValue(record) }}</strong> · {{ record.recordDate || 'Legacy baseline' }}</span>
+      <span><strong>{{ formatRecordValue(record) }}</strong> · {{ record.recordDate || $t('Legacy baseline') }}</span>
     </div>
   </div>
 </template>

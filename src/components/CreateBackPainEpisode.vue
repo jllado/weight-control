@@ -5,6 +5,8 @@
 </template>
 
 <script>
+import {t as i18nText} from '../i18n/language.js';
+
 import BackPainEpisodeForm from '@/components/BackPainEpisodeForm.vue';
 
 export default {
@@ -22,7 +24,7 @@ export default {
       return this.episode ? 'pi pi-pencil' : 'pi pi-plus';
     },
     button_label() {
-      return this.episode ? 'Edit' : 'Add check-in';
+      return this.episode ? i18nText('Edit') : i18nText('Add check-in');
     }
   },
   data() {

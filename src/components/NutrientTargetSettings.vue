@@ -1,60 +1,62 @@
 <template>
-  <Panel header="Nutrient targets" class="p-mt-3">
-    <p>These current targets apply to recorded dates. A saved calorie plan sets each day's fat and carbohydrate ceilings before weekday defaults.</p>
-    <p v-if="loading" role="status">Loading nutrient targets…</p>
+  <Panel :header="$t('Nutrient targets')" class="p-mt-3">
+    <p>{{ $t('These current targets apply to recorded dates. A saved calorie plan sets each day\'s fat and carbohydrate ceilings before weekday defaults.') }}</p>
+    <p v-if="loading" role="status">{{ $t('Loading nutrient targets…') }}</p>
     <p v-else-if="error" role="alert">{{ error }}</p>
     <template v-else>
       <SaveFields :saving="saving">
         <div class="target-grid">
           <div>
-            <label for="vitaminDMicrograms">Vitamin D personal goal (µg/day, optional)</label>
-            <InputNumber inputId="vitaminDMicrograms" v-model="values.vitaminDMicrograms" :min="0.01" :max="99999999.99" :maxFractionDigits="2" :useGrouping="false" :inputProps="{'aria-describedby': 'vitaminD-reference'}" />
+            <label for="vitaminDMicrograms">{{ $t('Vitamin D personal goal (µg/day, optional)') }}</label>
+            <InputNumber :locale="$displayLocale()" inputId="vitaminDMicrograms" v-model="values.vitaminDMicrograms" :min="0.01" :max="99999999.99" :maxFractionDigits="2" :useGrouping="false" :inputProps="{'aria-describedby': 'vitaminD-reference'}" />
             <small id="vitaminD-reference">{{ referenceDescription('vitaminD', 'µg') }}</small>
           </div>
           <div>
-            <label for="magnesiumMilligrams">Magnesium (mg)</label>
-            <InputNumber inputId="magnesiumMilligrams" v-model="values.magnesiumMilligrams" :min="0.01" :max="99999999.99" :maxFractionDigits="2" :useGrouping="false" :inputProps="{'aria-describedby': 'magnesium-reference'}" />
+            <label for="magnesiumMilligrams">{{ $t('Magnesium (mg)') }}</label>
+            <InputNumber :locale="$displayLocale()" inputId="magnesiumMilligrams" v-model="values.magnesiumMilligrams" :min="0.01" :max="99999999.99" :maxFractionDigits="2" :useGrouping="false" :inputProps="{'aria-describedby': 'magnesium-reference'}" />
             <small id="magnesium-reference">{{ referenceDescription('magnesium', 'mg') }}</small>
           </div>
           <div>
-            <label for="protein-target">Protein minimum (g/day)</label>
-            <InputNumber inputId="protein-target" v-model="values.macros.proteinGrams" :min="0.01" :max="99999999.99" :maxFractionDigits="2" :useGrouping="false" />
+            <label for="protein-target">{{ $t('Protein minimum (g/day)') }}</label>
+            <InputNumber :locale="$displayLocale()" inputId="protein-target" v-model="values.macros.proteinGrams" :min="0.01" :max="99999999.99" :maxFractionDigits="2" :useGrouping="false" />
           </div>
           <div>
-            <label for="fat-percentage">Fat ceiling (% of daily calories)</label>
-            <InputNumber inputId="fat-percentage" v-model="values.macros.fatPercentage" :min="0.01" :max="100" :maxFractionDigits="2" :useGrouping="false" />
+            <label for="fat-percentage">{{ $t('Fat ceiling (% of daily calories)') }}</label>
+            <InputNumber :locale="$displayLocale()" inputId="fat-percentage" v-model="values.macros.fatPercentage" :min="0.01" :max="100" :maxFractionDigits="2" :useGrouping="false" />
           </div>
           <div class="derived-target">
-            <strong>Carbohydrate ceiling</strong>
+            <strong>{{ $t('Carbohydrate ceiling') }}</strong>
             <span>{{ derivedCarbohydrates }}</span>
-            <small>Remaining calories after the current protein minimum and fat allocation.</small>
+            <small>{{ $t('Remaining calories after the current protein minimum and fat allocation.') }}</small>
           </div>
           <div>
-            <label for="epa-dha-target">Omega-3 (EPA+DHA) minimum (mg/day)</label>
-            <InputNumber inputId="epa-dha-target" v-model="values.epaDha.value" :min="0.01" :max="99999999.99" :maxFractionDigits="2" :useGrouping="false" />
+            <label for="epa-dha-target">{{ $t('Omega-3 (EPA+DHA) minimum (mg/day)') }}</label>
+            <InputNumber :locale="$displayLocale()" inputId="epa-dha-target" v-model="values.epaDha.value" :min="0.01" :max="99999999.99" :maxFractionDigits="2" :useGrouping="false" />
           </div>
           <div>
-            <label for="ala-target">ALA minimum (mg/day)</label>
-            <InputNumber inputId="ala-target" v-model="values.ala.value" :min="0.01" :max="99999999.99" :maxFractionDigits="2" :useGrouping="false" />
+            <label for="ala-target">{{ $t('ALA minimum (mg/day)') }}</label>
+            <InputNumber :locale="$displayLocale()" inputId="ala-target" v-model="values.ala.value" :min="0.01" :max="99999999.99" :maxFractionDigits="2" :useGrouping="false" />
           </div>
           <div>
-            <label for="fiber-target">Fiber minimum (g/day)</label>
-            <InputNumber inputId="fiber-target" v-model="values.fiber.value" :min="0.01" :max="99999999.99" :maxFractionDigits="2" :useGrouping="false" />
+            <label for="fiber-target">{{ $t('Fiber minimum (g/day)') }}</label>
+            <InputNumber :locale="$displayLocale()" inputId="fiber-target" v-model="values.fiber.value" :min="0.01" :max="99999999.99" :maxFractionDigits="2" :useGrouping="false" />
           </div>
           <div>
-            <label for="salt-target">Salt limit (g/day, stay below)</label>
-            <InputNumber inputId="salt-target" v-model="values.salt.value" :min="0.01" :max="99999999.99" :maxFractionDigits="2" :useGrouping="false" :inputProps="{'aria-describedby': 'salt-reference'}" />
-            <small id="salt-reference">Blank: below {{ targets.salt.referenceValue }} g/day. Reaching the limit does not meet the goal.</small>
+            <label for="salt-target">{{ $t('Salt limit (g/day, stay below)') }}</label>
+            <InputNumber :locale="$displayLocale()" inputId="salt-target" v-model="values.salt.value" :min="0.01" :max="99999999.99" :maxFractionDigits="2" :useGrouping="false" :inputProps="{'aria-describedby': 'salt-reference'}" />
+            <small id="salt-reference">{{ $t('Blank: below') }} {{ targets.salt.referenceValue }} {{ $t('g/day. Reaching the limit does not meet the goal.') }}</small>
           </div>
         </div>
-        <p>Omega-3 feedback checks the EPA+DHA and ALA minima separately.</p>
-        <p v-if="values.omega3Milligrams != null" class="legacy-target">Historical total omega-3 target: {{ values.omega3Milligrams }} mg/day (read only; separate from the overall assessment).</p>
+        <p>{{ $t('Omega-3 feedback checks the EPA+DHA and ALA minima separately.') }}</p>
+        <p v-if="values.omega3Milligrams != null" class="legacy-target">{{ $t('Historical total omega-3 target:') }} {{ values.omega3Milligrams }} {{ $t('mg/day (read only; separate from the overall assessment).') }}</p>
       </SaveFields>
-      <Button class="target-save" :label="saving ? 'Saving…' : 'Save nutrient targets'" icon="pi pi-check" :loading="saving" :disabled="saving" :aria-busy="saving" @click="save" />
+      <Button class="target-save" :label="saving ? $t('Saving…') : $t('Save nutrient targets')" icon="pi pi-check" :loading="saving" :disabled="saving" :aria-busy="saving" @click="save" />
     </template>
   </Panel>
 </template>
 <script>
+import {t as i18nText} from '../i18n/language.js';
+
 import nutritionService from '../services/NutritionService';
 
 export default {
@@ -64,14 +66,14 @@ export default {
   computed: {
     derivedCarbohydrates() {
       const calories = this.macroTargets.calorieBudget;
-      if (calories <= 0) return 'No effective calorie budget for this date';
+      if (calories <= 0) return i18nText('No effective calorie budget for this date');
       const protein = this.values.macros.proteinGrams;
       const fatPercentage = this.values.macros.fatPercentage;
-      if (protein == null || fatPercentage == null) return 'Set protein and fat targets';
+      if (protein == null || fatPercentage == null) return i18nText('Set protein and fat targets');
       // Energy in 1/10,000 kcal units keeps half-cent gram boundaries exact.
       const remaining = calories * 10000 - Math.round(protein * 100) * 400 - calories * Math.round(fatPercentage * 100);
-      return remaining < 0 ? 'Protein and fat allocations exceed this calorie budget'
-        : `${Math.round(remaining / 400) / 100} g/day for today`;
+      return remaining < 0 ? i18nText('Protein and fat allocations exceed this calorie budget')
+        : i18nText('{0} g/day for today', Math.round(remaining / 400) / 100);
     }
   },
   async created() {
@@ -80,15 +82,15 @@ export default {
       this.values = response.overrides;
       this.targets = response.targets;
       this.macroTargets = response.macroTargets;
-    } catch (error) { this.error = `Could not load nutrient targets: ${error.message}`; }
+    } catch (error) { this.error = i18nText('Could not load nutrient targets: {0}', error.message); }
     finally { this.loading = false; }
   },
   methods: {
     referenceDescription(key, unit) {
       const target = this.targets[key];
-      if (key === 'vitaminD' && target.referenceValue != null) return `Blank: ${target.referenceValue} ${unit}/day reference only, without goal colors.`;
-      return target.referenceValue != null ? `Blank: adult EFSA reference of ${target.referenceValue} ${unit}/day.`
-        : 'Blank: no reference for this profile; configure a personal target.';
+      if (key === 'vitaminD' && target.referenceValue != null) return i18nText('Blank: {0} {1}/day reference only, without goal colors.', target.referenceValue, unit);
+      return target.referenceValue != null ? i18nText('Blank: adult EFSA reference of {0} {1}/day.', target.referenceValue, unit)
+        : i18nText('Blank: no reference for this profile; configure a personal target.');
     },
     async save() {
       this.saving = true;
@@ -97,8 +99,8 @@ export default {
         this.values = response.overrides;
         this.targets = response.targets;
         this.macroTargets = response.macroTargets;
-        this.$toast.add({severity: 'success', summary: 'Saved', detail: 'Nutrient targets updated', life: 3000});
-      } catch (error) { this.$toast.add({severity: 'error', summary: 'Save failed', detail: error.message, life: 4000}); }
+        this.$toast.add({severity: 'success', summary: i18nText('Saved'), detail: i18nText('Nutrient targets updated'), life: 3000});
+      } catch (error) { this.$toast.add({severity: 'error', summary: i18nText('Save failed'), detail: error.message, life: 4000}); }
       finally { this.saving = false; }
     }
   }

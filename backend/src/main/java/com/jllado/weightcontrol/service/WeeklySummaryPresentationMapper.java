@@ -5,6 +5,7 @@ import com.jllado.weightcontrol.domain.MacroTargetComparison;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.List;
+import com.jllado.weightcontrol.util.DeliveryLanguage;
 
 public final class WeeklySummaryPresentationMapper {
     private WeeklySummaryPresentationMapper() { }
@@ -15,19 +16,23 @@ public final class WeeklySummaryPresentationMapper {
     public record NutritionRow(String label, String current, String previous, String yearAgo) { }
 
     public static Presentation create(WeeklySummarySnapshot snapshot, WeeklyReflectionResponse reflection, String source) {
+        return create(snapshot, reflection, source, DeliveryLanguage.EN);
+    }
+
+    public static Presentation create(WeeklySummarySnapshot snapshot, WeeklyReflectionResponse reflection, String source, DeliveryLanguage copy) {
         var current = snapshot.progress().currentPeriod();
         var previous = snapshot.progress().previousComparablePeriod();
         List<Highlight> highlights = List.of(
-            highlight("sleep", "Average sleep", minutes(current.sleep()), minutes(previous.sleep()), "min",
-                current.sleep() == null ? "No nights recorded" : current.sleep().nightCount() + (current.sleep().nightCount() == 1 ? " night" : " nights")),
-            highlight("calories", "Daily calories", current.calories().averageCalories(), previous.calories().averageCalories(), "kcal",
-                current.calories().entryCount() + (current.calories().entryCount() == 1 ? " recorded day" : " recorded days")),
-            highlight("workouts", "Workouts", BigDecimal.valueOf(current.workouts().workoutCount()), BigDecimal.valueOf(previous.workouts().workoutCount()), "sessions", "Recorded sessions"),
-            highlight("routines", "Routines", current.routineCompletion().percentage(), previous.routineCompletion().percentage(), "pp",
-                current.routineCompletion().completed() + "/" + current.routineCompletion().opportunities() + " opportunities"),
-            new Highlight("records", "Personal records", snapshot.personalRecords().size() + " new", "",
+            highlight(copy, "sleep", copy.text("Average sleep"), minutes(current.sleep()), minutes(previous.sleep()), "min",
+                current.sleep() == null ? copy.text("No nights recorded") : current.sleep().nightCount() + (current.sleep().nightCount() == 1 ? copy.text(" night") : copy.text(" nights"))),
+            highlight(copy, "calories", copy.text("Daily calories"), current.calories().averageCalories(), previous.calories().averageCalories(), "kcal",
+                current.calories().entryCount() + (current.calories().entryCount() == 1 ? copy.text(" recorded day") : copy.text(" recorded days"))),
+            highlight(copy, "workouts", copy.text("Workouts"), BigDecimal.valueOf(current.workouts().workoutCount()), BigDecimal.valueOf(previous.workouts().workoutCount()), "sessions", copy.text("Recorded sessions")),
+            highlight(copy, "routines", copy.text("Routines"), current.routineCompletion().percentage(), previous.routineCompletion().percentage(), "pp",
+                current.routineCompletion().completed() + "/" + current.routineCompletion().opportunities() + copy.text(" opportunities")),
+            new Highlight("records", copy.text("Personal records"), snapshot.personalRecords().size() + copy.text(" new"), "",
                 BigDecimal.valueOf(snapshot.personalRecords().size()), null,
-                snapshot.personalRecords().isEmpty() ? "No new records this week" : snapshot.personalRecords().stream()
+                snapshot.personalRecords().isEmpty() ? copy.text("No new records this week") : snapshot.personalRecords().stream()
                     .map(record -> record.label() + (record.subjectLabel() == null ? "" : " — " + record.subjectLabel()) + " · " + record.date())
                     .collect(java.util.stream.Collectors.joining("; ")), 0, 0)
         );
@@ -35,32 +40,32 @@ public final class WeeklySummaryPresentationMapper {
             : WeeklyRecommendationMapper.from(source, reflection);
         var nutrition = snapshot.nutrition();
         var rows = nutrition == null ? List.<NutritionRow>of() : nutrition.current().measures().stream().map(measure ->
-            new NutritionRow(measure.label(), nutrient(measure), nutrient(find(nutrition.previous(), measure.key())),
-                nutrient(find(nutrition.yearAgo(), measure.key())))).toList();
+            new NutritionRow(copy.text(measure.label()), nutrient(measure, copy), nutrient(find(nutrition.previous(), measure.key()), copy),
+                nutrient(find(nutrition.yearAgo(), measure.key()), copy))).toList();
         return new Presentation(highlights, recommendations, rows, List.of(
-            "Current: " + current.startDate() + " – " + current.endDate(),
-            "Previous week: " + previous.startDate() + " – " + previous.endDate(),
-            "52 weeks ago: " + snapshot.progress().yearAgoComparablePeriod().startDate() + " – " + snapshot.progress().yearAgoComparablePeriod().endDate()),
-            new WeeklySummaryEmailViewFactory().visualSummary(snapshot, reflection));
+            copy.text("Current: ") + current.startDate() + " – " + current.endDate(),
+            copy.text("Previous week: ") + previous.startDate() + " – " + previous.endDate(),
+            copy.text("52 weeks ago: ") + snapshot.progress().yearAgoComparablePeriod().startDate() + " – " + snapshot.progress().yearAgoComparablePeriod().endDate()),
+            new WeeklySummaryEmailViewFactory(copy).visualSummary(snapshot, reflection));
     }
     private static WeeklyNutritionSnapshot.Measure find(WeeklyNutritionSnapshot.Period period, String key) {
         return period.measures().stream().filter(measure -> measure.key().equals(key)).findFirst().orElse(null);
     }
-    private static String nutrient(WeeklyNutritionSnapshot.Measure measure) {
-        if (measure == null) return "Not available";
-        String intake = measure.average() == null ? "Not available" : measure.average().stripTrailingZeros().toPlainString() + " " + measure.unit();
-        String coverage = measure.eligibleDays() + (measure.eligibleDays() == 1 ? " complete day" : " complete days");
-        if (measure.totalFoods() > 0) coverage += " · " + measure.coveredFoods() + "/" + measure.totalFoods() + " foods covered · " + measure.estimatedFoods() + " estimated";
-        String target = measure.target() == null ? "Target unavailable" : "Current target "
+    private static String nutrient(WeeklyNutritionSnapshot.Measure measure, DeliveryLanguage copy) {
+        if (measure == null) return copy.text("Not available");
+        String intake = measure.average() == null ? copy.text("Not available") : measure.average().stripTrailingZeros().toPlainString() + " " + measure.unit();
+        String coverage = measure.eligibleDays() + (measure.eligibleDays() == 1 ? copy.text(" complete day") : copy.text(" complete days"));
+        if (measure.totalFoods() > 0) coverage += " · " + measure.coveredFoods() + "/" + measure.totalFoods() + copy.text(" foods covered · ") + measure.estimatedFoods() + copy.text(" estimated");
+        String target = measure.target() == null ? copy.text("Target unavailable") : copy.text("Current target ")
             + (measure.comparison() == MacroTargetComparison.MINIMUM ? "≥" : measure.comparison() == MacroTargetComparison.STRICT_MAXIMUM ? "<" : "≤") + measure.target().stripTrailingZeros().toPlainString() + " " + measure.unit();
         return intake + " · " + coverage + " · " + target + (measure.unavailableReason() == null ? "" : " · " + measure.unavailableReason());
     }
-    private static Highlight highlight(String key, String label, BigDecimal current, BigDecimal previous, String unit, String coverage) {
-        String value = current == null ? "Not recorded" : key.equals("sleep")
+    private static Highlight highlight(DeliveryLanguage copy, String key, String label, BigDecimal current, BigDecimal previous, String unit, String coverage) {
+        String value = current == null ? copy.text("Not recorded") : key.equals("sleep")
             ? current.setScale(0, RoundingMode.HALF_UP).intValue() / 60 + " h " + current.setScale(0, RoundingMode.HALF_UP).intValue() % 60 + " min"
-            : current.setScale(0, RoundingMode.HALF_UP).toPlainString() + (key.equals("routines") ? "%" : " " + unit(unit, current));
-        String comparison = current == null || previous == null ? "Comparison not available"
-            : signed(current.subtract(previous)) + " " + unit(unit, current.subtract(previous)) + " vs previous week";
+            : current.setScale(0, RoundingMode.HALF_UP).toPlainString() + (key.equals("routines") ? "%" : " " + copy.text(unit(unit, current)));
+        String comparison = current == null || previous == null ? copy.text("Comparison not available")
+            : signed(current.subtract(previous)) + " " + copy.text(unit(unit, current.subtract(previous))) + copy.text(" vs previous week");
         BigDecimal maximum = current == null ? previous : previous == null ? current : current.max(previous);
         return new Highlight(key, label, value, comparison, current, previous, coverage, width(current, maximum), width(previous, maximum));
     }

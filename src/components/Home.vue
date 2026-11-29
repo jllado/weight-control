@@ -1,26 +1,26 @@
 <template>
-  <p v-if="refreshing" role="status">Refreshing dashboard…</p>
-  <p v-if="refresh_error" role="alert">{{ refresh_error }} <Button label="Retry" class="p-button-text" @click="load_all" /></p>
+  <p v-if="refreshing" role="status">{{ $t('Refreshing dashboard…') }}</p>
+  <p v-if="refresh_error" role="alert">{{ refresh_error }} <Button :label="$t('Retry')" class="p-button-text" @click="load_all" /></p>
   <DecisionOutcomeForm v-if="decision_entry" :entry="decision_entry" @onClose="decision_entry = null" @onSave="decision_outcome_saved" />
   <WeeklyCaloriePlanEditor v-if="weekly_calorie_editor_visible" v-model:visible="weekly_calorie_editor_visible" :dates="selectedWeekDates" :initialValues="selectedWeekDates.map(date => get_baseline_calories_for_date(date))" :defaultValues="selectedWeekDates.map(date => get_profile_calorie_default(date))" :weeklyMaximum="state.user.profile.weeklyAverageCalorieMaximum" @saved="on_weekly_calorie_plan_saved" />
   <loading v-model:active="this.state.loading" :can-cancel="false" :is-full-page="true" />
-  <Dialog appendTo="body" header="Routine reminder" v-model:visible="routine_reminder_visible" :closeOnEscape="false" :closable="false" :modal="true" class="routine-reminder-dialog">
+  <Dialog appendTo="body" :header="$t('Routine reminder')" v-model:visible="routine_reminder_visible" :closeOnEscape="false" :closable="false" :modal="true" class="routine-reminder-dialog">
     <div v-if="notification_reschedule_type === 'routine'" class="notification-reschedule-form">
       <strong>{{ notification_reschedule_title }}</strong>
-      <p>This notification only. Your regular schedule stays the same.</p>
-      <label for="routine-reschedule-time">Time</label>
+      <p>{{ $t('This notification only. Your regular schedule stays the same.') }}</p>
+      <label for="routine-reschedule-time">{{ $t('Time') }}</label>
       <input id="routine-reschedule-time" v-model="notification_reschedule_time" type="time" required :disabled="notification_reschedule_loading" />
-      <small>Europe/Madrid · Choose a time before the next notification.</small>
+      <small>{{ $t('Europe/Madrid · Choose a time before the next notification.') }}</small>
     </div>
     <div v-else-if="routine_reminder" class="routine-reminder-dialog-content">
       <span class="routine-reminder-visual" aria-hidden="true"><i class="pi pi-bell"></i></span>
       <div class="routine-reminder-details">
-        <span class="routine-reminder-kicker">It's time for</span>
+        <span class="routine-reminder-kicker">{{ $t('It\'s time for') }}</span>
         <strong class="routine-reminder-name">{{ routine_reminder?.name }}</strong>
         <div class="routine-reminder-schedule">
           <span class="routine-reminder-schedule-icon" aria-hidden="true"><i class="pi pi-clock"></i></span>
           <div class="routine-reminder-schedule-details">
-            <span class="routine-reminder-schedule-label">Scheduled time</span>
+            <span class="routine-reminder-schedule-label">{{ $t('Scheduled time') }}</span>
             <strong class="routine-reminder-time">{{ format_notification_time(active_notification_available_at) || format_routine_reminder_time(routine_reminder_schedule?.time) }}</strong>
           </div>
           <span class="routine-reminder-time-zone">Europe/Madrid</span>
@@ -29,43 +29,43 @@
     </div>
     <template #footer>
       <div v-if="notification_reschedule_type === 'routine'" class="action-group">
-        <Button label="Save" :loading="notification_reschedule_loading" :disabled="notification_reschedule_loading || !notification_reschedule_time || (notification_reschedule_type === 'measurement' && !notification_reschedule_date)" @click="save_notification_reschedule" />
-        <Button label="Cancel" class="p-button-outlined p-button-secondary" :disabled="notification_reschedule_loading" @click="cancel_notification_reschedule" />
+        <Button :label="$t('Save')" :loading="notification_reschedule_loading" :disabled="notification_reschedule_loading || !notification_reschedule_time || (notification_reschedule_type === 'measurement' && !notification_reschedule_date)" @click="save_notification_reschedule" />
+        <Button :label="$t('Cancel')" class="p-button-outlined p-button-secondary" :disabled="notification_reschedule_loading" @click="cancel_notification_reschedule" />
       </div>
       <div v-else class="routine-reminder-dialog-footer routine-reminder-dialog-footer--routine">
         <div class="routine-reminder-snooze-controls">
-          <label for="routine-reminder-snooze-delay">Snooze for</label>
-          <Dropdown inputId="routine-reminder-snooze-delay" aria-label="Snooze for" v-model="routine_reminder_snooze_minutes" :options="routine_reminder_snooze_options" optionLabel="label" optionValue="value" :disabled="routine_reminder_loading_action !== null" />
+          <label for="routine-reminder-snooze-delay">{{ $t('Snooze for') }}</label>
+          <Dropdown inputId="routine-reminder-snooze-delay" :aria-label="$t('Snooze for')" v-model="routine_reminder_snooze_minutes" :options="routine_reminder_snooze_options" optionLabel="label" optionValue="value" :disabled="routine_reminder_loading_action !== null" />
         </div>
         <div class="action-group">
-          <Button v-if="$route.query.notificationId" label="Change time" icon="pi pi-clock" class="p-button-outlined p-button-secondary" @click="begin_notification_reschedule('routine')" />
-          <Button label="Snooze" icon="pi pi-clock" class="p-button-outlined p-button-secondary" :loading="routine_reminder_loading_action === 'snooze'" :disabled="(routine_reminder_loading_action === 'snooze') || (routine_reminder_loading_action !== null)" @click="snooze_routine_reminder" />
-          <Button v-if="routine_records_pressure(routine_reminder)" label="Record" icon="pi pi-check" class="routine-reminder-complete-button" :disabled="routine_reminder_loading_action !== null" @click="record_routine_pressure" />
-          <Button v-else label="Mark as done" icon="pi pi-check" class="routine-reminder-complete-button" :loading="routine_reminder_loading_action === 'complete'" :disabled="(routine_reminder_loading_action === 'complete') || (routine_reminder_loading_action !== null)" @click="complete_routine_reminder" />
-          <Button label="Cancel" class="p-button-outlined p-button-secondary" :disabled="routine_reminder_loading_action !== null" @click="close_routine_reminder" />
+          <Button v-if="$route.query.notificationId" :label="$t('Change time')" icon="pi pi-clock" class="p-button-outlined p-button-secondary" @click="begin_notification_reschedule('routine')" />
+          <Button :label="$t('Snooze')" icon="pi pi-clock" class="p-button-outlined p-button-secondary" :loading="routine_reminder_loading_action === 'snooze'" :disabled="(routine_reminder_loading_action === 'snooze') || (routine_reminder_loading_action !== null)" @click="snooze_routine_reminder" />
+          <Button v-if="routine_records_pressure(routine_reminder)" :label="$t('Record')" icon="pi pi-check" class="routine-reminder-complete-button" :disabled="routine_reminder_loading_action !== null" @click="record_routine_pressure" />
+          <Button v-else :label="$t('Mark as done')" icon="pi pi-check" class="routine-reminder-complete-button" :loading="routine_reminder_loading_action === 'complete'" :disabled="(routine_reminder_loading_action === 'complete') || (routine_reminder_loading_action !== null)" @click="complete_routine_reminder" />
+          <Button :label="$t('Cancel')" class="p-button-outlined p-button-secondary" :disabled="routine_reminder_loading_action !== null" @click="close_routine_reminder" />
         </div>
       </div>
     </template>
   </Dialog>
-  <Dialog appendTo="body" header="Medication reminder" v-model:visible="medication_reminder_visible" :closeOnEscape="false" :closable="false" :modal="true" class="routine-reminder-dialog medication-reminder-dialog">
+  <Dialog appendTo="body" :header="$t('Medication reminder')" v-model:visible="medication_reminder_visible" :closeOnEscape="false" :closable="false" :modal="true" class="routine-reminder-dialog medication-reminder-dialog">
     <div v-if="notification_reschedule_type === 'medication'" class="notification-reschedule-form">
       <strong>{{ notification_reschedule_title }}</strong>
-      <p>This notification only. Your regular schedule stays the same.</p>
-      <label for="medication-reschedule-time">Time</label>
+      <p>{{ $t('This notification only. Your regular schedule stays the same.') }}</p>
+      <label for="medication-reschedule-time">{{ $t('Time') }}</label>
       <input id="medication-reschedule-time" v-model="notification_reschedule_time" type="time" required :disabled="notification_reschedule_loading" />
-      <small>Europe/Madrid · Choose a time before the next notification.</small>
+      <small>{{ $t('Europe/Madrid · Choose a time before the next notification.') }}</small>
     </div>
     <div v-else-if="medication_reminder" class="routine-reminder-dialog-content">
       <span class="routine-reminder-visual" aria-hidden="true"><i class="pi pi-bell"></i></span>
       <div class="routine-reminder-details">
-        <span class="routine-reminder-kicker">It's time to take</span>
+        <span class="routine-reminder-kicker">{{ $t('It\'s time to take') }}</span>
         <strong class="routine-reminder-name">{{ medication_reminder.medicationName }}</strong>
         <span class="medication-reminder-dose">{{ format_medication_dose(medication_reminder) }}</span>
         <p v-if="medication_reminder.notes" class="medication-reminder-notes">{{ medication_reminder.notes }}</p>
         <div class="routine-reminder-schedule">
           <span class="routine-reminder-schedule-icon" aria-hidden="true"><i class="pi pi-clock"></i></span>
           <div class="routine-reminder-schedule-details">
-            <span class="routine-reminder-schedule-label">Scheduled time</span>
+            <span class="routine-reminder-schedule-label">{{ $t('Scheduled time') }}</span>
             <strong class="routine-reminder-time">{{ format_notification_time(active_notification_available_at) || format_medication_reminder_time(medication_reminder.scheduledAt) }}</strong>
           </div>
           <span class="routine-reminder-time-zone">Europe/Madrid</span>
@@ -74,18 +74,18 @@
     </div>
     <template #footer>
       <div v-if="notification_reschedule_type === 'medication'" class="action-group">
-        <Button label="Save" :loading="notification_reschedule_loading" :disabled="notification_reschedule_loading || !notification_reschedule_time || (notification_reschedule_type === 'measurement' && !notification_reschedule_date)" @click="save_notification_reschedule" />
-        <Button label="Cancel" class="p-button-outlined p-button-secondary" :disabled="notification_reschedule_loading" @click="cancel_notification_reschedule" />
+        <Button :label="$t('Save')" :loading="notification_reschedule_loading" :disabled="notification_reschedule_loading || !notification_reschedule_time || (notification_reschedule_type === 'measurement' && !notification_reschedule_date)" @click="save_notification_reschedule" />
+        <Button :label="$t('Cancel')" class="p-button-outlined p-button-secondary" :disabled="notification_reschedule_loading" @click="cancel_notification_reschedule" />
       </div>
       <div v-else class="routine-reminder-dialog-footer">
         <div class="routine-reminder-snooze-controls">
-          <label for="medication-reminder-snooze-delay">Snooze for</label>
-          <Dropdown inputId="medication-reminder-snooze-delay" aria-label="Snooze medication for" v-model="medication_reminder_snooze_minutes" :options="routine_reminder_snooze_options" optionLabel="label" optionValue="value" :disabled="medication_reminder_loading_action !== null" />
+          <label for="medication-reminder-snooze-delay">{{ $t('Snooze for') }}</label>
+          <Dropdown inputId="medication-reminder-snooze-delay" :aria-label="$t('Snooze medication for')" v-model="medication_reminder_snooze_minutes" :options="routine_reminder_snooze_options" optionLabel="label" optionValue="value" :disabled="medication_reminder_loading_action !== null" />
         </div>
         <div class="action-group">
-          <Button v-if="$route.query.notificationId" label="Change time" icon="pi pi-clock" class="p-button-outlined p-button-secondary" @click="begin_notification_reschedule('medication')" />
-          <Button label="Snooze" icon="pi pi-clock" class="p-button-outlined p-button-secondary" :loading="medication_reminder_loading_action === 'snooze'" :disabled="(medication_reminder_loading_action === 'snooze') || (medication_reminder_loading_action !== null)" @click="snooze_medication_reminder" />
-        <Button label="Mark as taken" icon="pi pi-check" class="routine-reminder-complete-button" :loading="medication_reminder_loading_action === 'take'" :disabled="(medication_reminder_loading_action === 'take') || (medication_reminder_loading_action !== null)" @click="take_medication_reminder" />
+          <Button v-if="$route.query.notificationId" :label="$t('Change time')" icon="pi pi-clock" class="p-button-outlined p-button-secondary" @click="begin_notification_reschedule('medication')" />
+          <Button :label="$t('Snooze')" icon="pi pi-clock" class="p-button-outlined p-button-secondary" :loading="medication_reminder_loading_action === 'snooze'" :disabled="(medication_reminder_loading_action === 'snooze') || (medication_reminder_loading_action !== null)" @click="snooze_medication_reminder" />
+        <Button :label="$t('Mark as taken')" icon="pi pi-check" class="routine-reminder-complete-button" :loading="medication_reminder_loading_action === 'take'" :disabled="(medication_reminder_loading_action === 'take') || (medication_reminder_loading_action !== null)" @click="take_medication_reminder" />
         </div>
       </div>
     </template>
@@ -93,66 +93,66 @@
   <Dialog appendTo="body" :header="check_in_reminder_title" v-model:visible="check_in_reminder_visible" :closeOnEscape="false" :closable="false" :modal="true" class="routine-reminder-dialog">
     <div v-if="notification_reschedule_type === 'check-in'" class="notification-reschedule-form">
       <strong>{{ notification_reschedule_title }}</strong>
-      <p>This notification only. Your regular schedule stays the same.</p>
-      <label for="check-in-reschedule-time">Time</label>
+      <p>{{ $t('This notification only. Your regular schedule stays the same.') }}</p>
+      <label for="check-in-reschedule-time">{{ $t('Time') }}</label>
       <input id="check-in-reschedule-time" v-model="notification_reschedule_time" type="time" required :disabled="notification_reschedule_loading" />
-      <small>Europe/Madrid · Choose a time before the next notification.</small>
+      <small>{{ $t('Europe/Madrid · Choose a time before the next notification.') }}</small>
     </div>
     <div v-else class="notification-reminder-content">
       <p>{{ check_in_reminder_message }}</p>
-      <p v-if="check_in_reminder" class="notification-reminder-schedule">Scheduled for {{ check_in_reminder.date.toLocaleDateString('en-GB') }}<span v-if="active_notification_available_at"> at {{ format_notification_time(active_notification_available_at) }}</span> · Europe/Madrid</p>
+      <p v-if="check_in_reminder" class="notification-reminder-schedule">{{ $t('Scheduled for') }} {{ check_in_reminder.date.toLocaleDateString(displayLocale()) }}<span v-if="active_notification_available_at">{{ ' ' + $t('at') }} {{ format_notification_time(active_notification_available_at) }}</span> {{ $t('· Europe/Madrid') }}</p>
     </div>
     <template #footer>
       <div v-if="notification_reschedule_type === 'check-in'" class="action-group">
-        <Button label="Save" :loading="notification_reschedule_loading" :disabled="notification_reschedule_loading || !notification_reschedule_time || (notification_reschedule_type === 'measurement' && !notification_reschedule_date)" @click="save_notification_reschedule" />
-        <Button label="Cancel" class="p-button-outlined p-button-secondary" :disabled="notification_reschedule_loading" @click="cancel_notification_reschedule" />
+        <Button :label="$t('Save')" :loading="notification_reschedule_loading" :disabled="notification_reschedule_loading || !notification_reschedule_time || (notification_reschedule_type === 'measurement' && !notification_reschedule_date)" @click="save_notification_reschedule" />
+        <Button :label="$t('Cancel')" class="p-button-outlined p-button-secondary" :disabled="notification_reschedule_loading" @click="cancel_notification_reschedule" />
       </div>
       <div v-else class="routine-reminder-dialog-footer">
         <div v-if="$route.query.notificationId" class="routine-reminder-snooze-controls">
-          <label for="check-in-reminder-snooze-delay">Snooze for</label>
-          <Dropdown inputId="check-in-reminder-snooze-delay" aria-label="Snooze check-in for" v-model="check_in_reminder_snooze_minutes" :options="routine_reminder_snooze_options" optionLabel="label" optionValue="value" :disabled="check_in_reminder_loading_action" />
+          <label for="check-in-reminder-snooze-delay">{{ $t('Snooze for') }}</label>
+          <Dropdown inputId="check-in-reminder-snooze-delay" :aria-label="$t('Snooze check-in for')" v-model="check_in_reminder_snooze_minutes" :options="routine_reminder_snooze_options" optionLabel="label" optionValue="value" :disabled="check_in_reminder_loading_action" />
         </div>
         <div class="action-group reminder-action-group">
-          <Button v-if="$route.query.notificationId" label="Change time" icon="pi pi-clock" class="p-button-outlined p-button-secondary" :disabled="check_in_reminder_loading_action" @click="begin_notification_reschedule('check-in')" />
-          <Button label="Record" icon="pi pi-check" :disabled="check_in_reminder_loading_action" @click="record_check_in_reminder" />
-          <Button v-if="$route.query.notificationId" :label="`Snooze for ${snooze_delay_label(check_in_reminder_snooze_minutes)}`" icon="pi pi-clock" class="p-button-outlined p-button-secondary" :loading="check_in_reminder_loading_action" :disabled="check_in_reminder_loading_action" @click="snooze_check_in_reminder" />
-          <ActionButton label="Dismiss" icon="pi pi-times" class="p-button-secondary" :disabled="check_in_reminder_loading_action" :action="dismiss_check_in_reminder" busyLabel="Saving…" />
+          <Button v-if="$route.query.notificationId" :label="$t('Change time')" icon="pi pi-clock" class="p-button-outlined p-button-secondary" :disabled="check_in_reminder_loading_action" @click="begin_notification_reschedule('check-in')" />
+          <Button :label="$t('Record')" icon="pi pi-check" :disabled="check_in_reminder_loading_action" @click="record_check_in_reminder" />
+          <Button v-if="$route.query.notificationId" :label="$t('Snooze for {0}', snooze_delay_label(check_in_reminder_snooze_minutes))" icon="pi pi-clock" class="p-button-outlined p-button-secondary" :loading="check_in_reminder_loading_action" :disabled="check_in_reminder_loading_action" @click="snooze_check_in_reminder" />
+          <ActionButton :label="$t('Dismiss')" icon="pi pi-times" class="p-button-secondary" :disabled="check_in_reminder_loading_action" :action="dismiss_check_in_reminder" :busyLabel="$t('Saving…')" />
         </div>
       </div></template>
   </Dialog>
   <MoodForm :initial_date="check_in_entry?.date" :period="check_in_entry?.period" fixed_date v-model:show="check_in_mood_form_visible" @onSave="save_check_in_entry" @onClose="close_check_in_entry" />
   <BackPainEpisodeForm :initial_date="check_in_entry?.date" :period="check_in_entry?.period" fixed_date v-model:show="check_in_back_form_visible" @onSave="save_check_in_entry" @onClose="close_check_in_entry" />
-  <Dialog appendTo="body" header="Measurement reminder" v-model:visible="measurement_reminder_visible" :closeOnEscape="false" :closable="false" :modal="true" class="routine-reminder-dialog">
+  <Dialog appendTo="body" :header="$t('Measurement reminder')" v-model:visible="measurement_reminder_visible" :closeOnEscape="false" :closable="false" :modal="true" class="routine-reminder-dialog">
     <div v-if="notification_reschedule_type === 'measurement'" class="notification-reschedule-form">
       <strong>{{ notification_reschedule_title }}</strong>
-      <p>This notification only. Your regular schedule stays the same.</p>
-      <label for="measurement-reschedule-date">Date</label>
+      <p>{{ $t('This notification only. Your regular schedule stays the same.') }}</p>
+      <label for="measurement-reschedule-date">{{ $t('Date') }}</label>
       <input id="measurement-reschedule-date" v-model="notification_reschedule_date" type="date" required :disabled="notification_reschedule_loading" />
-      <label for="measurement-reschedule-time">Time</label>
+      <label for="measurement-reschedule-time">{{ $t('Time') }}</label>
       <input id="measurement-reschedule-time" v-model="notification_reschedule_time" type="time" required :disabled="notification_reschedule_loading" />
-      <small>Europe/Madrid · Choose a date and time before the next notification.</small>
+      <small>{{ $t('Europe/Madrid · Choose a date and time before the next notification.') }}</small>
     </div>
     <template v-else>
       <div class="notification-reminder-content">
-        <p>{{ measurement_entry?.type === 'weight' ? 'Record your weight.' : 'Record your blood pressure.' }}</p>
-        <p>Scheduled for {{ measurement_entry?.date?.toLocaleDateString('en-GB') }}<span v-if="active_notification_available_at"> at {{ format_notification_time(active_notification_available_at) }}</span> · Europe/Madrid</p>
+        <p>{{ measurement_entry?.type === 'weight' ? $t('Record your weight.') : $t('Record your blood pressure.') }}</p>
+        <p>{{ $t('Scheduled for') }} {{ measurement_entry?.date?.toLocaleDateString(displayLocale()) }}<span v-if="active_notification_available_at">{{ ' ' + $t('at') }} {{ format_notification_time(active_notification_available_at) }}</span> {{ $t('· Europe/Madrid') }}</p>
       </div>
     </template>
     <template #footer>
       <div v-if="notification_reschedule_type === 'measurement'" class="action-group">
-        <Button label="Save" :loading="notification_reschedule_loading" :disabled="notification_reschedule_loading || !notification_reschedule_time || (notification_reschedule_type === 'measurement' && !notification_reschedule_date)" @click="save_notification_reschedule" />
-        <Button label="Cancel" class="p-button-outlined p-button-secondary" :disabled="notification_reschedule_loading" @click="cancel_notification_reschedule" />
+        <Button :label="$t('Save')" :loading="notification_reschedule_loading" :disabled="notification_reschedule_loading || !notification_reschedule_time || (notification_reschedule_type === 'measurement' && !notification_reschedule_date)" @click="save_notification_reschedule" />
+        <Button :label="$t('Cancel')" class="p-button-outlined p-button-secondary" :disabled="notification_reschedule_loading" @click="cancel_notification_reschedule" />
       </div>
       <div v-else class="routine-reminder-dialog-footer">
         <div v-if="$route.query.notificationId" class="routine-reminder-snooze-controls">
-          <label for="measurement-reminder-snooze-delay">Snooze for</label>
-          <Dropdown inputId="measurement-reminder-snooze-delay" aria-label="Snooze measurement for" v-model="measurement_reminder_snooze_minutes" :options="routine_reminder_snooze_options" optionLabel="label" optionValue="value" :disabled="measurement_reminder_loading_action" />
+          <label for="measurement-reminder-snooze-delay">{{ $t('Snooze for') }}</label>
+          <Dropdown inputId="measurement-reminder-snooze-delay" :aria-label="$t('Snooze measurement for')" v-model="measurement_reminder_snooze_minutes" :options="routine_reminder_snooze_options" optionLabel="label" optionValue="value" :disabled="measurement_reminder_loading_action" />
         </div>
         <div class="action-group reminder-action-group">
-          <Button label="Record" icon="pi pi-check" :disabled="measurement_reminder_loading_action" @click="record_measurement_reminder" />
-          <Button v-if="$route.query.notificationId" label="Change date and time" icon="pi pi-clock" class="p-button-outlined p-button-secondary" :disabled="measurement_reminder_loading_action" @click="begin_notification_reschedule('measurement')" />
-          <Button v-if="$route.query.notificationId" :label="`Snooze for ${snooze_delay_label(measurement_reminder_snooze_minutes)}`" icon="pi pi-clock" class="p-button-outlined p-button-secondary" :loading="measurement_reminder_loading_action" :disabled="measurement_reminder_loading_action" @click="snooze_measurement_reminder" />
-        <Button label="Dismiss" icon="pi pi-times" class="p-button-secondary" :disabled="measurement_reminder_loading_action" @click="dismiss_measurement_reminder" />
+          <Button :label="$t('Record')" icon="pi pi-check" :disabled="measurement_reminder_loading_action" @click="record_measurement_reminder" />
+          <Button v-if="$route.query.notificationId" :label="$t('Change date and time')" icon="pi pi-clock" class="p-button-outlined p-button-secondary" :disabled="measurement_reminder_loading_action" @click="begin_notification_reschedule('measurement')" />
+          <Button v-if="$route.query.notificationId" :label="$t('Snooze for {0}', snooze_delay_label(measurement_reminder_snooze_minutes))" icon="pi pi-clock" class="p-button-outlined p-button-secondary" :loading="measurement_reminder_loading_action" :disabled="measurement_reminder_loading_action" @click="snooze_measurement_reminder" />
+        <Button :label="$t('Dismiss')" icon="pi pi-times" class="p-button-secondary" :disabled="measurement_reminder_loading_action" @click="dismiss_measurement_reminder" />
         </div>
       </div>
     </template>
@@ -167,39 +167,39 @@
           <div class="dashboard-date-summary">
             <span class="dashboard-date-icon" aria-hidden="true"><i class="pi pi-calendar"></i></span>
             <div>
-              <div class="dashboard-date-label">Dashboard Date</div>
+              <div class="dashboard-date-label">{{ $t('Dashboard Date') }}</div>
               <div class="dashboard-date-value-row">
                 <span class="dashboard-date-value">{{ this.daily_status.dateFormat }}</span>
                 <span class="dashboard-date-offset" :class="this.dashboard_date_offset_class">{{ this.dashboard_date_offset_label }}</span>
                 <CoachWarnings ref="coach_warnings" @active-updated="active_coach_warnings = $event" />
               </div>
-              <Button v-if="pauseUi.summary" :label="pauseUi.summary.paused ? `Paused · ${pauseUi.summary.countdown}` : pauseUi.summary.ready ? 'Check in' : pauseUi.summary.countdown" :aria-label="pauseUi.summary.paused ? `Timer paused, ${pauseUi.summary.countdown} remaining` : pauseUi.summary.ready ? 'Check in' : 'Time remaining'" icon="pi pi-clock" class="p-button-sm p-button-text" @click="openPauseControls" />
+              <Button v-if="pauseUi.summary" :label="pauseUi.summary.paused ? $t('Paused · {0}', pauseUi.summary.countdown) : pauseUi.summary.ready ? $t('Check in') : pauseUi.summary.countdown" :aria-label="pauseUi.summary.paused ? $t('Timer paused, {0} remaining', pauseUi.summary.countdown) : pauseUi.summary.ready ? $t('Check in') : $t('Time remaining')" icon="pi pi-clock" class="p-button-sm p-button-text" @click="openPauseControls" />
             </div>
           </div>
           <div v-if="active_fasting_period && daily_status.isToday()" class="dashboard-fasting-status" role="status" aria-live="polite">
             <span class="dashboard-fasting-icon" aria-hidden="true"><i class="pi pi-clock"></i></span>
             <div>
-              <div class="dashboard-date-label">Fasting</div>
+              <div class="dashboard-date-label">{{ $t('Fasting') }}</div>
               <div class="dashboard-fasting-duration">{{ active_fasting_period.durationFormat(fasting_duration_now) }}</div>
               <div class="dashboard-fasting-target">{{ fasting_target_label }}</div>
             </div>
           </div>
           <div class="dashboard-date-actions">
-            <Button icon="pi pi-arrow-left" label="Previous Day" class="p-button-outlined p-button-secondary dashboard-navigation-button" @click="previous_daily_status" :disabled="(this.day_navigation_loading) || (this.is_day_navigation_loading())" :loading="this.day_navigation_loading" />
-            <Button icon="pi pi-plus" label="New Day" class="p-button-outlined dashboard-navigation-button" @click="new_daily_status" :disabled="(this.day_navigation_loading) || (this.daily_status.isToday() || this.is_day_navigation_loading())" :loading="this.day_navigation_loading" />
+            <Button icon="pi pi-arrow-left" :label="$t('Previous Day')" class="p-button-outlined p-button-secondary dashboard-navigation-button" @click="previous_daily_status" :disabled="(this.day_navigation_loading) || (this.is_day_navigation_loading())" :loading="this.day_navigation_loading" />
+            <Button icon="pi pi-plus" :label="$t('New Day')" class="p-button-outlined dashboard-navigation-button" @click="new_daily_status" :disabled="(this.day_navigation_loading) || (this.daily_status.isToday() || this.is_day_navigation_loading())" :loading="this.day_navigation_loading" />
             <Button v-if="saved_home_reflection" class="p-button-outlined p-button-success dashboard-reflection-button dashboard-saved-reflection"
-                    :aria-label="`View saved reflection for ${reflection_date_key}${saved_home_reflection.planProgressScore ? ', rated ' + saved_home_reflection.planProgressScore + ' out of 10' : ''}`"
+                    :aria-label="$t('View saved reflection for {0}{1}', reflection_date_key, saved_home_reflection.planProgressScore ? ', rated ' + saved_home_reflection.planProgressScore + ' out of 10' : '')"
                     :disabled="dashboard_completion_loading || is_day_navigation_loading()" @click="$router.push({name: 'Reflection', query: {date: reflection_date_key}})">
               <i class="pi pi-check" aria-hidden="true"></i>
-              <span>Reflection</span><strong v-if="saved_home_reflection.planProgressScore">{{ saved_home_reflection.planProgressScore }}/10</strong>
+              <span>{{ $t('Reflection') }}</span><strong v-if="saved_home_reflection.planProgressScore">{{ saved_home_reflection.planProgressScore }}/10</strong>
               <i class="pi pi-angle-right" aria-hidden="true"></i>
             </Button>
-            <Button v-else-if="home_reflection_state === 'error'" label="Retry reflection" class="p-button-outlined dashboard-reflection-button" @click="load_home_reflection" />
-            <Button v-else-if="!this.can_show_reflection_advice()" icon="chatgpt-icon" :pt="{icon: {'aria-hidden': true}}" label="Reflection" class="p-button-outlined dashboard-reflection-button"
+            <Button v-else-if="home_reflection_state === 'error'" :label="$t('Retry reflection')" class="p-button-outlined dashboard-reflection-button" @click="load_home_reflection" />
+            <Button v-else-if="!this.can_show_reflection_advice()" icon="chatgpt-icon" :pt="{icon: {'aria-hidden': true}}" :label="$t('Reflection')" class="p-button-outlined dashboard-reflection-button"
                     @click="request_reflection" :disabled="!can_open_reflection() || home_reflection_state !== 'ready' || dashboard_completion_loading || is_day_navigation_loading()" />
-            <Button v-else icon="chatgpt-icon" :pt="{icon: {'aria-hidden': true}}" label="Ask for advice" class="p-button-outlined dashboard-reflection-button dashboard-reflection-advice-button" @click="ask_for_advice" :disabled="!this.reflection_overview.actionConfigured || this.dashboard_completion_loading || this.is_day_navigation_loading()" />
+            <Button v-else icon="chatgpt-icon" :pt="{icon: {'aria-hidden': true}}" :label="$t('Ask for advice')" class="p-button-outlined dashboard-reflection-button dashboard-reflection-advice-button" @click="ask_for_advice" :disabled="!this.reflection_overview.actionConfigured || this.dashboard_completion_loading || this.is_day_navigation_loading()" />
             <Button v-if="this.can_toggle_dashboard_completion()"
-                    :label="this.is_selected_date_completed() ? 'Undo Completed Day' : 'Mark Completed Day'"
+                    :label="this.is_selected_date_completed() ? $t('Undo Completed Day') : $t('Mark Completed Day')"
                     :class="this.is_selected_date_completed() ? 'p-button-outlined p-button-warning dashboard-completion-button dashboard-completion-button-undo' : 'p-button-outlined p-button-success dashboard-completion-button'"
                     @click="toggle_dashboard_completion"
                     :disabled="this.dashboard_completion_loading || this.is_day_navigation_loading()"
@@ -207,45 +207,45 @@
               <template #icon="iconProps">
                 <span :class="[iconProps.class, 'dashboard-completion-icons']">
                   <i :class="this.is_selected_date_completed() ? 'pi pi-undo' : 'pi pi-check'" />
-                  <i v-if="this.has_dashboard_completion_warning()" class="pi pi-exclamation-circle missing-daily-entry-icon" role="img" title="Missing entry for selected date" aria-label="Missing entry for selected date" />
+                  <i v-if="this.has_dashboard_completion_warning()" class="pi pi-exclamation-circle missing-daily-entry-icon" role="img" :title="$t('Missing entry for selected date')" :aria-label="$t('Missing entry for selected date')" />
                 </span>
               </template>
             </Button>
           </div>
         </div>
         <section class="progress-overview-card" aria-labelledby="progress-overview-title">
-          <h2 id="progress-overview-title" class="progress-overview-title">Progress overview</h2>
+          <h2 id="progress-overview-title" class="progress-overview-title">{{ $t('Progress overview') }}</h2>
           <div class="progress-overview-metrics">
             <section class="performance-score-card" aria-labelledby="performance-score-title">
-              <h3 id="performance-score-title" class="performance-score-label">Performance Score</h3>
+              <h3 id="performance-score-title" class="performance-score-label">{{ $t('Performance Score') }}</h3>
               <div class="performance-score-result">
-                <span class="performance-score-value" :class="this.get_routine_status_color(this.get_performance_score())" :aria-label="`Performance Score ${this.get_performance_score()} out of 100`">
+                <span class="performance-score-value" :class="this.get_routine_status_color(this.get_performance_score())" :aria-label="$t('Performance Score {0} out of 100', this.get_performance_score())">
                   {{ this.get_performance_score() }}<span class="performance-score-scale">/100</span>
                 </span>
-                <span v-if="this.get_performance_score_trend() !== 0" class="performance-score-trend" :class="this.get_performance_score_trend_class()" :aria-label="`Compared with ${performanceComparisonDate}: ${this.format_performance_score_trend()}`">
+                <span v-if="this.get_performance_score_trend() !== 0" class="performance-score-trend" :class="this.get_performance_score_trend_class()" :aria-label="$t('Compared with {0}: {1}', performanceComparisonDate, this.format_performance_score_trend())">
                   {{ this.format_performance_score_trend() }}
                 </span>
               </div>
             </section>
             <section class="overall-progress-card" aria-labelledby="overall-progress-title" aria-live="polite">
-              <h3 id="overall-progress-title" class="performance-score-label">Overall progress</h3>
+              <h3 id="overall-progress-title" class="performance-score-label">{{ $t('Overall progress') }}</h3>
               <div class="overall-progress-heading">
                 <strong v-if="overall_progress?.status" class="overall-progress-status" :class="`overall-progress-${overall_progress.status.toLowerCase()}`">
                   <i :class="overall_progress_icon(overall_progress.status)" aria-hidden="true"></i> {{ overall_progress_label(overall_progress.status) }}
                 </strong>
-                <span v-else-if="overall_progress_loading" role="status">Calculating…</span>
-                <span v-else>Not enough data</span>
-                <span v-if="overall_progress?.score !== null && overall_progress?.score !== undefined" class="overall-progress-score" :aria-label="`Weighted progress score ${overall_progress.score.toFixed(2)} on a scale from −2 to +2`">
+                <span v-else-if="overall_progress_loading" role="status">{{ $t('Calculating…') }}</span>
+                <span v-else>{{ $t('Not enough data') }}</span>
+                <span v-if="overall_progress?.score !== null && overall_progress?.score !== undefined" class="overall-progress-score" :aria-label="$t('Weighted progress score {0} on a scale from −2 to +2', overall_progress.score.toFixed(2))">
                   {{ overall_progress.score.toFixed(2) }}
                 </span>
               </div>
             </section>
           </div>
           <details v-if="overall_progress && overall_progress.contributions.length" class="progress-overview-calculation">
-            <summary aria-label="Details" title="Details"><i class="pi pi-info-circle" aria-hidden="true"></i></summary>
+            <summary :aria-label="$t('Details')" :title="$t('Details')"><i class="pi pi-info-circle" aria-hidden="true"></i></summary>
             <ul class="overall-progress-contributions">
               <li v-for="item in overall_progress.contributions" :key="item.metric">
-                <strong>{{ item.metric }}</strong> · {{ item.included ? `${item.weight}% weight, ${item.change.toFixed(1)} change` : 'Excluded' }}
+                <strong>{{ item.metric }}</strong> · {{ item.included ? $t('{0}% weight, {1} change', item.weight, item.change.toFixed(1)) : $t('Excluded') }}
                 <div v-if="item.metric === 'Overnight heart rate'">{{ item.explanation }}</div>
               </li>
             </ul>
@@ -254,106 +254,106 @@
         <section v-if="workout_plan_review_due_date" class="dashboard-plan-review" aria-labelledby="plan-review-heading">
           <i class="pi pi-calendar plan-review-icon" aria-hidden="true"></i>
           <div class="plan-review-copy">
-            <h3 id="plan-review-heading">Workout plan review due</h3>
-            <time :datetime="workout_plan_review_due_date">Due {{ format_coach_metric_date(workout_plan_review_due_date) }}</time>
+            <h3 id="plan-review-heading">{{ $t('Workout plan review due') }}</h3>
+            <time :datetime="workout_plan_review_due_date">{{ $t('Due') }} {{ format_coach_metric_date(workout_plan_review_due_date) }}</time>
           </div>
           <router-link :to="{name: 'WorkoutDiary', query: {tab: 'plan'}}" class="p-button p-component p-button-outlined plan-review-link">
-            <span>Review plan</span><i class="pi pi-chevron-right" aria-hidden="true"></i>
+            <span>{{ $t('Review plan') }}</span><i class="pi pi-chevron-right" aria-hidden="true"></i>
           </router-link>
         </section>
         <DashboardActions :date="action_date()" />
-        <Panel header="Week Score" class="week-status">
+        <Panel :header="$t('Week Score')" class="week-status">
           <div class="p-grid p-mt-1" style="min-width: 1000px" >
             <div class="p-col-1" ></div>
             <div class="p-col-1 week-status-cell" style="border: thin solid gray;"></div>
             <div v-for="column in weekColumns" :key="column.day" class="p-col-1 week-status-cell">{{ column.label }}</div>
-            <div class="p-col-1 week-status-cell">Total</div>
+            <div class="p-col-1 week-status-cell">{{ $t('Total') }}</div>
             <div class="p-col-2" ></div>
 
             <div class="p-col-1" ></div>
-            <div class="p-col-1 week-status-cell">Routines</div>
+            <div class="p-col-1 week-status-cell">{{ $t('Routines') }}</div>
             <div v-for="column in weekColumns" :key="column.day" :title="column.currentDate" class="p-col-1 week-status-cell"><span v-if="week_status[column.day]" :class="this.get_routine_status_color(week_status[column.day].routines_percentage)">{{ week_status[column.day].routines_percentage }}</span></div>
             <div class="p-col-1 week-status-cell"><span :class="this.get_routine_status_color(this.get_completed_routine_week_percentage_total(this.week_status, 'routines_percentage'))">{{ this.format_completed_routine_week_percentage_total(this.week_status, 'routines_percentage') }}</span></div>
             <div class="p-col-2" ></div>
             <div class="p-col-1" ></div>
-            <div class="p-col-1 week-status-cell week-ago-cell">Week ago</div>
+            <div class="p-col-1 week-status-cell week-ago-cell">{{ $t('Week ago') }}</div>
             <div v-for="column in weekColumns" :key="column.day" :title="column.previousDate" class="p-col-1 week-status-cell week-ago-cell"><span v-if="week_ago_status[column.day]" :class="this.get_routine_status_color(week_ago_status[column.day].routines_percentage)">{{ week_ago_status[column.day].routines_percentage }}</span></div>
             <div class="p-col-1 week-status-cell week-ago-cell"><span :class="this.get_routine_status_color(this.get_completed_routine_week_percentage_total(this.week_ago_status, 'routines_percentage'))">{{ this.format_completed_routine_week_percentage_total(this.week_ago_status, 'routines_percentage') }}</span></div>
             <div class="p-col-2" ></div>
 
             <div class="p-col-1" ></div>
-            <div class="p-col-1 week-status-cell">Weight</div>
+            <div class="p-col-1 week-status-cell">{{ $t('Weight') }}</div>
             <div v-for="column in weekColumns" :key="column.day" :title="column.currentDate" class="p-col-1 week-status-cell"><span v-if="week_status[column.day]" :class="this.get_routine_status_color(week_status[column.day].weight_percentage)">{{ week_status[column.day].weight_percentage }}</span></div>
             <div class="p-col-1 week-status-cell"><span :class="this.get_routine_status_color(this.get_completed_routine_week_percentage_total(this.week_status, 'weight_percentage'))">{{ this.format_completed_routine_week_percentage_total(this.week_status, 'weight_percentage') }}</span></div>
             <div class="p-col-2" ></div>
             <div class="p-col-1" ></div>
-            <div class="p-col-1 week-status-cell week-ago-cell">Week ago</div>
+            <div class="p-col-1 week-status-cell week-ago-cell">{{ $t('Week ago') }}</div>
             <div v-for="column in weekColumns" :key="column.day" :title="column.previousDate" class="p-col-1 week-status-cell week-ago-cell"><span v-if="week_ago_status[column.day]" :class="this.get_routine_status_color(week_ago_status[column.day].weight_percentage)">{{ week_ago_status[column.day].weight_percentage }}</span></div>
             <div class="p-col-1 week-status-cell week-ago-cell"><span :class="this.get_routine_status_color(this.get_completed_routine_week_percentage_total(this.week_ago_status, 'weight_percentage'))">{{ this.format_completed_routine_week_percentage_total(this.week_ago_status, 'weight_percentage') }}</span></div>
             <div class="p-col-2" ></div>
 
             <div class="p-col-1" ></div>
-            <div class="p-col-1 week-status-cell">Blood Pressure</div>
+            <div class="p-col-1 week-status-cell">{{ $t('Blood Pressure') }}</div>
             <div v-for="column in weekColumns" :key="column.day" :title="column.currentDate" class="p-col-1 week-status-cell"><span v-if="week_status[column.day]" :class="this.get_routine_status_color(week_status[column.day].blood_pressure_percentage)">{{ week_status[column.day].blood_pressure_percentage }}</span></div>
             <div class="p-col-1 week-status-cell"><span :class="this.get_routine_status_color(this.get_completed_routine_week_percentage_total(this.week_status, 'blood_pressure_percentage'))">{{ this.format_completed_routine_week_percentage_total(this.week_status, 'blood_pressure_percentage') }}</span></div>
             <div class="p-col-2" ></div>
             <div class="p-col-1" ></div>
-            <div class="p-col-1 week-status-cell week-ago-cell">Week ago</div>
+            <div class="p-col-1 week-status-cell week-ago-cell">{{ $t('Week ago') }}</div>
             <div v-for="column in weekColumns" :key="column.day" :title="column.previousDate" class="p-col-1 week-status-cell week-ago-cell"><span v-if="week_ago_status[column.day]" :class="this.get_routine_status_color(week_ago_status[column.day].blood_pressure_percentage)">{{ week_ago_status[column.day].blood_pressure_percentage }}</span></div>
             <div class="p-col-1 week-status-cell week-ago-cell"><span :class="this.get_routine_status_color(this.get_completed_routine_week_percentage_total(this.week_ago_status, 'blood_pressure_percentage'))">{{ this.format_completed_routine_week_percentage_total(this.week_ago_status, 'blood_pressure_percentage') }}</span></div>
             <div class="p-col-2" ></div>
 
             <div class="p-col-1"></div>
-            <div class="p-col-1 week-status-cell">Flexibility</div>
+            <div class="p-col-1 week-status-cell">{{ $t('Flexibility') }}</div>
             <div v-for="column in weekColumns" :key="column.day" :title="column.currentDate" class="p-col-1 week-status-cell"><span v-if="week_status[column.day]" :class="this.get_routine_status_color(week_status[column.day].flexibility_percentage)">{{ week_status[column.day].flexibility_percentage }}</span></div>
             <div class="p-col-1 week-status-cell"><span :class="this.get_routine_status_color(this.get_completed_routine_week_percentage_total(this.week_status, 'flexibility_percentage'))">{{ this.format_completed_routine_week_percentage_total(this.week_status, 'flexibility_percentage') }}</span></div>
             <div class="p-col-2" ></div>
             <div class="p-col-1"></div>
-            <div class="p-col-1 week-status-cell week-ago-cell">Week ago</div>
+            <div class="p-col-1 week-status-cell week-ago-cell">{{ $t('Week ago') }}</div>
             <div v-for="column in weekColumns" :key="column.day" :title="column.previousDate" class="p-col-1 week-status-cell week-ago-cell"><span v-if="week_ago_status[column.day]" :class="this.get_routine_status_color(week_ago_status[column.day].flexibility_percentage)">{{ week_ago_status[column.day].flexibility_percentage }}</span></div>
             <div class="p-col-1 week-status-cell week-ago-cell"><span :class="this.get_routine_status_color(this.get_completed_routine_week_percentage_total(this.week_ago_status, 'flexibility_percentage'))">{{ this.format_completed_routine_week_percentage_total(this.week_ago_status, 'flexibility_percentage') }}</span></div>
             <div class="p-col-2" ></div>
 
             <div class="p-col-1"></div>
-            <div class="p-col-1 week-status-cell">Mind</div>
+            <div class="p-col-1 week-status-cell">{{ $t('Mind') }}</div>
             <div v-for="column in weekColumns" :key="column.day" :title="column.currentDate" class="p-col-1 week-status-cell"><span v-if="week_status[column.day]" :class="this.get_routine_status_color(week_status[column.day].mind_percentage)">{{ week_status[column.day].mind_percentage }}</span></div>
             <div class="p-col-1 week-status-cell"><span :class="this.get_routine_status_color(this.get_completed_routine_week_percentage_total(this.week_status, 'mind_percentage'))">{{ this.format_completed_routine_week_percentage_total(this.week_status, 'mind_percentage') }}</span></div>
             <div class="p-col-2" ></div>
             <div class="p-col-1"></div>
-            <div class="p-col-1 week-status-cell week-ago-cell">Week ago</div>
+            <div class="p-col-1 week-status-cell week-ago-cell">{{ $t('Week ago') }}</div>
             <div v-for="column in weekColumns" :key="column.day" :title="column.previousDate" class="p-col-1 week-status-cell week-ago-cell"><span v-if="week_ago_status[column.day]" :class="this.get_routine_status_color(week_ago_status[column.day].mind_percentage)">{{ week_ago_status[column.day].mind_percentage }}</span></div>
             <div class="p-col-1 week-status-cell week-ago-cell"><span :class="this.get_routine_status_color(this.get_completed_routine_week_percentage_total(this.week_ago_status, 'mind_percentage'))">{{ this.format_completed_routine_week_percentage_total(this.week_ago_status, 'mind_percentage') }}</span></div>
             <div class="p-col-2" ></div>
 
             <div class="p-col-1"></div>
-            <div class="p-col-1 week-status-cell">Mood</div>
+            <div class="p-col-1 week-status-cell">{{ $t('Mood') }}</div>
             <div v-for="column in weekColumns" :key="column.day" :title="column.currentDate" class="p-col-1 week-status-cell">{{ this.get_day_mood(week_status[column.day]) }}</div>
             <div class="p-col-1 week-status-cell"><span :class="this.get_mood_color(this.get_week_mood_average(this.week_status, this.daily_status.date))">{{ this.get_mood_average_emoji(this.get_week_mood_average(this.week_status, this.daily_status.date)) }}</span></div>
             <div class="p-col-2" ></div>
             <div class="p-col-1"></div>
-            <div class="p-col-1 week-status-cell week-ago-cell">Week ago</div>
+            <div class="p-col-1 week-status-cell week-ago-cell">{{ $t('Week ago') }}</div>
             <div v-for="column in weekColumns" :key="column.day" :title="column.previousDate" class="p-col-1 week-status-cell week-ago-cell">{{ this.get_day_mood(week_ago_status[column.day]) }}</div>
             <div class="p-col-1 week-status-cell week-ago-cell">{{ this.get_mood_average_emoji(this.get_week_mood_average(this.week_ago_status, this.last_week_daily_status.date)) }}</div>
             <div class="p-col-2" ></div>
 
             <div class="p-col-1"></div>
-            <div class="p-col-1 week-status-cell">Sleep</div>
+            <div class="p-col-1 week-status-cell">{{ $t('Sleep') }}</div>
             <div v-for="column in weekColumns" :key="column.day" :title="column.currentDate" class="p-col-1 week-status-cell"><span :class="this.get_week_sleep_color(week_status[column.day]?.date)">{{ this.format_week_sleep(week_status[column.day]?.date) }}</span></div>
             <div class="p-col-1 week-status-cell"><span :class="this.get_week_sleep_average_color(this.week_status, this.daily_status.date)">{{ this.format_week_sleep_average(this.week_status, this.daily_status.date) }}</span></div>
             <div class="p-col-2" ></div>
             <div class="p-col-1"></div>
-            <div class="p-col-1 week-status-cell week-ago-cell">Week ago</div>
+            <div class="p-col-1 week-status-cell week-ago-cell">{{ $t('Week ago') }}</div>
             <div v-for="column in weekColumns" :key="column.day" :title="column.previousDate" class="p-col-1 week-status-cell week-ago-cell"><span :class="this.get_week_sleep_color(week_ago_status[column.day]?.date)">{{ this.format_week_sleep(week_ago_status[column.day]?.date) }}</span></div>
             <div class="p-col-1 week-status-cell week-ago-cell"><span :class="this.get_week_sleep_average_color(this.week_ago_status, this.last_week_daily_status.date)">{{ this.format_week_sleep_average(this.week_ago_status, this.last_week_daily_status.date) }}</span></div>
             <div class="p-col-2" ></div>
 
             <div class="p-col-1"></div>
-            <div class="p-col-1 week-status-cell">Avg Heart Rate</div>
+            <div class="p-col-1 week-status-cell">{{ $t('Avg Heart Rate') }}</div>
             <div v-for="column in weekColumns" :key="column.day" :title="column.currentDate" class="p-col-1 week-status-cell"><span :class="this.get_week_sleep_heart_rate_color(week_status[column.day]?.date)">{{ this.format_week_sleep_heart_rate(week_status[column.day]?.date) }}</span></div>
             <div class="p-col-1 week-status-cell"><span :class="this.get_week_sleep_heart_rate_average_color(this.week_status, this.daily_status.date)">{{ this.format_week_sleep_heart_rate_average(this.week_status, this.daily_status.date) }}</span></div>
             <div class="p-col-2" ></div>
             <div class="p-col-1"></div>
-            <div class="p-col-1 week-status-cell week-ago-cell">Week ago</div>
+            <div class="p-col-1 week-status-cell week-ago-cell">{{ $t('Week ago') }}</div>
             <div v-for="column in weekColumns" :key="column.day" :title="column.previousDate" class="p-col-1 week-status-cell week-ago-cell"><span :class="this.get_week_sleep_heart_rate_color(week_ago_status[column.day]?.date)">{{ this.format_week_sleep_heart_rate(week_ago_status[column.day]?.date) }}</span></div>
             <div class="p-col-1 week-status-cell week-ago-cell"><span :class="this.get_week_sleep_heart_rate_average_color(this.week_ago_status, this.last_week_daily_status.date)">{{ this.format_week_sleep_heart_rate_average(this.week_ago_status, this.last_week_daily_status.date) }}</span></div>
             <div class="p-col-2" ></div>
@@ -364,18 +364,18 @@
             <div class="p-col-1 week-status-cell"><span :class="this.get_week_sleep_hrv_average_color(this.week_status, this.daily_status.date)">{{ this.format_week_sleep_hrv_average(this.week_status, this.daily_status.date) }}</span></div>
             <div class="p-col-2" ></div>
             <div class="p-col-1"></div>
-            <div class="p-col-1 week-status-cell week-ago-cell">Week ago</div>
+            <div class="p-col-1 week-status-cell week-ago-cell">{{ $t('Week ago') }}</div>
             <div v-for="column in weekColumns" :key="column.day" :title="column.previousDate" class="p-col-1 week-status-cell week-ago-cell"><span :class="this.get_week_sleep_hrv_color(week_ago_status[column.day]?.date)">{{ this.format_week_sleep_hrv(week_ago_status[column.day]?.date) }}</span></div>
             <div class="p-col-1 week-status-cell week-ago-cell"><span :class="this.get_week_sleep_hrv_average_color(this.week_ago_status, this.last_week_daily_status.date)">{{ this.format_week_sleep_hrv_average(this.week_ago_status, this.last_week_daily_status.date) }}</span></div>
             <div class="p-col-2" ></div>
 
             <div class="p-col-1"></div>
-            <div class="p-col-1 week-status-cell">Calories</div>
+            <div class="p-col-1 week-status-cell">{{ $t('Calories') }}</div>
             <div v-for="column in weekColumns" :key="column.day" :title="column.currentDate" class="p-col-1 week-status-cell"><span :class="this.get_week_calories_color(week_status[column.day]?.date)">{{ this.format_week_calories(week_status[column.day]?.date) }}</span></div>
             <div class="p-col-1 week-status-cell"><span :class="this.get_week_calories_average_color(this.week_status, this.daily_status.date)">{{ this.format_week_calories_average(this.week_status, this.daily_status.date) }}</span></div>
             <div class="p-col-2" ></div>
             <div class="p-col-1"></div>
-            <div class="p-col-1 week-status-cell week-ago-cell">Week ago</div>
+            <div class="p-col-1 week-status-cell week-ago-cell">{{ $t('Week ago') }}</div>
             <div v-for="column in weekColumns" :key="column.day" :title="column.previousDate" class="p-col-1 week-status-cell week-ago-cell"><span :class="this.get_week_calories_color(week_ago_status[column.day]?.date)">{{ this.format_week_calories(week_ago_status[column.day]?.date) }}</span></div>
             <div class="p-col-1 week-status-cell week-ago-cell"><span :class="this.get_week_calories_average_color(this.week_ago_status, this.last_week_daily_status.date)">{{ this.format_week_calories_average(this.week_ago_status, this.last_week_daily_status.date) }}</span></div>
             <div class="p-col-2" ></div>
@@ -383,33 +383,33 @@
             <div v-if="weekly_calorie_plan_error" class="p-col-12 planned-calorie-error" role="alert">{{ weekly_calorie_plan_error }}</div>
             <div class="p-col-1"></div>
             <div class="p-col-1 week-status-cell planned-calorie-label-cell">
-              <Button label="Planned" class="p-button-text planned-calorie-label" @click="weekly_calorie_editor_visible = true" />
-              <CompactAction icon="pi pi-pencil" aria-label="Edit planned calories" class="planned-calories-edit" @click="weekly_calorie_editor_visible = true" />
+              <Button :label="$t('Planned')" class="p-button-text planned-calorie-label" @click="weekly_calorie_editor_visible = true" />
+              <CompactAction icon="pi pi-pencil" :aria-label="$t('Edit planned calories')" class="planned-calories-edit" @click="weekly_calorie_editor_visible = true" />
             </div>
             <div v-for="column in weekColumns" :key="column.day" class="p-col-1 week-status-cell planned-calorie-value-cell">{{ format_week_typical_calories(column.currentDate) }}</div>
             <div class="p-col-1 week-status-cell planned-calorie-value-cell">{{ this.format_week_typical_calories_average() }}</div>
             <div class="p-col-2" ></div>
 
             <div class="p-col-1"></div>
-            <div class="p-col-1 week-status-cell">Plan progress</div>
+            <div class="p-col-1 week-status-cell">{{ $t('Plan progress') }}</div>
             <div v-for="column in weekColumns" :key="column.day" class="p-col-1 week-status-cell">{{ column.currentDate ? format_week_reflection_score(column.currentDate) : '' }}</div>
             <div class="p-col-1 week-status-cell">{{ format_week_reflection_average() }}</div>
             <div class="p-col-2" ></div>
 
             <div class="p-col-1"></div>
-            <div class="p-col-1 week-status-cell week-ago-cell">Week ago</div>
+            <div class="p-col-1 week-status-cell week-ago-cell">{{ $t('Week ago') }}</div>
             <div v-for="column in weekColumns" :key="column.day" class="p-col-1 week-status-cell week-ago-cell">{{ column.previousDate ? format_week_reflection_score(column.previousDate, 'previousWeek') : '' }}</div>
             <div class="p-col-1 week-status-cell week-ago-cell">{{ format_week_reflection_average('previousWeek') }}</div>
             <div class="p-col-2" ></div>
 
             <div class="p-col-1"></div>
-            <div class="p-col-1 week-status-cell">Workouts</div>
+            <div class="p-col-1 week-status-cell">{{ $t('Workouts') }}</div>
             <div v-for="column in weekColumns" :key="column.day" class="p-col-1 week-status-cell">{{ column.currentDate ? format_week_workout_assessment(column.currentDate) : '' }}</div>
             <div class="p-col-1 week-status-cell">{{ format_week_workout_assessment_average() }}</div>
             <div class="p-col-2" ></div>
 
             <div class="p-col-1"></div>
-            <div class="p-col-1 week-status-cell week-ago-cell">Week ago</div>
+            <div class="p-col-1 week-status-cell week-ago-cell">{{ $t('Week ago') }}</div>
             <div v-for="column in weekColumns" :key="column.day" class="p-col-1 week-status-cell week-ago-cell">{{ column.previousDate ? format_week_workout_assessment(column.previousDate, 'previousWeek') : '' }}</div>
             <div class="p-col-1 week-status-cell week-ago-cell">{{ format_week_workout_assessment_average('previousWeek') }}</div>
             <div class="p-col-2" ></div>
@@ -419,86 +419,86 @@
       </div>
       <div class="p-col-12" v-if="this.daily_status">
         <ScrollableTabView v-model:activeIndex="active_dashboard_tab" class="home-panels-tabs" scrollable @tab-change="load_dashboard_tab_for_event">
-          <TabPanel header="Status">
+          <TabPanel :header="$t('Status')">
             <Panel class="p-panel-content-without-padding">
               <template #header>
                 <div class="table-header">
-                  <strong>Status</strong>
+                  <strong>{{ $t('Status') }}</strong>
                 </div>
               </template>
               <div class="p-grid" >
-                <div class="p-col-4">Status: </div>
+                <div class="p-col-4">{{ $t('Status:') }} </div>
                 <div class="p-col-8">
                   <span :class="this.get_routine_status_color(this.daily_status.routines_percentage)">{{this.daily_status.total_routines}}/{{this.daily_status.routines_done}}</span>
                   &nbsp;<span v-if="this.daily_status.routines_done - this.last_week_daily_status.routines_done !== 0" v-bind:class="{'perfect': this.daily_status.routines_done - this.last_week_daily_status.routines_done > 0, 'bad': this.daily_status.routines_done - this.last_week_daily_status.routines_done <= 0}" >{{ this.daily_status.routines_done - this.last_week_daily_status.routines_done  > 0 ? '+' : '' }}{{ this.daily_status.routines_done - this.last_week_daily_status.routines_done }}</span>
                 </div>
-                <div class="p-col-4">Trend Status: </div>
+                <div class="p-col-4">{{ $t('Trend Status:') }} </div>
                 <div class="p-col-8">
                   <span :class="this.get_routine_status_color(this.daily_status.routines_status)">{{this.daily_status.total_routines}}/{{this.daily_status.routines_score}} ({{this.daily_status.routines_status}}%)</span>
                   &nbsp;<span v-if="this.get_difference(this.daily_status.routines_status, this.last_week_daily_status.routines_status) !== 0" v-bind:class="{'perfect': this.get_difference(this.daily_status.routines_status, this.last_week_daily_status.routines_status) > 0, 'bad': this.get_difference(daily_status.routines_status, this.last_week_daily_status.routines_status) <= 0}" >{{ this.get_difference(this.daily_status.routines_status, this.last_week_daily_status.routines_status) > 0 ? '+' : '' }}{{ this.get_difference(this.daily_status.routines_status, this.last_week_daily_status.routines_status) }}</span>
                 </div>
                 <div class="p-col-12"/>
-                <div class="p-col-4">Weight: </div>
+                <div class="p-col-4">{{ $t('Weight:') }} </div>
                 <div class="p-col-8">
                   <span :class="this.get_routine_status_color(this.daily_status.weight_percentage)">{{this.daily_status.total_weight_routines}}/{{this.daily_status.weight_done}}</span>
                   &nbsp;<span v-if="this.daily_status.weight_done - this.last_week_daily_status.weight_done !== 0" v-bind:class="{'perfect': this.daily_status.weight_done - this.last_week_daily_status.weight_done > 0, 'bad': this.daily_status.weight_done - this.last_week_daily_status.weight_done <= 0}" >{{ this.daily_status.weight_done - this.last_week_daily_status.weight_done  > 0 ? '+' : '' }}{{ this.daily_status.weight_done - this.last_week_daily_status.weight_done }}</span>
                 </div>
-                <div class="p-col-4">Trend Weight: </div>
+                <div class="p-col-4">{{ $t('Trend Weight:') }} </div>
                 <div class="p-col-8">
                   <span :class="this.get_routine_status_color(this.daily_status.weight_status)">{{this.daily_status.total_weight_routines}}/{{this.daily_status.weight_score}} ({{this.daily_status.weight_status}}%)</span>
                   &nbsp;<span v-if="this.get_difference(this.daily_status.weight_status, this.last_week_daily_status.weight_status) !== 0" v-bind:class="{'perfect': this.get_difference(this.daily_status.weight_status, this.last_week_daily_status.weight_status) > 0, 'bad': this.get_difference(daily_status.weight_status, this.last_week_daily_status.weight_status) <= 0}" >{{ this.get_difference(this.daily_status.weight_status, this.last_week_daily_status.weight_status) > 0 ? '+' : '' }}{{ this.get_difference(this.daily_status.weight_status, this.last_week_daily_status.weight_status) }}</span>
                 </div>
                 <div class="p-col-12"/>
-                <div class="p-col-4">Blood Pressure: </div>
+                <div class="p-col-4">{{ $t('Blood Pressure:') }} </div>
                 <div class="p-col-8">
                   <span :class="this.get_routine_status_color(this.daily_status.blood_pressure_percentage)">{{this.daily_status.total_blood_pressure_routines}}/{{this.daily_status.blood_pressure_done}}</span>
                   &nbsp;<span v-if="this.daily_status.blood_pressure_done - this.last_week_daily_status.blood_pressure_done !== 0" v-bind:class="{'perfect': this.daily_status.blood_pressure_done - this.last_week_daily_status.blood_pressure_done > 0, 'bad': this.daily_status.blood_pressure_done - this.last_week_daily_status.blood_pressure_done <= 0}" >{{ this.daily_status.blood_pressure_done - this.last_week_daily_status.blood_pressure_done  > 0 ? '+' : '' }}{{ this.daily_status.blood_pressure_done - this.last_week_daily_status.blood_pressure_done }}</span>
                 </div>
-                <div class="p-col-4">Trend Blood Pressure: </div>
+                <div class="p-col-4">{{ $t('Trend Blood Pressure:') }} </div>
                 <div class="p-col-8">
                   <span :class="this.get_routine_status_color(this.daily_status.blood_pressure_status)">{{this.daily_status.total_blood_pressure_routines}}/{{this.daily_status.blood_pressure_score}} ({{this.daily_status.blood_pressure_status}}%)</span>
                   &nbsp;<span v-if="this.get_difference(this.daily_status.blood_pressure_status, this.last_week_daily_status.blood_pressure_status) !== 0" v-bind:class="{'perfect': this.get_difference(this.daily_status.blood_pressure_status, this.last_week_daily_status.blood_pressure_status) > 0, 'bad': this.get_difference(daily_status.blood_pressure_status, this.last_week_daily_status.blood_pressure_status) <= 0}" >{{ this.get_difference(this.daily_status.blood_pressure_status, this.last_week_daily_status.blood_pressure_status) > 0 ? '+' : '' }}{{ this.get_difference(this.daily_status.blood_pressure_status, this.last_week_daily_status.blood_pressure_status) }}</span>
                 </div>
                 <div class="p-col-12"/>
-                <div class="p-col-4">Flexibility: </div>
+                <div class="p-col-4">{{ $t('Flexibility:') }} </div>
                 <div class="p-col-8">
                   <span :class="this.get_routine_status_color(this.daily_status.flexibility_percentage)">{{this.daily_status.total_flexibility_routines}}/{{this.daily_status.flexibility_done}}</span>
                   &nbsp;<span v-if="this.daily_status.flexibility_done - this.last_week_daily_status.flexibility_done !== 0" v-bind:class="{'perfect': this.daily_status.flexibility_done - this.last_week_daily_status.flexibility_done > 0, 'bad': this.daily_status.flexibility_done - this.last_week_daily_status.flexibility_done <= 0}" >{{ this.daily_status.flexibility_done - this.last_week_daily_status.flexibility_done  > 0 ? '+' : '' }}{{ this.daily_status.flexibility_done - this.last_week_daily_status.flexibility_done }}</span>
                 </div>
-                <div class="p-col-4">Trend Flexibility: </div>
+                <div class="p-col-4">{{ $t('Trend Flexibility:') }} </div>
                 <div class="p-col-8">
                   <span :class="this.get_routine_status_color(this.daily_status.flexibility_status)">{{this.daily_status.total_flexibility_routines}}/{{this.daily_status.flexibility_score}} ({{this.daily_status.flexibility_status}}%)</span>
                   &nbsp;<span v-if="this.get_difference(this.daily_status.flexibility_status, this.last_week_daily_status.flexibility_status) !== 0" v-bind:class="{'perfect': this.get_difference(this.daily_status.flexibility_status, this.last_week_daily_status.flexibility_status) > 0, 'bad': this.get_difference(daily_status.flexibility_status, this.last_week_daily_status.flexibility_status) <= 0}" >{{ this.get_difference(this.daily_status.flexibility_status, this.last_week_daily_status.flexibility_status) > 0 ? '+' : '' }}{{ this.get_difference(this.daily_status.flexibility_status, this.last_week_daily_status.flexibility_status) }}</span>
                 </div>
                 <div class="p-col-12"/>
-                <div class="p-col-4">Mind: </div>
+                <div class="p-col-4">{{ $t('Mind:') }} </div>
                 <div class="p-col-8">
                   <span :class="this.get_routine_status_color(this.daily_status.mind_percentage)">{{this.daily_status.total_mind_routines}}/{{this.daily_status.mind_done}}</span>
                   &nbsp;<span v-if="this.daily_status.mind_done - this.last_week_daily_status.mind_done !== 0" v-bind:class="{'perfect': this.daily_status.mind_done - this.last_week_daily_status.mind_done > 0, 'bad': this.daily_status.mind_done - this.last_week_daily_status.mind_done <= 0}" >{{ this.daily_status.mind_done - this.last_week_daily_status.mind_done  > 0 ? '+' : '' }}{{ this.daily_status.mind_done - this.last_week_daily_status.mind_done }}</span>
                 </div>
-                <div class="p-col-4">Trend Mind: </div>
+                <div class="p-col-4">{{ $t('Trend Mind:') }} </div>
                 <div class="p-col-8">
                   <span :class="this.get_routine_status_color(this.daily_status.mind_status)">{{this.daily_status.total_mind_routines}}/{{this.daily_status.mind_score}} ({{this.daily_status.mind_status}}%)</span>
                   &nbsp;<span v-if="this.get_difference(this.daily_status.mind_status, this.last_week_daily_status.mind_status) !== 0" v-bind:class="{'perfect': this.get_difference(this.daily_status.mind_status, this.last_week_daily_status.mind_status) > 0, 'bad': this.get_difference(daily_status.mind_status, this.last_week_daily_status.mind_status) <= 0}" >{{ this.get_difference(this.daily_status.mind_status, this.last_week_daily_status.mind_status) > 0 ? '+' : '' }}{{ this.get_difference(this.daily_status.mind_status, this.last_week_daily_status.mind_status) }}</span>
                 </div>
                 <div class="p-col-12"/>
-                <div class="p-col-4">Mood: </div>
+                <div class="p-col-4">{{ $t('Mood:') }} </div>
                 <div class="p-col-8">
                   <span :class="this.get_mood_color(this.daily_status.mood.average)">{{ this.format_mood_average(this.daily_status.mood.average) }}</span>
                   &nbsp;<span v-if="this.get_mood_value_difference(this.daily_status.mood, this.last_week_daily_status.mood) !== null && this.get_mood_value_difference(this.daily_status.mood, this.last_week_daily_status.mood) !== 0" :class="this.get_difference_class(this.get_mood_value_difference(this.daily_status.mood, this.last_week_daily_status.mood))">{{ this.get_mood_value_difference(this.daily_status.mood, this.last_week_daily_status.mood) > 0 ? '+' : '' }}{{ this.get_mood_value_difference(this.daily_status.mood, this.last_week_daily_status.mood) }}</span>
                 </div>
-                <div class="p-col-4">Trend Mood: </div>
+                <div class="p-col-4">{{ $t('Trend Mood:') }} </div>
                 <div class="p-col-8">
                   <span :class="this.get_mood_color(this.get_mood_trend_color_value(this.daily_status.mood_trend))">{{ this.format_mood_average(this.daily_status.mood_trend) }}</span>
                   &nbsp;<span v-if="this.get_mood_trend_difference() !== null && this.get_mood_trend_difference() !== 0" :class="this.get_difference_class(this.get_mood_trend_difference())">{{ this.get_mood_trend_difference() > 0 ? '+' : '' }}{{ this.get_mood_trend_difference() }}</span>
                 </div>
               </div>
               <section class="status-meal-ratings" aria-labelledby="status-meal-ratings-title">
-                <h3 id="status-meal-ratings-title">Meal ratings</h3>
-                <p v-if="is_dashboard_tab_loading('calories')" role="status">Loading meal ratings…</p>
+                <h3 id="status-meal-ratings-title">{{ $t('Meal ratings') }}</h3>
+                <p v-if="is_dashboard_tab_loading('calories')" role="status">{{ $t('Loading meal ratings…') }}</p>
                 <div v-if="meal_ratings_error">
                   <p role="alert">{{ meal_ratings_error }}</p>
-                  <ActionButton label="Refresh" icon="pi pi-refresh" class="p-button-outlined" :action="() => load_dashboard_tab(0, true)" busyLabel="Refreshing…" :disabled="is_dashboard_tab_loading('calories')" />
+                  <ActionButton :label="$t('Refresh')" icon="pi pi-refresh" class="p-button-outlined" :action="() => load_dashboard_tab(0, true)" :busyLabel="$t('Refreshing…')" :disabled="is_dashboard_tab_loading('calories')" />
                 </div>
                 <template v-else-if="is_dashboard_tab_loaded('calories') && !is_dashboard_tab_loading('calories')">
                   <dl v-if="get_meals_for(daily_status.date).length" class="status-meal-ratings-list">
@@ -507,7 +507,7 @@
                       <dd><MealRating :meal="meal" /></dd>
                     </div>
                   </dl>
-                  <p v-else>No meals recorded.</p>
+                  <p v-else>{{ $t('No meals recorded.') }}</p>
                 </template>
               </section>
             </Panel>
@@ -515,28 +515,28 @@
           <TabPanel>
             <template #header>
               <span class="daily-entry-tab-header">
-                <span>Routines</span>
-                <i v-if="is_routine_entry_missing()" class="pi pi-exclamation-circle missing-daily-entry-icon" role="img" title="Missing entry for selected date" aria-label="Missing entry for selected date" />
+                <span>{{ $t('Routines') }}</span>
+                <i v-if="is_routine_entry_missing()" class="pi pi-exclamation-circle missing-daily-entry-icon" role="img" :title="$t('Missing entry for selected date')" :aria-label="$t('Missing entry for selected date')" />
               </span>
             </template>
             <TabView>
-              <TabPanel header="Daily">
+              <TabPanel :header="$t('Daily')">
                 <DashboardRoutineTable :routines="routines.filter(routine => !routine.isWeekly())" :date="daily_status.date" :pendingIds="routine_action_loading_ids" @complete="plusRoutine" @undo="undoRoutine" />
               </TabPanel>
-              <TabPanel header="Weekly">
-                <p>Once per planning week. Streaks and fails count weeks. The percentage uses weeks that ended in the last 31 days.</p>
+              <TabPanel :header="$t('Weekly')">
+                <p>{{ $t('Once per planning week. Streaks and fails count weeks. The percentage uses weeks that ended in the last 31 days.') }}</p>
                 <DashboardRoutineTable :routines="routines.filter(routine => routine.isWeekly())" :date="daily_status.date" :pendingIds="routine_action_loading_ids" @complete="plusRoutine" @undo="undoRoutine" />
               </TabPanel>
             </TabView>
           </TabPanel>
-          <TabPanel header="Body">
-            <div v-if="is_dashboard_tab_loading('body')" class="dashboard-tab-loading"><i class="pi pi-spin pi-spinner dashboard-tab-loading-icon"></i> Loading body data…</div>
+          <TabPanel :header="$t('Body')">
+            <div v-if="is_dashboard_tab_loading('body')" class="dashboard-tab-loading"><i class="pi pi-spin pi-spinner dashboard-tab-loading-icon"></i> {{ $t('Loading body data…') }}</div>
             <div v-else class="p-grid">
               <div class="p-col-12">
                 <Panel>
                   <template #header>
                     <div class="table-header">
-                      <strong>Last Weight</strong>
+                      <strong>{{ $t('Last Weight') }}</strong>
                       <CreateWeight :initial_date="daily_status.date" :weight="get_weight_for(daily_status.date)" fixed_date @onSave="load_all" />
                     </div>
                   </template>
@@ -548,44 +548,44 @@
                       <div class="p-col-6">
                         <div id="bmi-bar-status" />
                       </div>
-                      <div class="p-col-5">Date: </div>
+                      <div class="p-col-5">{{ $t('Date:') }} </div>
                       <div class="p-col-7">{{ last_weight.dateFormat }}</div>
-                      <div class="p-col-5">Weight: </div>
-                      <div class="p-col-7">{{ last_weight.weight }} kg <span v-bind:class="{'bad': last_weight.lost_weight > 0, 'good': last_weight.lost_weight <= 0}">{{ last_weight.lost_weight > 0 ? '+' : '' }}{{ last_weight.lost_weight }}kg</span></div>
-                      <div class="p-col-5">Fat: </div>
-                      <div class="p-col-7">{{ last_weight.fat }} kg ({{ last_weight.fat_percentage }}%) <span v-bind:class="{'bad': last_weight.lost_fat > 0, 'good': last_weight.lost_fat <= 0}">{{ last_weight.lost_fat > 0 ? '+' : '' }}{{ last_weight.lost_fat }}kg</span></div>
-                      <div class="p-col-5">Muscle: </div>
-                      <div class="p-col-7">{{ last_weight.muscle }} kg ({{ last_weight.muscle_percentage }}%) <span class="extra_info" v-bind:class="{'good': last_weight.lost_muscle >= 0, 'bad': last_weight.lost_muscle < 0}">{{ last_weight.lost_muscle > 0 ? '+' : '' }}{{ last_weight.lost_muscle }}kg</span></div>
-                      <div class="p-col-5">Status: </div>
-                      <div class="p-col-7" :style="{color: last_weight.status().color}">{{ last_weight.status().name }}</div>
-                      <div class="p-col-5">BMI: </div>
-                      <div class="p-col-7">{{ last_weight.bmi().value }} <span :style="{color: last_weight.bmi().status().color}">{{ last_weight.bmi().status().name }}</span></div>
+                      <div class="p-col-5">{{ $t('Weight:') }} </div>
+                      <div class="p-col-7">{{ displayNumber(last_weight.weight) }} kg <span v-bind:class="{'bad': last_weight.lost_weight > 0, 'good': last_weight.lost_weight <= 0}">{{ last_weight.lost_weight > 0 ? '+' : '' }}{{ last_weight.lost_weight }}kg</span></div>
+                      <div class="p-col-5">{{ $t('Fat:') }} </div>
+                      <div class="p-col-7">{{ displayNumber(last_weight.fat) }} {{ $t('kg (') }}{{ displayNumber(last_weight.fat_percentage) }}%) <span v-bind:class="{'bad': last_weight.lost_fat > 0, 'good': last_weight.lost_fat <= 0}">{{ last_weight.lost_fat > 0 ? '+' : '' }}{{ last_weight.lost_fat }}kg</span></div>
+                      <div class="p-col-5">{{ $t('Muscle:') }} </div>
+                      <div class="p-col-7">{{ displayNumber(last_weight.muscle) }} {{ $t('kg (') }}{{ displayNumber(last_weight.muscle_percentage) }}%) <span class="extra_info" v-bind:class="{'good': last_weight.lost_muscle >= 0, 'bad': last_weight.lost_muscle < 0}">{{ last_weight.lost_muscle > 0 ? '+' : '' }}{{ last_weight.lost_muscle }}kg</span></div>
+                      <div class="p-col-5">{{ $t('Status:') }} </div>
+                      <div class="p-col-7" :style="{color: last_weight.status().color}">{{ $t(last_weight.status().name) }}</div>
+                      <div class="p-col-5">{{ $t('BMI:') }} </div>
+                      <div class="p-col-7">{{ displayNumber(last_weight.bmi().value) }} <span :style="{color: last_weight.bmi().status().color}">{{ $t(last_weight.bmi().status().name) }}</span></div>
                       <template v-if="current_weight_trend">
-                        <div class="p-col-5">Trend Weight-Loss: </div>
+                        <div class="p-col-5">{{ $t('Trend Weight-Loss:') }} </div>
                         <div class="p-col-7"><span v-bind:class="{'bad': current_weight_trend.lost_weight > 0, 'good': current_weight_trend.lost_weight <= 0}">{{ current_weight_trend.lost_weight > 0 ? '+' : '' }}{{ current_weight_trend.lost_weight }}kg</span></div>
-                        <div class="p-col-5">Trend Fat-Loss: </div>
+                        <div class="p-col-5">{{ $t('Trend Fat-Loss:') }} </div>
                         <div class="p-col-7"><span v-bind:class="{'bad': current_weight_trend.lost_fat > 0, 'good': current_weight_trend.lost_fat <= 0}">{{ current_weight_trend.lost_fat > 0 ? '+' : '' }}{{ current_weight_trend.lost_fat }}kg</span></div>
-                        <div class="p-col-5">Trend Muscle-Gain: </div>
+                        <div class="p-col-5">{{ $t('Trend Muscle-Gain:') }} </div>
                         <div class="p-col-7"><span v-bind:class="{'good': current_weight_trend.lost_muscle >= 0, 'bad': current_weight_trend.lost_muscle < 0}">{{ current_weight_trend.lost_muscle > 0 ? '+' : '' }}{{ current_weight_trend.lost_muscle }}kg</span></div>
                       </template>
-                      <div v-else class="p-col-12">Trend: Not enough data</div>
-                      <div class="p-col-5">Streak: </div>
-                      <div class="p-col-7">{{ current_weight_strike }} {{ current_weight_strike === 1 ? 'day' : 'days' }} &lt; {{ last_weight.range() }} kg</div>
-                      <div class="p-col-5">Fat Streak: </div>
-                      <div class="p-col-7">{{ current_fat_percentage_strike }} {{ current_fat_percentage_strike === 1 ? 'day' : 'days' }} &lt;= {{ last_weight.fat_percentage_threshold() }}%</div>
+                      <div v-else class="p-col-12">{{ $t('Trend: Not enough data') }}</div>
+                      <div class="p-col-5">{{ $t('Streak:') }} </div>
+                      <div class="p-col-7">{{ current_weight_strike }} {{ current_weight_strike === 1 ? $t('day') : $t('days') }} &lt; {{ last_weight.range() }} kg</div>
+                      <div class="p-col-5">{{ $t('Fat Streak:') }} </div>
+                      <div class="p-col-7">{{ current_fat_percentage_strike }} {{ current_fat_percentage_strike === 1 ? $t('day') : $t('days') }} &lt;= {{ last_weight.fat_percentage_threshold() }}%</div>
                     </template>
-                    <div v-if="!last_weight" class="p-col-12">Not recorded</div>
-                    <div class="p-col-5">In shape: </div>
-                    <div class="p-col-7" role="status" aria-label="In shape">
-                      <template v-if="in_shape_duration.days === null">Not enough data</template>
+                    <div v-if="!last_weight" class="p-col-12">{{ $t('Not recorded') }}</div>
+                    <div class="p-col-5">{{ $t('In shape:') }} </div>
+                    <div class="p-col-7" role="status" :aria-label="$t('In shape')">
+                      <template v-if="in_shape_duration.days === null">{{ $t('Not enough data') }}</template>
                       <template v-else>
-                        <template v-if="in_shape_duration.startDate">{{ in_shape_duration.days }} {{ in_shape_duration.days === 1 ? 'day' : 'days' }}</template>
-                        <template v-else>Not currently within limit (0 days)</template>
+                        <template v-if="in_shape_duration.startDate">{{ in_shape_duration.days }} {{ in_shape_duration.days === 1 ? $t('day') : $t('days') }}</template>
+                        <template v-else>{{ $t('Not currently within limit (0 days)') }}</template>
                       </template>
                     </div>
                     <template v-if="last_weight && current_weight_trend">
-                      <div class="p-col-5">Next Goal: </div>
-                      <div class="p-col-7">{{ months_next_range === undefined ? 'Not enough data' : `${months_next_range} months for ${last_weight.next_range()} kg` }}</div>
+                      <div class="p-col-5">{{ $t('Next Goal:') }} </div>
+                      <div class="p-col-7">{{ months_next_range === undefined ? $t('Not enough data') : $t('{0} months for {1} kg', months_next_range, last_weight.next_range()) }}</div>
                     </template>
                   </div>
                   <PersonalRecordSummary :records="records_for('Body')" layout="table" />
@@ -595,30 +595,30 @@
                 <Panel>
                   <template #header>
                     <div class="table-header">
-                      <strong>Last Pressure</strong>
+                      <strong>{{ $t('Last Pressure') }}</strong>
                       <CreateBloodPressure :initial_date="daily_status.date" :blood_pressure="get_blood_pressure_for(daily_status.date)" fixed_date @onSave="load_all" />
                     </div>
                   </template>
                   <div class="p-grid" v-if="last_blood_pressure" >
-                    <div class="p-col-5">Date: </div>
+                    <div class="p-col-5">{{ $t('Date:') }} </div>
                     <div class="p-col-7">{{ last_blood_pressure.dateFormat }}</div>
-                    <div class="p-col-5">Status: </div>
-                    <div class="p-col-7" :style="{color: last_blood_pressure.stage().color}">{{ last_blood_pressure.stage().name }}</div>
-                    <div class="p-col-5">Upper: </div>
+                    <div class="p-col-5">{{ $t('Status:') }} </div>
+                    <div class="p-col-7" :style="{color: last_blood_pressure.stage().color}">{{ $t(last_blood_pressure.stage().name) }}</div>
+                    <div class="p-col-5">{{ $t('Upper:') }} </div>
                     <div class="p-col-7">{{ last_blood_pressure.upper }} mm Hg <span class="extra_info" v-bind:class="{'bad': last_blood_pressure.lost_upper > 0, 'good': last_blood_pressure.lost_upper <= 0}">{{ last_blood_pressure.lost_upper >= 0 ? '+' : '' }}{{ last_blood_pressure.lost_upper }} mm Hg</span></div>
-                    <div class="p-col-5">Lower: </div>
+                    <div class="p-col-5">{{ $t('Lower:') }} </div>
                     <div class="p-col-7">{{ last_blood_pressure.lower }} mm Hg <span class="extra_info" v-bind:class="{'bad': last_blood_pressure.lost_lower > 0, 'good': last_blood_pressure.lost_lower <= 0}">{{ last_blood_pressure.lost_lower >= 0 ? '+' : '' }}{{ last_blood_pressure.lost_lower }} mm Hg</span></div>
                     <template v-if="current_blood_pressure_trend">
-                      <div class="p-col-5">Trend Status: </div>
-                      <div class="p-col-7" :style="{color: current_blood_pressure_trend.stage().color}">{{ current_blood_pressure_trend.stage().name }}</div>
-                      <div class="p-col-5">Trend Upper: </div>
+                      <div class="p-col-5">{{ $t('Trend Status:') }} </div>
+                      <div class="p-col-7" :style="{color: current_blood_pressure_trend.stage().color}">{{ $t(current_blood_pressure_trend.stage().name) }}</div>
+                      <div class="p-col-5">{{ $t('Trend Upper:') }} </div>
                       <div class="p-col-7">
                         {{ current_blood_pressure_trend.upper }} mm Hg
                         <span class="extra_info" v-bind:class="{'bad': current_blood_pressure_trend.lost_upper > 0, 'good': current_blood_pressure_trend.lost_upper <= 0}">
                           {{ current_blood_pressure_trend.lost_upper >= 0 ? '+' : '' }}{{ current_blood_pressure_trend.lost_upper }}
                         </span>
                       </div>
-                      <div class="p-col-5">Trend Lower: </div>
+                      <div class="p-col-5">{{ $t('Trend Lower:') }} </div>
                       <div class="p-col-7">
                         {{ current_blood_pressure_trend.lower }} mm Hg
                         <span class="extra_info" v-bind:class="{'bad': current_blood_pressure_trend.lost_lower > 0, 'good': current_blood_pressure_trend.lost_lower <= 0}">
@@ -626,9 +626,9 @@
                         </span>
                       </div>
                     </template>
-                    <div v-else class="p-col-12">Trend: Not enough data</div>
+                    <div v-else class="p-col-12">{{ $t('Trend: Not enough data') }}</div>
                   </div>
-                  <div v-else>Not recorded</div>
+                  <div v-else>{{ $t('Not recorded') }}</div>
                   <PersonalRecordSummary :records="records_for('Blood pressure')" layout="table" />
                 </Panel>
               </div>
@@ -636,23 +636,23 @@
                 <Panel>
                   <template #header>
                     <div class="table-header">
-                      <strong>Latest Lipid Panel</strong>
+                      <strong>{{ $t('Latest Lipid Panel') }}</strong>
                       <CreateLipidPanel @onSave="load_all" />
                     </div>
                   </template>
                   <div class="p-grid" v-if="last_lipid_panel">
-                    <div class="p-col-5">Date: </div>
+                    <div class="p-col-5">{{ $t('Date:') }} </div>
                     <div class="p-col-7">{{ last_lipid_panel.dateFormat }}</div>
-                    <div class="p-col-5">Total Cholesterol: </div>
+                    <div class="p-col-5">{{ $t('Total Cholesterol:') }} </div>
                     <div class="p-col-7">{{ last_lipid_panel.totalCholesterol }} mg/dL <span :class="last_lipid_panel.metricStatus('totalCholesterol', state.user.profile.sex).className">{{ last_lipid_panel.metricStatus('totalCholesterol', state.user.profile.sex).label }}</span> <span class="extra_info" :class="last_lipid_panel.changeClass('totalCholesterol', last_lipid_panel.totalChange)">{{ last_lipid_panel.formatChange(last_lipid_panel.totalChange) }}</span></div>
-                    <div class="p-col-5">HDL Cholesterol: </div>
+                    <div class="p-col-5">{{ $t('HDL Cholesterol:') }} </div>
                     <div class="p-col-7">{{ last_lipid_panel.hdlCholesterol }} mg/dL <span :class="last_lipid_panel.metricStatus('hdlCholesterol', state.user.profile.sex).className">{{ last_lipid_panel.metricStatus('hdlCholesterol', state.user.profile.sex).label }}</span> <span class="extra_info" :class="last_lipid_panel.changeClass('hdlCholesterol', last_lipid_panel.hdlChange)">{{ last_lipid_panel.formatChange(last_lipid_panel.hdlChange) }}</span></div>
-                    <div class="p-col-5">LDL Cholesterol: </div>
+                    <div class="p-col-5">{{ $t('LDL Cholesterol:') }} </div>
                     <div class="p-col-7">{{ last_lipid_panel.ldlCholesterol }} mg/dL <span :class="last_lipid_panel.metricStatus('ldlCholesterol', state.user.profile.sex).className">{{ last_lipid_panel.metricStatus('ldlCholesterol', state.user.profile.sex).label }}</span> <span class="extra_info" :class="last_lipid_panel.changeClass('ldlCholesterol', last_lipid_panel.ldlChange)">{{ last_lipid_panel.formatChange(last_lipid_panel.ldlChange) }}</span></div>
-                    <div class="p-col-5">Triglycerides: </div>
+                    <div class="p-col-5">{{ $t('Triglycerides:') }} </div>
                     <div class="p-col-7">{{ last_lipid_panel.triglycerides }} mg/dL <span :class="last_lipid_panel.metricStatus('triglycerides', state.user.profile.sex).className">{{ last_lipid_panel.metricStatus('triglycerides', state.user.profile.sex).label }}</span> <span class="extra_info" :class="last_lipid_panel.changeClass('triglycerides', last_lipid_panel.triglyceridesChange)">{{ last_lipid_panel.formatChange(last_lipid_panel.triglyceridesChange) }}</span></div>
                   </div>
-                  <div v-else>Not recorded</div>
+                  <div v-else>{{ $t('Not recorded') }}</div>
                   <PersonalRecordSummary :records="records_for('Lipids')" layout="table" />
                 </Panel>
               </div>
@@ -660,47 +660,47 @@
           </TabPanel>
           <TabPanel>
             <template #header>
-              <span>Back</span>
+              <span>{{ $t('Back') }}</span>
             </template>
-            <div v-if="is_dashboard_tab_loading('back')" class="dashboard-tab-loading"><i class="pi pi-spin pi-spinner dashboard-tab-loading-icon"></i> Loading back pain data…</div>
-            <p v-else-if="back_pain_error" role="alert">{{ back_pain_error }} <Button label="Retry" class="p-button-text" @click="load_back_pain_chart" /></p>
+            <div v-if="is_dashboard_tab_loading('back')" class="dashboard-tab-loading"><i class="pi pi-spin pi-spinner dashboard-tab-loading-icon"></i> {{ $t('Loading back pain data…') }}</div>
+            <p v-else-if="back_pain_error" role="alert">{{ back_pain_error }} <Button :label="$t('Retry')" class="p-button-text" @click="load_back_pain_chart" /></p>
             <Panel v-else>
               <template #header>
                 <div class="table-header">
-                  <strong>Back Pain</strong>
+                  <strong>{{ $t('Back Pain') }}</strong>
                   <CreateBackPainEpisode :initial_date="daily_status.date" fixed_date @onSave="load_all" />
                 </div>
               </template>
               <div class="p-grid back-pain-summary">
-                <div class="p-col-5">Selected Day: </div>
+                <div class="p-col-5">{{ $t('Selected Day:') }} </div>
                 <div class="p-col-7 back-pain-summary-value"><span :class="get_back_pain_severity_class(get_worst_back_pain_for(daily_status.date))">{{ format_back_pain_severity(get_worst_back_pain_for(daily_status.date)) }}</span></div>
-                <div class="p-col-5">Last Week: </div>
+                <div class="p-col-5">{{ $t('Last Week:') }} </div>
                 <div class="p-col-7 back-pain-summary-value"><span :class="get_back_pain_severity_class(get_worst_back_pain_for(last_week_daily_status.date))">{{ format_back_pain_severity(get_worst_back_pain_for(last_week_daily_status.date)) }}</span></div>
-                <div class="p-col-5">Change: </div>
+                <div class="p-col-5">{{ $t('Change:') }} </div>
                 <div class="p-col-7 back-pain-summary-value"><span :class="get_back_pain_change_class(get_back_pain_change())">{{ get_back_pain_change() }}</span></div>
-                <div class="p-col-5">30-Day Worst: </div>
+                <div class="p-col-5">{{ $t('30-Day Worst:') }} </div>
                 <div class="p-col-7 back-pain-summary-value"><span :class="get_back_pain_severity_class(get_back_pain_rolling_worst())">{{ format_back_pain_severity(get_back_pain_rolling_worst()) }}</span></div>
               </div>
               <BackPainTrendSummary :episodes="back_pain_episodes" :date="daily_status.date" />
               <DataTable :value="get_back_pain_episodes_for(daily_status.date)" responsiveLayout="scroll" class="back-pain-episodes">
-                <template #empty>No pain recorded.</template>
-                <Column header="Period" headerStyle="width: 140px">
+                <template #empty>{{ $t('No pain recorded.') }}</template>
+                <Column :header="$t('Period')" headerStyle="width: 140px">
                   <template #body="episode">{{ format_back_pain_period(episode.data.period) }}</template>
                 </Column>
-                <Column header="Location" headerStyle="min-width: 180px">
+                <Column :header="$t('Location')" headerStyle="min-width: 180px">
                   <template #body="episode">{{ format_back_pain_location(episode.data) }}</template>
                 </Column>
-                <Column header="Severity" headerStyle="min-width: 140px">
+                <Column :header="$t('Severity')" headerStyle="min-width: 140px">
                   <template #body="episode"><span :class="get_back_pain_severity_class(episode.data.severity)">{{ format_back_pain_severity(episode.data.severity) }}</span></template>
                 </Column>
-                <Column header="Note" headerStyle="min-width: 180px">
-                  <template #body="episode">{{ episode.data.note || 'No note' }}</template>
+                <Column :header="$t('Note')" headerStyle="min-width: 180px">
+                  <template #body="episode">{{ episode.data.note || $t('No note') }}</template>
                 </Column>
                 <Column headerStyle="width: 180px">
                   <template #body="episode">
                     <div class="back-pain-actions action-group action-group--compact">
                       <CreateBackPainEpisode :initial_date="daily_status.date" :episode="episode.data" fixed_date @onSave="load_all" />
-                      <CompactAction icon="pi pi-trash" :action="() => remove_back_pain_episode(episode.data)" busyLabel="Deleting…" aria-label="Delete" destructive />
+                      <CompactAction icon="pi pi-trash" :action="() => remove_back_pain_episode(episode.data)" :busyLabel="$t('Deleting…')" :aria-label="$t('Delete')" destructive />
                     </div>
                   </template>
                 </Column>
@@ -710,52 +710,52 @@
           <TabPanel>
             <template #header>
               <span class="daily-entry-tab-header">
-                <span>Sleep</span>
-                <i v-if="!is_dashboard_tab_loaded('sleep')" class="pi pi-spin pi-spinner dashboard-tab-loading-icon" role="status" aria-label="Loading sleep data" />
-                <i v-else-if="is_sleep_entry_missing()" class="pi pi-exclamation-circle missing-daily-entry-icon" role="img" title="Missing entry for selected date" aria-label="Missing entry for selected date" />
+                <span>{{ $t('Sleep') }}</span>
+                <i v-if="!is_dashboard_tab_loaded('sleep')" class="pi pi-spin pi-spinner dashboard-tab-loading-icon" role="status" :aria-label="$t('Loading sleep data')" />
+                <i v-else-if="is_sleep_entry_missing()" class="pi pi-exclamation-circle missing-daily-entry-icon" role="img" :title="$t('Missing entry for selected date')" :aria-label="$t('Missing entry for selected date')" />
               </span>
             </template>
-            <div v-if="is_dashboard_tab_loading('sleep')" class="dashboard-tab-loading"><i class="pi pi-spin pi-spinner dashboard-tab-loading-icon"></i> Loading sleep data…</div>
+            <div v-if="is_dashboard_tab_loading('sleep')" class="dashboard-tab-loading"><i class="pi pi-spin pi-spinner dashboard-tab-loading-icon"></i> {{ $t('Loading sleep data…') }}</div>
             <Panel v-else>
               <template #header>
                 <div class="table-header">
-                  <strong>Sleep</strong>
+                  <strong>{{ $t('Sleep') }}</strong>
                   <CreateSleep :initial_date="daily_status.date" :sleep="get_sleep_for(daily_status.date)" fixed_date @onSave="refresh_after_sleep_save" />
                 </div>
               </template>
               <div class="p-grid">
-                <div class="p-col-5 nightly-sleep-label">Asleep (6 h minimum): </div>
+                <div class="p-col-5 nightly-sleep-label">{{ $t('Asleep (6 h minimum):') }} </div>
                 <div class="p-col-7 nightly-sleep-value">
                   <NightlySleepValue :sleep="selected_sleep" :previous-sleep="previous_week_sleep" />
                 </div>
-                <div class="p-col-5 nightly-sleep-label">In bed (7 h minimum): </div>
+                <div class="p-col-5 nightly-sleep-label">{{ $t('In bed (7 h minimum):') }} </div>
                 <div class="p-col-7 nightly-sleep-value">
                   <NightlySleepValue :sleep="selected_sleep" :previous-sleep="previous_week_sleep" in-bed />
                 </div>
-                <div class="p-col-5">Both nightly goals: </div>
+                <div class="p-col-5">{{ $t('Both nightly goals:') }} </div>
                 <div class="p-col-7">
                   <span class="sleep-goal-result" :class="sleep_goal_class(this.get_sleep_for(this.daily_status.date)?.meetsNightlySleepGoals())">{{ sleep_goals_status(this.get_sleep_for(this.daily_status.date)) }}</span>
                 </div>
-                <div class="p-col-5">Today Average Heart Rate: </div>
+                <div class="p-col-5">{{ $t('Today Average Heart Rate:') }} </div>
                 <div class="p-col-7">
-                  <span>{{ this.get_sleep_for(this.daily_status.date) ? this.get_sleep_for(this.daily_status.date).heartRateFormat() : 'Not recorded' }}</span>
+                  <span>{{ this.get_sleep_for(this.daily_status.date) ? this.get_sleep_for(this.daily_status.date).heartRateFormat() : $t('Not recorded') }}</span>
                 </div>
-                <div class="p-col-5">Today HRV: </div>
+                <div class="p-col-5">{{ $t('Today HRV:') }} </div>
                 <div class="p-col-7">
-                  <span>{{ this.get_sleep_for(this.daily_status.date) ? this.get_sleep_for(this.daily_status.date).hrvFormat() : 'Not recorded' }}</span>
+                  <span>{{ this.get_sleep_for(this.daily_status.date) ? this.get_sleep_for(this.daily_status.date).hrvFormat() : $t('Not recorded') }}</span>
                 </div>
-                <div class="p-col-5">Bedtime: </div>
-                <div class="p-col-7">{{ selected_sleep ? selected_sleep.bedtimeWindowFormat() : 'Not recorded' }}</div>
-                <div class="p-col-5">Total bedtime: </div>
+                <div class="p-col-5">{{ $t('Bedtime:') }} </div>
+                <div class="p-col-7">{{ selected_sleep ? selected_sleep.bedtimeWindowFormat() : $t('Not recorded') }}</div>
+                <div class="p-col-5">{{ $t('Total bedtime:') }} </div>
                 <div class="p-col-7">{{ formatSleepDuration(selected_sleep?.timeInBedSeconds()) }}</div>
-                <div class="p-col-5">Deep / REM / Light: </div>
-                <div class="p-col-7">{{ selected_sleep ? `${formatSleepDuration(selected_sleep.deepSleepDuration)} / ${formatSleepDuration(selected_sleep.remSleepDuration)} / ${formatSleepDuration(selected_sleep.lightSleepDuration)}` : 'Not recorded' }}</div>
-                <div class="p-col-5">Awake: </div>
+                <div class="p-col-5">{{ $t('Deep / REM / Light:') }} </div>
+                <div class="p-col-7">{{ selected_sleep ? `${formatSleepDuration(selected_sleep.deepSleepDuration)} / ${formatSleepDuration(selected_sleep.remSleepDuration)} / ${formatSleepDuration(selected_sleep.lightSleepDuration)}` : $t('Not recorded') }}</div>
+                <div class="p-col-5">{{ $t('Awake:') }} </div>
                 <div class="p-col-7">{{ formatSleepDuration(selected_sleep?.awakeTime) }}</div>
-                <div class="p-col-5">Trend Status: </div>
+                <div class="p-col-5">{{ $t('Trend Status:') }} </div>
                 <div class="p-col-7">
-                  <span v-if="this.current_sleep_status" :class="this.current_sleep_status.className">{{ this.current_sleep_status.name }} ({{ this.current_sleep_status.score }}/4)</span>
-                  <span v-else>Not enough data ({{ this.current_sleep_status_entry_count }}/{{ this.sleep_status_window }})</span>
+                  <span v-if="this.current_sleep_status" :class="this.current_sleep_status.className">{{ $t(this.current_sleep_status.name) }} ({{ this.current_sleep_status.score }}/4)</span>
+                  <span v-else>{{ $t('Not enough data (') }}{{ this.current_sleep_status_entry_count }}/{{ this.sleep_status_window }})</span>
                 </div>
                 <div v-if="current_sleep_status" class="p-col-12">
                   <SleepRatingDetails :status="current_sleep_status" :days="sleep_status_window" />
@@ -764,16 +764,16 @@
                   <div class="sleep-coach-warning">
                     <i class="pi pi-exclamation-triangle" aria-hidden="true"></i>
                     <div class="sleep-coach-warning-copy">
-                      <div><strong>{{ active_sleep_warning.label }}</strong> · Active</div>
-                      <div class="sleep-coach-warning-date">Current Coach warning · Last reviewed {{ active_sleep_warning.content.reviewedDate }}</div>
+                      <div><strong>{{ active_sleep_warning.label }}</strong> {{ $t('· Active') }}</div>
+                      <div class="sleep-coach-warning-date">{{ $t('Current Coach warning · Last reviewed') }} {{ active_sleep_warning.content.reviewedDate }}</div>
                     </div>
                     <div class="action-group action-group--compact">
-                      <CompactAction icon="pi pi-eye" aria-label="View current sleep warning" @click="$refs.coach_warnings.open" />
+                      <CompactAction icon="pi pi-eye" :aria-label="$t('View current sleep warning')" @click="$refs.coach_warnings.open" />
                     </div>
                   </div>
                 </div>
                 <template v-for="metric in sleep_trend_metrics" :key="metric.label">
-                  <div class="p-col-5">Trend {{ metric.label }}: </div>
+                  <div class="p-col-5">{{ $t('Trend') }} {{ metric.label }}: </div>
                   <div class="p-col-7">
                     <span :class="metric.valueClassName" :title="metric.valueStatus" :aria-label="metric.valueStatus ? `${metric.value}: ${metric.valueStatus}` : undefined">{{ metric.value }}</span>
                     <template v-if="metric.change">&nbsp;<span class="extra_info" :class="metric.className">{{ metric.change }}</span></template>
@@ -786,48 +786,48 @@
           <TabPanel>
             <template #header>
               <span class="daily-entry-tab-header">
-                <span>Mood</span>
-                <i v-if="is_mood_entry_missing()" class="pi pi-exclamation-circle missing-daily-entry-icon" role="img" title="Missing entry for selected date" aria-label="Missing entry for selected date" />
+                <span>{{ $t('Mood') }}</span>
+                <i v-if="is_mood_entry_missing()" class="pi pi-exclamation-circle missing-daily-entry-icon" role="img" :title="$t('Missing entry for selected date')" :aria-label="$t('Missing entry for selected date')" />
               </span>
             </template>
-            <div v-if="is_dashboard_tab_loading('mood')" class="dashboard-tab-loading"><i class="pi pi-spin pi-spinner dashboard-tab-loading-icon"></i> Loading mood data…</div>
+            <div v-if="is_dashboard_tab_loading('mood')" class="dashboard-tab-loading"><i class="pi pi-spin pi-spinner dashboard-tab-loading-icon"></i> {{ $t('Loading mood data…') }}</div>
             <Panel v-else>
               <template #header>
                 <div class="table-header">
-                  <strong>Mood</strong>
+                  <strong>{{ $t('Mood') }}</strong>
                   <CreateMood :initial_date="daily_status.date" fixed_date @onSave="load_all" />
                 </div>
               </template>
               <div class="p-grid">
-                <div class="p-col-5">Daily Mood: </div>
+                <div class="p-col-5">{{ $t('Daily Mood:') }} </div>
                 <div class="p-col-7">
                   <span :class="this.get_mood_color(this.daily_status.mood.average)">{{ this.format_mood_average(this.daily_status.mood.average) }}</span>
                 </div>
-                <div class="p-col-5">Previous Week Mood: </div>
+                <div class="p-col-5">{{ $t('Previous Week Mood:') }} </div>
                 <div class="p-col-7">
                   <span :class="this.get_mood_color(this.last_week_daily_status.mood.average)">{{ this.format_mood_average(this.last_week_daily_status.mood.average) }}</span>
                 </div>
-                <div class="p-col-5">Trend Mood: </div>
+                <div class="p-col-5">{{ $t('Trend Mood:') }} </div>
                 <div class="p-col-7">
                   <span :class="this.get_mood_color(this.get_mood_trend_color_value(this.daily_status.mood_trend))">{{ this.format_mood_average(this.daily_status.mood_trend) }}</span>
                 </div>
-                <div class="p-col-5">Morning Mood: </div>
+                <div class="p-col-5">{{ $t('Morning Mood:') }} </div>
                 <div class="p-col-7">
                   <span :class="this.get_mood_color(this.daily_status.mood.morning?.value)">{{ this.format_daily_mood(this.daily_status.mood.morning) }}</span>
                 </div>
-                <div class="p-col-5">Midday Mood: </div>
+                <div class="p-col-5">{{ $t('Midday Mood:') }} </div>
                 <div class="p-col-7">
                   <span :class="this.get_mood_color(this.daily_status.mood.midday?.value)">{{ this.format_daily_mood(this.daily_status.mood.midday) }}</span>
                 </div>
-                <div class="p-col-5">Evening Mood: </div>
+                <div class="p-col-5">{{ $t('Evening Mood:') }} </div>
                 <div class="p-col-7">
                   <span :class="this.get_mood_color(this.daily_status.mood.evening?.value)">{{ this.format_daily_mood(this.daily_status.mood.evening) }}</span>
                 </div>
-                <div class="p-col-5">Last Entry Date: </div>
-                <div class="p-col-7">{{ previous_mood ? previous_mood.dateFormat : 'Not recorded' }}</div>
-                <div class="p-col-5">Last Entry Period: </div>
-                <div class="p-col-7">{{ previous_mood ? previous_mood.periodLabel() : 'Not recorded' }}</div>
-                <div class="p-col-5">Last Entry Mood: </div>
+                <div class="p-col-5">{{ $t('Last Entry Date:') }} </div>
+                <div class="p-col-7">{{ previous_mood ? previous_mood.dateFormat : $t('Not recorded') }}</div>
+                <div class="p-col-5">{{ $t('Last Entry Period:') }} </div>
+                <div class="p-col-7">{{ previous_mood ? previous_mood.periodLabel() : $t('Not recorded') }}</div>
+                <div class="p-col-5">{{ $t('Last Entry Mood:') }} </div>
                 <div class="p-col-7">
                   <span :class="this.get_mood_color(this.previous_mood?.value)">{{ this.format_daily_mood(this.previous_mood) }}</span>
                 </div>
@@ -838,21 +838,21 @@
           <TabPanel>
             <template #header>
               <span class="daily-entry-tab-header">
-                <span>Nutrition</span>
-                <i v-if="!is_dashboard_tab_loaded('calories')" class="pi pi-spin pi-spinner dashboard-tab-loading-icon" role="status" aria-label="Loading calorie data" />
-                <i v-else-if="is_calorie_entry_missing()" class="pi pi-exclamation-circle missing-daily-entry-icon" role="img" title="Missing entry for selected date" aria-label="Missing entry for selected date" />
+                <span>{{ $t('Nutrition') }}</span>
+                <i v-if="!is_dashboard_tab_loaded('calories')" class="pi pi-spin pi-spinner dashboard-tab-loading-icon" role="status" :aria-label="$t('Loading calorie data')" />
+                <i v-else-if="is_calorie_entry_missing()" class="pi pi-exclamation-circle missing-daily-entry-icon" role="img" :title="$t('Missing entry for selected date')" :aria-label="$t('Missing entry for selected date')" />
               </span>
             </template>
-            <div v-if="is_dashboard_tab_loading('calories')" class="dashboard-tab-loading"><i class="pi pi-spin pi-spinner dashboard-tab-loading-icon"></i> Loading calorie data…</div>
+            <div v-if="is_dashboard_tab_loading('calories')" class="dashboard-tab-loading"><i class="pi pi-spin pi-spinner dashboard-tab-loading-icon"></i> {{ $t('Loading calorie data…') }}</div>
             <Panel v-else>
               <template #header>
                 <div class="table-header">
-                  <strong>Meals</strong>
+                  <strong>{{ $t('Meals') }}</strong>
                   <CreateMeal :initial_date="daily_status.date" :meals="meals" :fasting_periods="fasting_periods" fixed_date @onSave="load_all" />
                 </div>
               </template>
               <div class="meal-list">
-                <div v-if="get_meals_for(daily_status.date).length === 0" class="meal-list-empty">No meals recorded.</div>
+                <div v-if="get_meals_for(daily_status.date).length === 0" class="meal-list-empty">{{ $t('No meals recorded.') }}</div>
                 <div v-for="meal in get_meals_for(daily_status.date)" :key="meal.id" class="meal-entry">
                   <div class="meal-entry-main">
                     <div class="meal-entry-summary">
@@ -861,7 +861,7 @@
                     </div>
                     <div class="meal-entry-actions action-group action-group--compact">
                       <CreateMeal :initial_date="daily_status.date" :meal="meal" :meals="meals" :fasting_periods="fasting_periods" fixed_date @onSave="load_all" />
-                      <CompactAction icon="pi pi-trash" aria-label="Delete" :action="() => remove_meal(meal)" busyLabel="Deleting…" destructive />
+                      <CompactAction icon="pi pi-trash" :aria-label="$t('Delete')" :action="() => remove_meal(meal)" :busyLabel="$t('Deleting…')" destructive />
                     </div>
                   </div>
                   <span v-if="meal.macroSummary()" class="meal-entry-macros">{{ meal.macroSummary() }}</span>
@@ -871,37 +871,37 @@
                   </div>
                 </div>
               </div>
-              <section class="meal-daily-totals" aria-label="Daily totals">
+              <section class="meal-daily-totals" :aria-label="$t('Daily totals')">
                 <div class="meal-total">
-                  <h3>Daily totals</h3>
+                  <h3>{{ $t('Daily totals') }}</h3>
                   <span>{{ format_nutrition_value(get_meal_calories_total(daily_status.date)) }} kcal</span>
                 </div>
                 <span v-if="get_meal_macro_summary(daily_status.date)" class="meal-total-macros">{{ get_meal_macro_summary(daily_status.date) }}</span>
                 <NutrientSummary :summary="nutrient_summary(get_meals_for(daily_status.date))" :meals="get_meals_for(daily_status.date)" :date="daily_status.date" :completed="can_open_reflection()" daily />
               </section>
               <div class="p-grid">
-                <div class="p-col-5">Previous Week Calories: </div>
+                <div class="p-col-5">{{ $t('Previous Week Calories:') }} </div>
                 <div class="p-col-7">{{ this.format_daily_calories(this.get_calorie_for(this.last_week_daily_status.date)) }}</div>
-                <div class="p-col-5">Trend Calories: </div>
+                <div class="p-col-5">{{ $t('Trend Calories:') }} </div>
                 <div class="p-col-7">
                   <span v-if="this.current_calorie_trend">
                     <span class="trend-calorie-value" :class="this.current_calorie_trend_status?.className">{{ this.format_nutrition_value(this.current_calorie_trend.calories) }} kcal</span>
-                    <span v-if="this.current_calorie_trend_status" role="status" class="trend-target-status trend-target-status-sr-only" :class="this.current_calorie_trend_status.className">{{ this.current_calorie_trend_status.label }}</span>
+                    <span v-if="this.current_calorie_trend_status" role="status" class="trend-target-status trend-target-status-sr-only" :class="this.current_calorie_trend_status.className">{{ $t(this.current_calorie_trend_status.label) }}</span>
                     <span class="trend-calorie-change" :class="this.get_calorie_trend_class(this.current_calorie_trend.lostCalories)">{{ this.format_calorie_trend(this.current_calorie_trend.lostCalories) }}</span>
                   </span>
-                  <span v-else>Not enough data</span>
+                  <span v-else>{{ $t('Not enough data') }}</span>
                 </div>
                 <div class="p-col-5">{{ this.weekly_calorie_maximum_status.label }}: </div>
-                <div class="p-col-7"><span :class="this.weekly_calorie_maximum_status.className">{{ this.weekly_calorie_maximum_status.calories === null ? 'Unavailable' : `${this.format_nutrition_value(this.weekly_calorie_maximum_status.calories)} kcal` }}</span></div>
-                <div class="p-col-5">Last Entry Date: </div>
-                <div class="p-col-7">{{ previous_calorie ? previous_calorie.dateFormat : 'Not recorded' }}</div>
-                <div class="p-col-5">Last Entry Calories: </div>
-                <div class="p-col-7">{{ previous_calorie ? `${format_nutrition_value(previous_calorie.calories)} kcal` : 'Not recorded' }}</div>
-                <div class="p-col-5">Meal score: </div>
+                <div class="p-col-7"><span :class="this.weekly_calorie_maximum_status.className">{{ this.weekly_calorie_maximum_status.calories === null ? $t('Unavailable') : $t('{0} kcal', this.format_nutrition_value(this.weekly_calorie_maximum_status.calories)) }}</span></div>
+                <div class="p-col-5">{{ $t('Last Entry Date:') }} </div>
+                <div class="p-col-7">{{ previous_calorie ? previous_calorie.dateFormat : $t('Not recorded') }}</div>
+                <div class="p-col-5">{{ $t('Last Entry Calories:') }} </div>
+                <div class="p-col-7">{{ previous_calorie ? $t('{0} kcal', format_nutrition_value(previous_calorie.calories)) : $t('Not recorded') }}</div>
+                <div class="p-col-5">{{ $t('Meal score:') }} </div>
                 <div class="p-col-7">{{ get_meal_rating_summary(daily_status.date) }}</div>
-                <div class="p-col-5">Average fasting period: </div>
+                <div class="p-col-5">{{ $t('Average fasting period:') }} </div>
                 <div class="p-col-7">{{ format_fasting_duration(fasting_summary.averageMinutes) }}</div>
-                <div class="p-col-5">Longest fasting period: </div>
+                <div class="p-col-5">{{ $t('Longest fasting period:') }} </div>
                 <div class="p-col-7">{{ format_fasting_duration(fasting_summary.recordMinutes) }}</div>
               </div>
               <NutrientTrendSummary :date="daily_status.date" :mealRevision="meal_revision" :completed="can_open_reflection()" />
@@ -910,32 +910,32 @@
           <TabPanel>
             <template #header>
               <span class="daily-entry-tab-header">
-                <span>Workout</span>
-                <i v-if="is_dashboard_tab_loading('workout')" class="pi pi-spin pi-spinner dashboard-tab-loading-icon" role="status" aria-label="Loading workout data" />
-                <i v-else-if="is_workout_entry_missing()" class="pi pi-exclamation-circle missing-daily-entry-icon" role="img" title="Missing entry for selected date" aria-label="Missing entry for selected date" />
+                <span>{{ $t('Workout') }}</span>
+                <i v-if="is_dashboard_tab_loading('workout')" class="pi pi-spin pi-spinner dashboard-tab-loading-icon" role="status" :aria-label="$t('Loading workout data')" />
+                <i v-else-if="is_workout_entry_missing()" class="pi pi-exclamation-circle missing-daily-entry-icon" role="img" :title="$t('Missing entry for selected date')" :aria-label="$t('Missing entry for selected date')" />
               </span>
             </template>
-            <div v-if="is_dashboard_tab_loading('workout')" class="dashboard-tab-loading"><i class="pi pi-spin pi-spinner dashboard-tab-loading-icon"></i> Loading workout data…</div>
+            <div v-if="is_dashboard_tab_loading('workout')" class="dashboard-tab-loading"><i class="pi pi-spin pi-spinner dashboard-tab-loading-icon"></i> {{ $t('Loading workout data…') }}</div>
             <Panel v-else>
               <template #header>
                 <div class="table-header workout-panel-header">
-                  <strong>Workout</strong>
+                  <strong>{{ $t('Workout') }}</strong>
                   <div class="tab-panel-actions">
-                    <CreateWorkout label="Add session" :initial_date="daily_status.date" fixed_date @onSave="refresh_workout_status" />
+                    <CreateWorkout :label="$t('Add session')" :initial_date="daily_status.date" fixed_date @onSave="refresh_workout_status" />
                     <ActionButton :label="sauna_action_label" icon="pi pi-plus" :action="add_sauna_session" :loading="sauna_saving" :disabled="!pending_sauna && !sauna_saved_date && (latest_sauna_loading || !latest_sauna || latest_sauna_date !== dashboard_date_key)" aria-describedby="sauna-shortcut-status" />
-                    <Button label="Training balance" icon="pi pi-chart-bar" class="p-button-outlined" @click="open_training_balance" />
+                    <Button :label="$t('Training balance')" icon="pi pi-chart-bar" class="p-button-outlined" @click="open_training_balance" />
                   </div>
                 </div>
               </template>
               <div id="sauna-shortcut-status" class="sauna-shortcut-status" role="status">
-                <template v-if="latest_sauna_error">{{ latest_sauna_error }} <ActionButton label="Retry sauna lookup" class="p-button-outlined" :action="() => load_latest_sauna(daily_status.date)" /></template>
-                <span v-else-if="latest_sauna_loading">Loading latest sauna…</span>
-                <span v-else-if="!latest_sauna">No saved sauna on or before this date.</span>
+                <template v-if="latest_sauna_error">{{ latest_sauna_error }} <ActionButton :label="$t('Retry sauna lookup')" class="p-button-outlined" :action="() => load_latest_sauna(daily_status.date)" /></template>
+                <span v-else-if="latest_sauna_loading">{{ $t('Loading latest sauna…') }}</span>
+                <span v-else-if="!latest_sauna">{{ $t('No saved sauna on or before this date.') }}</span>
               </div>
               <GuidedWorkoutResume />
               <details v-if="workout_status_summary" class="workout-status-details">
-                <summary>Weekly workload statistics</summary>
-                <section class="p-grid workout-status-summary" aria-label="Workout status">
+                <summary>{{ $t('Weekly workload statistics') }}</summary>
+                <section class="p-grid workout-status-summary" :aria-label="$t('Workout status')">
                   <div class="p-col-12 workout-status-summary-heading"><strong>{{ workout_status_summary.workload_heading }}</strong>
                     <small>{{ workout_status_summary.comparison_dates }}</small>
                   </div>
@@ -949,33 +949,33 @@
                 <section v-for="group in workout_session_groups" :key="group.title" class="workout-card" :aria-label="group.title">
                   <div class="workout-card-title">{{ group.title }}</div>
                   <div v-if="group.sessions.length" class="session-day-summary">
-                    <strong>{{ group.sessions.length }} session{{ group.sessions.length === 1 ? '' : 's' }}</strong>
+                    <strong>{{ group.sessions.length }} {{ $t('session') }}{{ group.sessions.length === 1 ? '' : 's' }}</strong>
                     <span>{{ session_day_summary(group.sessions) }}</span>
                   </div>
                   <details v-if="group.sessions.length" class="workout-day-details">
-                    <summary>Daily workload details</summary>
+                    <summary>{{ $t('Daily workload details') }}</summary>
                     <p>{{ session_day_details(group.sessions) }}</p>
                   </details>
-                  <p v-else>No sessions recorded.</p>
+                  <p v-else>{{ $t('No sessions recorded.') }}</p>
                   <p v-if="group.day?.assessment" class="daily-workout-assessment">
                     <WorkoutAssessment :assessment="group.day.assessment" :date="group.day.workoutDateFormat" />
                   </p>
                   <article v-for="(session, sessionIndex) in group.sessions" :key="session.id" class="workout-session">
-                    <h4>Session {{ sessionIndex + 1 }} · {{ session.summary() }} <Tag v-if="session.saunaSession" value="Sauna" class="sauna-tag" /></h4>
+                    <h4>{{ $t('Session') }} {{ sessionIndex + 1 }} · {{ session.summary() }} <Tag v-if="session.saunaSession" value="Sauna" class="sauna-tag" /></h4>
                     <div class="workout-session-summary">
                       <span>{{ session.workoutDateFormat }}</span>
-                      <span>{{ session.durationMinutes === null ? 'Duration not logged' : `${session.durationMinutes} min` }}</span>
-                      <span v-if="session.lines.length">{{ session.lines.length }} exercise{{ session.lines.length === 1 ? '' : 's' }}</span>
+                      <span>{{ session.durationMinutes === null ? $t('Duration not logged') : $t('{0} min', session.durationMinutes) }}</span>
+                      <span v-if="session.lines.length">{{ session.lines.length }} {{ $t('exercise') }}{{ session.lines.length === 1 ? '' : 's' }}</span>
                       <span v-if="session.saunaSession">{{ saunaSummary(session.saunaRoundsMinutes) }}</span>
                     </div>
-                    <ul class="workout-exercise-names" aria-label="Exercises">
+                    <ul class="workout-exercise-names" :aria-label="$t('Exercises')">
                       <li v-for="(line, index) in get_workout_lines(session)" :key="index">
                         <span>{{ line.exerciseName }}</span>
-                        <span v-if="line.supersetGroupId" class="workout-superset-membership">Superset</span>
+                        <span v-if="line.supersetGroupId" class="workout-superset-membership">{{ $t('Superset') }}</span>
                       </li>
                     </ul>
                     <details class="workout-session-details">
-                      <summary>Session details</summary>
+                      <summary>{{ $t('Session details') }}</summary>
                       <WorkoutTiming :workout="session" />
                       <p v-if="session.note">{{ session.note }}</p>
                       <div class="workout-line-list">
@@ -996,67 +996,67 @@
                     </details>
                     <div class="session-actions action-group action-group--compact">
                       <CreateWorkout :initial_date="session.workoutDate" :workout="session" fixed_date @onSave="refresh_workout_status" />
-                      <CompactAction icon="pi pi-trash" :action="() => delete_workout_session(session)" busyLabel="Deleting…" aria-label="Delete" destructive />
+                      <CompactAction icon="pi pi-trash" :action="() => delete_workout_session(session)" :busyLabel="$t('Deleting…')" :aria-label="$t('Delete')" destructive />
                     </div>
                   </article>
                 </section>
               </div>
             </Panel>
           </TabPanel>
-          <TabPanel header="Wins">
-            <div v-if="is_dashboard_tab_loading('wins')" class="dashboard-tab-loading"><i class="pi pi-spin pi-spinner dashboard-tab-loading-icon"></i> Loading records…</div>
+          <TabPanel :header="$t('Wins')">
+            <div v-if="is_dashboard_tab_loading('wins')" class="dashboard-tab-loading"><i class="pi pi-spin pi-spinner dashboard-tab-loading-icon"></i> {{ $t('Loading records…') }}</div>
             <Panel v-else class="p-panel-content-without-padding">
               <template #header>
                 <div class="table-header wins-and-misses-header">
-                  <strong>Wins</strong>
+                  <strong>{{ $t('Wins') }}</strong>
                   <div class="tab-panel-actions">
-                    <Button label="History" icon="pi pi-list" class="p-button-outlined" @click="$router.push('/wins')" />
+                    <Button :label="$t('History')" icon="pi pi-list" class="p-button-outlined" @click="$router.push('/wins')" />
                     <DecisionOutcomeActions @select="open_decision_outcome" />
                   </div>
                 </div>
               </template>
               <div class="p-grid wins-and-misses-metrics">
-                <div class="p-col-5">Selected Date: </div>
+                <div class="p-col-5">{{ $t('Selected Date:') }} </div>
                 <div class="p-col-7">{{ format_outcome_metrics(wins_and_misses_status.selectedDate) }}</div>
-                <div class="p-col-5">Rolling 30 Days: </div>
+                <div class="p-col-5">{{ $t('Rolling 30 Days:') }} </div>
                 <div class="p-col-7">{{ format_outcome_metrics(wins_and_misses_status.rolling30Days) }}</div>
-                <div class="p-col-5">Previous 30 Days: </div>
+                <div class="p-col-5">{{ $t('Previous 30 Days:') }} </div>
                 <div class="p-col-7">{{ format_outcome_metrics(wins_and_misses_status.previous30Days) }}</div>
-                <div class="p-col-5">30-Day Change: </div>
+                <div class="p-col-5">{{ $t('30-Day Change:') }} </div>
                 <div class="p-col-7"><span :class="get_win_rate_change_class()">{{ format_win_rate_change() }}</span></div>
-                <div class="p-col-5">All Time: </div>
+                <div class="p-col-5">{{ $t('All Time:') }} </div>
                 <div class="p-col-7">{{ format_outcome_metrics(wins_and_misses_status.allTime) }}</div>
-                <div class="p-col-5">Current WIN Streak: </div>
+                <div class="p-col-5">{{ $t('Current WIN Streak:') }} </div>
                 <div class="p-col-7">{{ wins_and_misses_status.currentWinStreak }}</div>
               </div>
               <PersonalRecordSummary :records="records_for_type('BEHAVIOR')" layout="table" />
             </Panel>
           </TabPanel>
-          <TabPanel header="Coach">
-            <div v-if="is_dashboard_tab_loading('coach')" class="dashboard-tab-loading"><i class="pi pi-spin pi-spinner dashboard-tab-loading-icon"></i> Loading Coach metrics…</div>
+          <TabPanel :header="$t('Coach')">
+            <div v-if="is_dashboard_tab_loading('coach')" class="dashboard-tab-loading"><i class="pi pi-spin pi-spinner dashboard-tab-loading-icon"></i> {{ $t('Loading Coach metrics…') }}</div>
             <Panel v-else>
-              <template #header><strong>Coach week</strong></template>
+              <template #header><strong>{{ $t('Coach week') }}</strong></template>
               <div v-if="coach_metrics.selectedWeek">
                 <p>{{ periodLabel(coach_metrics.selectedWeek.startDate, coach_metrics.selectedWeek.endDate) }}</p>
-                <section v-if="coach_status_summary" class="p-grid workout-status-summary" aria-label="Coach status">
+                <section v-if="coach_status_summary" class="p-grid workout-status-summary" :aria-label="$t('Coach status')">
                   <template v-for="metric in coach_status_summary" :key="metric.label">
                     <div class="p-col-5">{{ metric.label }}:</div>
                     <div class="p-col-7"><strong>{{ metric.value }}</strong> <span class="extra_info" :class="metric.className">{{ metric.trend }}</span></div>
                   </template>
                 </section>
-                <p v-else-if="coach_metrics.planProgressTrend" class="coach-score-empty" role="status">Not enough data</p>
-                <section class="coach-week-section" aria-label="Reflection plan progress">
-                  <h3>Reflections</h3>
+                <p v-else-if="coach_metrics.planProgressTrend" class="coach-score-empty" role="status">{{ $t('Not enough data') }}</p>
+                <section class="coach-week-section" :aria-label="$t('Reflection plan progress')">
+                  <h3>{{ $t('Reflections') }}</h3>
                   <div v-if="coach_metrics.selectedWeek.reflections.length" class="coach-week-list">
                     <div v-for="reflection in coach_metrics.selectedWeek.reflections" :key="reflection.date" class="coach-week-item">
                       <span>{{ format_coach_metric_date(reflection.date) }}</span>
                       <strong v-if="reflection.planProgressScore">{{ reflection.planProgressScore }}/10</strong>
-                      <strong v-else>Unrated</strong>
+                      <strong v-else>{{ $t('Unrated') }}</strong>
                       <span>{{ reflection.title }}</span>
                       <span v-if="reflection.planProgressRationale" class="coach-week-rationale">{{ reflection.planProgressRationale }}</span>
                     </div>
                   </div>
-                  <p v-else>No reflections this week.</p>
+                  <p v-else>{{ $t('No reflections this week.') }}</p>
                 </section>
               </div>
             </Panel>
@@ -1065,24 +1065,24 @@
       </div>
     </div>
     <div ref="charts_trigger" class="p-grid p-mt-1 dashboard-charts-trigger">
-      <div v-if="charts_loading" class="p-col-12 dashboard-tab-loading"><i class="pi pi-spin pi-spinner"></i> Loading charts…</div>
+      <div v-if="charts_loading" class="p-col-12 dashboard-tab-loading"><i class="pi pi-spin pi-spinner"></i> {{ $t('Loading charts…') }}</div>
     </div>
     <div class="p-grid p-mt-1 dashboard-charts" v-if="charts_visible && !charts_loading" >
       <div class="p-col-4 p-text-right">
         <RadioButton inputId="chart_type_monthly" name="chart_type" value="monthly" v-model="chart_type" @change="load_charts_for_period" />
-        <label for="chart_type_monthly" class="p-ml-1">Monthly</label>
+        <label for="chart_type_monthly" class="p-ml-1">{{ $t('Monthly') }}</label>
       </div>
       <div class="p-col-4 p-text-center">
         <RadioButton inputId="chart_type_year" name="chart_type" value="last_year" v-model="chart_type" @change="load_charts_for_period" />
-        <label for="chart_type_year" class="p-ml-1">Year</label>
+        <label for="chart_type_year" class="p-ml-1">{{ $t('Year') }}</label>
       </div>
       <div class="p-col-4 p-text-left">
         <RadioButton inputId="chart_type_all" name="chart_type" value="all" v-model="chart_type" @change="load_charts_for_period" />
-        <label for="chart_type_all" class="p-ml-1">All</label>
+        <label for="chart_type_all" class="p-ml-1">{{ $t('All') }}</label>
       </div>
       <div id="measures-chart" class="center">
         <ScrollableTabView scrollable>
-          <TabPanel header="Measures">
+          <TabPanel :header="$t('Measures')">
             <div v-if="weight_chart_data">
               <Chart type="line" :data="weight_chart_data.data" :options="weight_chart_data.options" :height="175" />
               <Chart type="line" :data="fat_chart_data.data" :options="fat_chart_data.options" :height="175" />
@@ -1090,18 +1090,18 @@
               <Chart type="line" :data="upper_pressure_chart_data.data" :options="upper_pressure_chart_data.options" :height="175" />
               <Chart type="line" :data="lower_pressure_chart_data.data" :options="lower_pressure_chart_data.options" :height="175" />
             </div>
-            <div v-else>No weight or pressure data yet.</div>
+            <div v-else>{{ $t('No weight or pressure data yet.') }}</div>
           </TabPanel>
-          <TabPanel header="Cholesterol">
+          <TabPanel :header="$t('Cholesterol')">
             <div v-if="total_cholesterol_chart_data">
               <Chart type="line" :data="total_cholesterol_chart_data.data" :options="total_cholesterol_chart_data.options" :height="175" />
               <Chart type="line" :data="hdl_cholesterol_chart_data.data" :options="hdl_cholesterol_chart_data.options" :height="175" />
               <Chart type="line" :data="ldl_cholesterol_chart_data.data" :options="ldl_cholesterol_chart_data.options" :height="175" />
               <Chart type="line" :data="triglycerides_chart_data.data" :options="triglycerides_chart_data.options" :height="175" />
             </div>
-            <div v-else>No lipid panel data in the selected period.</div>
+            <div v-else>{{ $t('No lipid panel data in the selected period.') }}</div>
           </TabPanel>
-          <TabPanel header="Lost">
+          <TabPanel :header="$t('Lost')">
             <div v-if="weight_lost_chart_data">
               <Chart type="line" :data="weight_lost_chart_data.data" :options="weight_lost_chart_data.options" :height="175" />
               <Chart type="line" :data="fat_lost_chart_data.data" :options="fat_lost_chart_data.options" :height="175" />
@@ -1109,9 +1109,9 @@
               <Chart type="line" :data="upper_pressure_lost_chart_data.data" :options="upper_pressure_lost_chart_data.options" :height="175" />
               <Chart type="line" :data="lower_pressure_lost_chart_data.data" :options="lower_pressure_lost_chart_data.options" :height="175" />
             </div>
-            <div v-else>No weight or pressure trend data yet.</div>
+            <div v-else>{{ $t('No weight or pressure trend data yet.') }}</div>
           </TabPanel>
-          <TabPanel header="Routines">
+          <TabPanel :header="$t('Routines')">
             <div v-if="routines.length > 0">
               <Chart v-if="routines_chart_data" type="line" :data="routines_chart_data.data" :options="routines_chart_data.options" :height="175" />
               <div class="p-mb-3">
@@ -1120,7 +1120,7 @@
                     :options="get_routine_chart_options()"
                     optionLabel="label"
                     optionValue="id"
-                    placeholder="Select routine"
+                    :placeholder="$t('Select routine')"
                     filter
                     class="w-full"
                     @change="load_chart_data"
@@ -1128,9 +1128,9 @@
               </div>
               <Chart v-if="selected_routine_chart_data" type="line" :data="selected_routine_chart_data.data" :options="selected_routine_chart_data.options" :height="175" />
             </div>
-            <div v-else>No routine data yet.</div>
+            <div v-else>{{ $t('No routine data yet.') }}</div>
           </TabPanel>
-          <TabPanel header="Sleep">
+          <TabPanel :header="$t('Sleep')">
             <div v-if="sleep_total_chart_data">
               <Chart type="line" :data="sleep_total_chart_data.data" :options="sleep_total_chart_data.options" :height="175" />
               <Chart type="line" :data="sleep_deep_chart_data.data" :options="sleep_deep_chart_data.options" :height="175" />
@@ -1142,43 +1142,43 @@
               <Chart type="line" :data="sleep_bedtime_start_chart_data.data" :options="sleep_bedtime_start_chart_data.options" :height="175" />
               <Chart type="line" :data="sleep_bedtime_end_chart_data.data" :options="sleep_bedtime_end_chart_data.options" :height="175" />
             </div>
-            <div v-else>No sleep data yet.</div>
+            <div v-else>{{ $t('No sleep data yet.') }}</div>
           </TabPanel>
-          <TabPanel header="Mood">
+          <TabPanel :header="$t('Mood')">
             <div v-if="mood_chart_data">
               <Chart type="line" :data="mood_chart_data.data" :options="mood_chart_data.options" :height="175" />
             </div>
-            <div v-else>No mood data yet.</div>
+            <div v-else>{{ $t('No mood data yet.') }}</div>
           </TabPanel>
-          <TabPanel header="Back pain">
+          <TabPanel :header="$t('Back pain')">
             <BackPainChart :episodes="back_pain_episodes" :chartType="chart_type" :today="back_pain_chart_today" :loading="back_pain_loading" :error="back_pain_error" @retry="load_back_pain_chart" />
           </TabPanel>
-          <TabPanel header="Nutrition">
+          <TabPanel :header="$t('Nutrition')">
             <div v-if="calorie_chart_data">
               <Chart type="line" :data="calorie_chart_data.data" :options="calorie_chart_data.options" :height="175" />
             </div>
-            <div v-else>No calorie data yet.</div>
+            <div v-else>{{ $t('No calorie data yet.') }}</div>
             <div v-if="fasting_chart_data">
               <Chart type="line" :data="fasting_chart_data.data" :options="fasting_chart_data.options" :height="175" />
             </div>
-            <div v-else>No completed fasting periods yet.</div>
+            <div v-else>{{ $t('No completed fasting periods yet.') }}</div>
             <NutrientTrendCharts :date="daily_status.date" :chartType="chart_type" :mealRevision="meal_revision" :completed="can_open_reflection()" />
           </TabPanel>
-          <TabPanel header="Workout">
+          <TabPanel :header="$t('Workout')">
             <Chart v-if="workout_assessment_chart_data" type="line" :data="workout_assessment_chart_data.data" :options="workout_assessment_chart_data.options" :height="175" />
-            <div v-else>No assessed workouts in the selected period.</div>
+            <div v-else>{{ $t('No assessed workouts in the selected period.') }}</div>
             <template v-if="weekly_workout_chart_data">
               <Chart v-for="(chart, name) in weekly_workout_chart_data" :key="`weekly-${name}`" type="line" :data="chart.data" :options="chart.options" :height="175" />
             </template>
-            <div v-else>No weekly workout totals in the selected period.</div>
+            <div v-else>{{ $t('No weekly workout totals in the selected period.') }}</div>
             <template v-if="workout_detail_chart_data">
               <Chart v-for="(chart, name) in workout_detail_chart_data" :key="`detail-${name}`" type="line" :data="chart.data" :options="chart.options" :height="175" />
             </template>
-            <div v-else>No workout detail in the selected period.</div>
+            <div v-else>{{ $t('No workout detail in the selected period.') }}</div>
           </TabPanel>
-          <TabPanel header="Coach">
+          <TabPanel :header="$t('Coach')">
             <Chart v-if="plan_progress_chart_data" type="line" :data="plan_progress_chart_data.data" :options="plan_progress_chart_data.options" :height="175" />
-            <div v-else>No rated reflections in the selected period.</div>
+            <div v-else>{{ $t('No rated reflections in the selected period.') }}</div>
           </TabPanel>
         </ScrollableTabView>
       </div>
@@ -1187,6 +1187,9 @@
 </template>
 
 <script>
+import {displayLocale, displayNumber, localizedDay} from '../i18n/format.js';
+import {displayLanguage, t as i18nText} from '../i18n/language.js';
+
 import WorkoutTiming from './WorkoutTiming.vue';
 import {saunaSummary} from '../model/Workout';
 import Tag from 'primevue/tag';
@@ -1391,11 +1394,6 @@ export default {
       notification_reschedule_loading: false,
       active_notification_available_at: null,
       routine_reminder_snooze_minutes: 15,
-      routine_reminder_snooze_options: [
-        {label: '15 minutes', value: 15},
-        {label: '30 minutes', value: 30},
-        {label: '1 hour', value: 60}
-      ],
       medication_reminder: null,
       medication_reminder_visible: false,
       medication_reminder_loading_action: null,
@@ -1434,12 +1432,20 @@ export default {
     }
   },
   computed: {
+    accountLanguage() { return displayLanguage.value; },
+    routine_reminder_snooze_options() {
+      return [
+        {label: i18nText('15 minutes'), value: 15},
+        {label: i18nText('30 minutes'), value: 30},
+        {label: i18nText('1 hour'), value: 60}
+      ];
+    },
     dashboard_date_key() { return this.daily_status ? dayjs(this.daily_status.date).format('YYYY-MM-DD') : null; },
     reflection_date_key() { return this.daily_status ? madrid_date(this.daily_status.date) : null; },
     saved_home_reflection() { return this.home_reflection?.reflectionDate === this.reflection_date_key ? this.home_reflection : null; },
     sauna_action_label() {
-      if (this.sauna_saved_date) return 'Refresh saved sauna';
-      return this.pending_sauna ? `Retry sauna for ${dayjs(this.pending_sauna.workoutDate).format('DD/MM/YYYY')}` : 'Add sauna';
+      if (this.sauna_saved_date) return i18nText('Refresh saved sauna');
+      return this.pending_sauna ? i18nText('Retry sauna for {0}', dayjs(this.pending_sauna.workoutDate).format('DD/MM/YYYY')) : i18nText('Add sauna');
     },
     back_pain_chart_today() { return madrid_date(this.fasting_duration_now); },
     selected_sleep() { return this.get_sleep_for(this.daily_status.date); },
@@ -1453,10 +1459,10 @@ export default {
       return summaryService.get_in_shape_duration(this.daily_status.date, this.weights, this.state.user.profile.inShapeBodyFatLimit);
     },
     notification_reschedule_title() {
-      if (this.notification_reschedule_type === 'routine') return this.routine_reminder?.name || 'Routine reminder';
-      if (this.notification_reschedule_type === 'medication') return this.medication_reminder?.medicationName || 'Medication reminder';
+      if (this.notification_reschedule_type === 'routine') return this.routine_reminder?.name || i18nText('Routine reminder');
+      if (this.notification_reschedule_type === 'medication') return this.medication_reminder?.medicationName || i18nText('Medication reminder');
       if (this.notification_reschedule_type === 'check-in') return this.check_in_reminder_title;
-      return this.measurement_entry?.type === 'weight' ? 'Weight reminder' : 'Blood pressure reminder';
+      return this.measurement_entry?.type === 'weight' ? i18nText('Weight reminder') : i18nText('Blood pressure reminder');
     },
     fasting_summary() {
       return fastingSummary(this.fasting_periods);
@@ -1468,33 +1474,33 @@ export default {
       const day_offset = target.startOf('day').diff(now.startOf('day'), 'day');
       const target_date = day_offset === 0
           ? ''
-          : day_offset === 1 ? 'tomorrow ' : `${target.format('DD/MM/YYYY')} `;
+          : day_offset === 1 ? i18nText('tomorrow ') : `${target.format('DD/MM/YYYY')} `;
       if (now.valueOf() < target.valueOf()) {
-        return `16-hour target: ${target_date}${target_time}`;
+        return i18nText('16-hour target: {0}', target_date + target_time);
       }
-      const reached_date = day_offset === 0 ? '' : `on ${target.format('DD/MM/YYYY')} at `;
-      return `16-hour target reached: ${reached_date}${target_time}`;
+      const reached_date = day_offset === 0 ? '' : i18nText('on {0} at ', target.format('DD/MM/YYYY'));
+      return i18nText('16-hour target reached: {0}', reached_date + target_time);
     },
     check_in_reminder_title() {
       if (!this.check_in_reminder) {
         return '';
       }
-      const feature = this.check_in_reminder.type === 'mood' ? 'mood' : 'back';
-      return `${getMoodPeriodOption(this.check_in_reminder.period).label} ${feature} reminder`;
+      const pattern = this.check_in_reminder.type === 'mood' ? '{0} mood reminder' : '{0} back reminder';
+      return i18nText(pattern, getMoodPeriodOption(this.check_in_reminder.period).label);
     },
     check_in_reminder_message() {
       return this.check_in_reminder?.type === 'mood'
-          ? `Record your ${getMoodPeriodOption(this.check_in_reminder.period).label.toLowerCase()} mood.`
-          : 'Record how your back feels, including no pain.';
+          ? i18nText('Record your {0} mood.', getMoodPeriodOption(this.check_in_reminder.period).label.toLowerCase())
+          : i18nText('Record how your back feels, including no pain.');
     },
     dashboard_date_offset() {
       return dayjs(this.daily_status.date).startOf('day').diff(dayjs().startOf('day'), 'day');
     },
     dashboard_date_offset_label() {
       if (this.dashboard_date_offset === 0) {
-        return 'Today';
+        return i18nText('Today');
       }
-      return `${this.dashboard_date_offset} ${Math.abs(this.dashboard_date_offset) === 1 ? 'day' : 'days'}`;
+      return `${this.dashboard_date_offset} ${i18nText(Math.abs(this.dashboard_date_offset) === 1 ? 'day' : 'days')}`;
     },
     dashboard_date_offset_class() {
       return this.dashboard_date_offset === 0 ? 'dashboard-date-offset-today' : 'dashboard-date-offset-behind';
@@ -1522,15 +1528,15 @@ export default {
     },
     weekly_calorie_maximum_status() {
       const total = this.get_projected_week_calories_total();
-      if (total === null) return {label: 'Weekly Calories Maximum', calories: null, className: ''};
+      if (total === null) return {label: i18nText('Weekly Calories Maximum'), calories: null, className: ''};
       const difference = total - this.state.user.profile.weeklyAverageCalorieMaximum * this.selectedWeekDates.length;
       if (difference > 0) {
-        return {label: 'Weekly Calories Above Maximum', calories: difference, className: 'bad'};
+        return {label: i18nText('Weekly Calories Above Maximum'), calories: difference, className: 'bad'};
       }
       if (difference < 0) {
-        return {label: 'Weekly Calories Below Maximum', calories: Math.abs(difference), className: 'good'};
+        return {label: i18nText('Weekly Calories Below Maximum'), calories: Math.abs(difference), className: 'good'};
       }
-      return {label: 'Weekly Calories at Maximum', calories: 0, className: 'normal'};
+      return {label: i18nText('Weekly Calories at Maximum'), calories: 0, className: 'normal'};
     },
     workout_session_groups() {
       const date = madrid_date(this.daily_status.date);
@@ -1538,8 +1544,8 @@ export default {
       const comparableDay = dayjs(this.previousWeek.start).add(elapsed, 'day').format('YYYY-MM-DD');
       const previousDate = date === this.selectedWeek.end || comparableDay > this.previousWeek.end ? this.previousWeek.end : comparableDay;
       return [
-        {title: 'Selected day workouts', sessions: this.current_workouts, workoutDate: date},
-        {title: 'Previous week workouts', sessions: this.previous_week_workouts, workoutDate: previousDate}
+        {title: i18nText('Selected day workouts'), sessions: this.current_workouts, workoutDate: date},
+        {title: i18nText('Previous week workouts'), sessions: this.previous_week_workouts, workoutDate: previousDate}
       ].map(group => ({...group, day: this.workout_days.find(day => day.workoutDate === group.workoutDate)}));
     },
     workout_status_summary() {
@@ -1552,9 +1558,9 @@ export default {
       const metric = (label, current, previous, format) => {
         const difference = current === null || previous === null ? null : current - previous;
         return {
-          label,
+          label: i18nText(label),
           value: format(current),
-          trend: difference === null ? 'No comparison' : `${difference > 0 ? '+' : ''}${format(difference)}`,
+          trend: difference === null ? i18nText('No comparison') : `${difference > 0 ? '+' : ''}${format(difference)}`,
           className: difference === null ? null : difference > 0 ? 'good' : difference < 0 ? 'bad' : 'normal'
         };
       };
@@ -1562,7 +1568,7 @@ export default {
       const previousTotals = previousWeekToDate.totals;
       return {
         comparison_dates: `${this.format_coach_metric_date(selectedWeekToDate.startDate)} – ${this.format_coach_metric_date(selectedWeekToDate.endDate)} vs ${this.format_coach_metric_date(previousWeekToDate.startDate)} – ${this.format_coach_metric_date(previousWeekToDate.endDate)}`,
-        workload_heading: `This ${dayjs(selectedWeekToDate.startDate).format('dddd')}–${dayjs(selectedWeekToDate.endDate).format('dddd')}`,
+        workload_heading: i18nText('This {0}–{1}', localizedDay(selectedWeekToDate.startDate).format('dddd'), localizedDay(selectedWeekToDate.endDate).format('dddd')),
         workload: [
         metric('Training days', totals.workoutCount, previousTotals?.workoutCount ?? null, value => `${value}`),
         metric('Timed training', totals.totalDurationSeconds, previousTotals?.totalDurationSeconds ?? null, value => this.format_coach_duration(value)),
@@ -1581,9 +1587,9 @@ export default {
         const difference = current === null || previous === null ? null : Number(current) - Number(previous);
         const roundedDifference = difference === null ? null : Number(Math.abs(difference).toFixed(1));
         return {
-          label,
-          value: current === null ? 'Not available' : format(current),
-          trend: difference === null ? 'No comparison' : difference === 0 ? 'No change' : `${difference < 0 ? '−' : '+'}${roundedDifference} ${roundedDifference === 1 ? 'point' : 'points'}`,
+          label: i18nText(label),
+          value: current === null ? i18nText('Not available') : format(current),
+          trend: difference === null ? i18nText('No comparison') : difference === 0 ? i18nText('No change') : `${difference < 0 ? '−' : '+'}${displayNumber(roundedDifference)} ${i18nText(roundedDifference === 1 ? 'point' : 'points')}`,
           className: difference === null ? null : difference > 0 ? 'good' : difference < 0 ? 'bad' : 'normal'
         };
       };
@@ -1608,26 +1614,30 @@ export default {
           'Average HRV',
           'Bedtime',
           'Wake time'
-        ].map(label => ({label, value: 'Not enough data'}));
+        ].map(label => ({label: i18nText(label), value: i18nText('Not enough data')}));
       }
       const trend = this.current_sleep_trend;
-      const duration = (seconds, signed = false) => seconds == null ? 'Not enough data' : formatSleepDuration(seconds, signed);
+      const duration = (seconds, signed = false) => seconds == null ? i18nText('Not enough data') : formatSleepDuration(seconds, signed);
       const statusNames = {perfect: 'Excellent', good: 'Good', normal: 'Fair', fail: 'Poor', bad: 'Bad'};
       return [
-        {label: 'Total Sleep', valueStatus: trend.totalSleepDuration == null ? null : trend.totalSleepDuration >= MIN_TOTAL_SLEEP_SECONDS ? 'Duration goal met' : 'Below duration goal', valueClassName: getSleepMetricColor(trend.totalSleepDuration), value: duration(trend.totalSleepDuration), change: duration(trend.lostTotalSleepDuration, true), className: this.get_sleep_trend_class(roundedSleepMinutes(trend.lostTotalSleepDuration))},
-        {label: 'Time in bed', value: duration(trend.timeInBedSeconds), change: trend.timeInBedChangeSeconds === null ? null : duration(trend.timeInBedChangeSeconds, true)},
-        {label: 'Deep Sleep', value: duration(trend.deepSleepDuration), change: duration(trend.lostDeepSleepDuration, true), className: this.get_sleep_trend_class(roundedSleepMinutes(trend.lostDeepSleepDuration))},
-        {label: 'REM Sleep', value: duration(trend.remSleepDuration), change: duration(trend.lostRemSleepDuration, true), className: this.get_sleep_trend_class(roundedSleepMinutes(trend.lostRemSleepDuration))},
-        {label: 'Light Sleep', value: duration(trend.lightSleepDuration), change: duration(trend.lostLightSleepDuration, true), className: this.get_sleep_trend_class(roundedSleepMinutes(trend.lostLightSleepDuration))},
-        {label: 'Awake Time', value: duration(trend.awakeTime), change: duration(trend.lostAwakeTime, true), className: this.get_heart_rate_trend_class(roundedSleepMinutes(trend.lostAwakeTime))},
-        {label: 'Average Heart Rate', valueClassName: getHeartRateMetricColor(trend.averageHeartRate, this.daily_status.date, this.sleeps), value: `${trend.averageHeartRate} bpm`, change: this.format_sleep_metric_trend(trend.lostAverageHeartRate, 'bpm'), className: this.get_heart_rate_trend_class(trend.lostAverageHeartRate)},
-        {label: 'Average HRV', valueClassName: getHrvMetricColor(trend.averageHrv, this.daily_status.date, this.sleeps), value: `${trend.averageHrv} ms`, change: this.format_sleep_metric_trend(trend.lostAverageHrv, 'ms'), className: this.get_hrv_trend_class(trend.lostAverageHrv)},
-        {label: 'Bedtime', value: trend.bedtimeStartMinutes === null ? 'Not enough data' : formatTimeOfDayFromMinutes(trend.bedtimeStartMinutes), change: trend.bedtimeChangeMinutes === null ? undefined : duration(trend.bedtimeChangeMinutes * 60, true), className: this.get_heart_rate_trend_class(trend.bedtimeChangeMinutes)},
-        {label: 'Wake time', value: trend.bedtimeEndMinutes === null ? 'Not enough data' : formatTimeOfDayFromMinutes(trend.bedtimeEndMinutes), change: trend.wakeTimeChangeMinutes === null ? undefined : duration(trend.wakeTimeChangeMinutes * 60, true)}
-      ].map(metric => ({...metric, valueStatus: metric.valueStatus ?? statusNames[metric.valueClassName]}));
+        {label: i18nText('Total Sleep'), valueStatus: trend.totalSleepDuration == null ? null : trend.totalSleepDuration >= MIN_TOTAL_SLEEP_SECONDS ? 'Duration goal met' : 'Below duration goal', valueClassName: getSleepMetricColor(trend.totalSleepDuration), value: duration(trend.totalSleepDuration), change: duration(trend.lostTotalSleepDuration, true), className: this.get_sleep_trend_class(roundedSleepMinutes(trend.lostTotalSleepDuration))},
+        {label: i18nText('Time in bed'), value: duration(trend.timeInBedSeconds), change: trend.timeInBedChangeSeconds === null ? null : duration(trend.timeInBedChangeSeconds, true)},
+        {label: i18nText('Deep Sleep'), value: duration(trend.deepSleepDuration), change: duration(trend.lostDeepSleepDuration, true), className: this.get_sleep_trend_class(roundedSleepMinutes(trend.lostDeepSleepDuration))},
+        {label: i18nText('REM Sleep'), value: duration(trend.remSleepDuration), change: duration(trend.lostRemSleepDuration, true), className: this.get_sleep_trend_class(roundedSleepMinutes(trend.lostRemSleepDuration))},
+        {label: i18nText('Light Sleep'), value: duration(trend.lightSleepDuration), change: duration(trend.lostLightSleepDuration, true), className: this.get_sleep_trend_class(roundedSleepMinutes(trend.lostLightSleepDuration))},
+        {label: i18nText('Awake Time'), value: duration(trend.awakeTime), change: duration(trend.lostAwakeTime, true), className: this.get_heart_rate_trend_class(roundedSleepMinutes(trend.lostAwakeTime))},
+        {label: i18nText('Average Heart Rate'), valueClassName: getHeartRateMetricColor(trend.averageHeartRate, this.daily_status.date, this.sleeps), value: i18nText('{0} bpm', displayNumber(trend.averageHeartRate)), change: this.format_sleep_metric_trend(trend.lostAverageHeartRate, 'bpm'), className: this.get_heart_rate_trend_class(trend.lostAverageHeartRate)},
+        {label: i18nText('Average HRV'), valueClassName: getHrvMetricColor(trend.averageHrv, this.daily_status.date, this.sleeps), value: `${displayNumber(trend.averageHrv)} ms`, change: this.format_sleep_metric_trend(trend.lostAverageHrv, 'ms'), className: this.get_hrv_trend_class(trend.lostAverageHrv)},
+        {label: i18nText('Bedtime'), value: trend.bedtimeStartMinutes === null ? i18nText('Not enough data') : formatTimeOfDayFromMinutes(trend.bedtimeStartMinutes), change: trend.bedtimeChangeMinutes === null ? undefined : duration(trend.bedtimeChangeMinutes * 60, true), className: this.get_heart_rate_trend_class(trend.bedtimeChangeMinutes)},
+        {label: i18nText('Wake time'), value: trend.bedtimeEndMinutes === null ? i18nText('Not enough data') : formatTimeOfDayFromMinutes(trend.bedtimeEndMinutes), change: trend.wakeTimeChangeMinutes === null ? undefined : duration(trend.wakeTimeChangeMinutes * 60, true)}
+      ].map(metric => ({...metric, valueStatus: i18nText(metric.valueStatus ?? statusNames[metric.valueClassName])}));
     }
   },
   watch: {
+    accountLanguage() {
+      this.update_coach_chart_labels();
+      if (this.charts_visible) this.load_chart_data();
+    },
     reflection_date_key() {
       this.home_reflection = null;
       this.load_home_reflection();
@@ -1691,6 +1701,7 @@ export default {
     clearInterval(this.fasting_duration_timer);
   },
   methods: {
+    displayLocale, displayNumber,
     action_date() { return madrid_date(this.daily_status.date); },
     async open_dashboard_deep_link() {
       const deepLink = dashboardDeepLink(this.$route.query);
@@ -1848,7 +1859,7 @@ export default {
       try {
         const result = await inAppNotificationService.snooze(this.$route.query.notificationId, this.check_in_reminder_snooze_minutes);
         const duration = this.routine_reminder_snooze_options.find(option => option.value === this.check_in_reminder_snooze_minutes).label;
-        this.$toast.add({severity: 'success', summary: result.nextReminderAt ? `Check-in reminder snoozed for ${duration}` : 'This reminder will not fire again today', life: 3000});
+        this.$toast.add({severity: 'success', summary: result.nextReminderAt ? i18nText('Check-in reminder snoozed for {0}', duration) : i18nText('This reminder will not fire again today'), life: 3000});
         this.check_in_reminder_visible = false;
         this.check_in_reminder = null;
         await this.clear_check_in_reminder_query();
@@ -1875,7 +1886,7 @@ export default {
       try {
         const result = await inAppNotificationService.snooze(this.$route.query.notificationId, this.measurement_reminder_snooze_minutes);
         const duration = this.routine_reminder_snooze_options.find(option => option.value === this.measurement_reminder_snooze_minutes).label;
-        this.$toast.add({severity: 'success', summary: result.nextReminderAt ? `Measurement reminder snoozed for ${duration}` : 'This reminder will not fire again today', life: 3000});
+        this.$toast.add({severity: 'success', summary: result.nextReminderAt ? i18nText('Measurement reminder snoozed for {0}', duration) : i18nText('This reminder will not fire again today'), life: 3000});
         this.measurement_reminder_visible = false;
         this.measurement_entry = null;
         await this.clear_measurement_reminder_query();
@@ -1913,7 +1924,7 @@ export default {
       this.notification_reschedule_loading = true;
       try {
         await inAppNotificationService.reschedule(this.$route.query.notificationId, this.notification_reschedule_date, this.notification_reschedule_time);
-        this.$toast.add({severity: 'success', summary: 'Notification rescheduled', detail: `${this.notification_reschedule_date} at ${this.notification_reschedule_time} · Europe/Madrid`, life: 4000});
+        this.$toast.add({severity: 'success', summary: i18nText('Notification rescheduled'), detail: i18nText('{0} at {1} · Europe/Madrid', this.notification_reschedule_date, this.notification_reschedule_time), life: 4000});
         const type = this.notification_reschedule_type;
         this.cancel_notification_reschedule();
         if (type === 'routine') await this.close_routine_reminder();
@@ -1997,7 +2008,7 @@ export default {
       return reminderTime.slice(0, 5);
     },
     format_notification_time(availableAt) {
-      return availableAt ? new Intl.DateTimeFormat('en-GB', {timeZone: 'Europe/Madrid', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'}).format(new Date(availableAt)) : null;
+      return availableAt ? new Intl.DateTimeFormat(displayLocale(), {timeZone: 'Europe/Madrid', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'}).format(new Date(availableAt)) : null;
     },
     snooze_delay_label(minutes) {
       return this.routine_reminder_snooze_options.find(option => option.value === minutes).label;
@@ -2053,7 +2064,7 @@ export default {
         const mutation = await routineService.checkin(this.routine_reminder.id, new Date());
         await this.apply_routine_checkin_mutation(mutation);
         await this.load_chart_data();
-        this.$toast.add({severity:'success', summary: 'Routine marked as done', life: 3000});
+        this.$toast.add({severity:'success', summary: i18nText('Routine marked as done'), life: 3000});
         this.$confetti.start();
         setTimeout(() => this.$confetti.stop(), 2000);
         await this.close_routine_reminder();
@@ -2093,10 +2104,10 @@ export default {
       }
     },
     format_medication_dose(dose) {
-      return `${Number(dose.doseAmount)} ${dose.doseUnit}`;
+      return `${displayNumber(dose.doseAmount)} ${dose.doseUnit}`;
     },
     format_medication_reminder_time(value) {
-      return new Intl.DateTimeFormat('en-GB', {
+      return new Intl.DateTimeFormat(displayLocale(), {
         timeZone: 'Europe/Madrid', hour: '2-digit', minute: '2-digit', hour12: false
       }).format(new Date(value));
     },
@@ -2105,7 +2116,7 @@ export default {
       try {
         await medicationService.snoozeDose(this.medication_reminder.id, this.medication_reminder_snooze_minutes);
         const duration = this.routine_reminder_snooze_options.find(option => option.value === this.medication_reminder_snooze_minutes).label;
-        this.$toast.add({severity: 'success', summary: `Medication reminder snoozed for ${duration}`, life: 3000});
+        this.$toast.add({severity: 'success', summary: i18nText('Medication reminder snoozed for {0}', duration), life: 3000});
         await this.close_medication_reminder();
       } catch (e) {
         this.handle_error(e);
@@ -2117,7 +2128,7 @@ export default {
       this.medication_reminder_loading_action = 'take';
       try {
         await medicationService.takeDose(this.medication_reminder.id);
-        this.$toast.add({severity: 'success', summary: 'Medication marked as taken', life: 3000});
+        this.$toast.add({severity: 'success', summary: i18nText('Medication marked as taken'), life: 3000});
         await this.close_medication_reminder();
       } catch (e) {
         this.handle_error(e);
@@ -2172,7 +2183,7 @@ export default {
       axis.width('1%');
       let title = axis.title();
       title.enabled(true);
-      title.text('Fat %');
+      title.text(i18nText('Fat %'));
       title.padding(-45);
       axis.offset('29.5%');
       axis.orientation('top');
@@ -2223,7 +2234,7 @@ export default {
       axis.width('1%');
       let title = axis.title();
       title.enabled(true);
-      title.text('BMI');
+      title.text(i18nText('BMI'));
       title.padding(-45);
       axis.offset('29.5%');
       axis.orientation('top');
@@ -2257,15 +2268,15 @@ export default {
     },
     format_daily_mood(mood) {
       if (!mood) {
-        return 'Not recorded';
+        return i18nText('Not recorded');
       }
       return `${mood.emoji()} ${mood.label()} (${mood.value}/5)`;
     },
     format_mood_average(value) {
       if (value === null || value === undefined) {
-        return 'Not recorded';
+        return i18nText('Not recorded');
       }
-      return `${this.get_mood_average_emoji(value)} ${Math.round(value * 100) / 100}/5`;
+      return `${this.get_mood_average_emoji(value)} ${displayNumber(value, {maximumFractionDigits: 2})}/5`;
     },
     get_mood_average_emoji(value) {
       if (value === null || value === undefined) {
@@ -2330,36 +2341,36 @@ export default {
     formatSleepDuration,
     format_calorie_trend(value) {
       if (value === null || value === undefined) {
-        return 'Not enough data';
+        return i18nText('Not enough data');
       }
-      const formattedValue = formatNutritionValue(value);
-      const sign = Number(formattedValue) > 0 ? '+' : Number(formattedValue) < 0 ? '-' : '';
+      const rounded = Number(value.toFixed(2));
+      const sign = rounded > 0 ? '+' : rounded < 0 ? '-' : '';
       return `${sign}${formatNutritionValue(Math.abs(value))}`;
     },
     format_sleep_metric_trend(value, unit) {
       if (value === null || value === undefined) {
-        return 'Not enough data';
+        return i18nText('Not enough data');
       }
       const sign = value > 0 ? '+' : value < 0 ? '-' : '';
-      return `${sign}${Math.round(Math.abs(value) * 100) / 100} ${unit}`;
+      return `${sign}${displayNumber(Math.round(Math.abs(value) * 100) / 100)} ${i18nText(unit)}`;
     },
     sleep_goals_status(sleep) {
       if (!sleep || sleep.meetsNightlySleepGoals() === null) {
-        return 'Not recorded';
+        return i18nText('Not recorded');
       }
-      return sleep.meetsNightlySleepGoals() ? 'Met' : 'Not met';
+      return i18nText(sleep.meetsNightlySleepGoals() ? 'Met' : 'Not met');
     },
     sleep_goal_class(met) {
       return met === true ? 'sleep-goal-met' : met === false ? 'sleep-goal-missed' : '';
     },
     format_daily_calories(calorie) {
       if (!calorie) {
-        return 'Not recorded';
+        return i18nText('Not recorded');
       }
       return `${formatNutritionValue(calorie.calories)} kcal`;
     },
     format_fasting_duration(minutes) {
-      if (minutes === null) return 'Not recorded';
+      if (minutes === null) return i18nText('Not recorded');
       return `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
     },
     periodLabel,
@@ -2403,7 +2414,7 @@ export default {
     },
     format_performance_score_trend() {
       const trend = this.get_performance_score_trend();
-      return `${trend > 0 ? '↑' : '↓'} ${Math.abs(trend).toFixed(1)}`;
+      return `${trend > 0 ? '↑' : '↓'} ${displayNumber(Math.abs(trend), {minimumFractionDigits: 1, maximumFractionDigits: 1})}`;
     },
     get_performance_score_trend_class() {
       const trend = this.get_performance_score_trend();
@@ -2502,7 +2513,7 @@ export default {
       if (average === null) {
         return '';
       }
-      return `${average} bpm`;
+      return i18nText('{0} bpm', displayNumber(average));
     },
     get_week_sleep_heart_rate_average_color(weekStatus, excludedDate = null) {
       const average = this.get_week_sleep_heart_rate_average_value(weekStatus, excludedDate);
@@ -2684,9 +2695,9 @@ export default {
     },
     get_meal_rating_summary(date) {
       const ratings = this.get_meals_for(date).map(meal => meal.rating).filter(rating => rating !== null);
-      if (!ratings.length) return 'Not rated';
+      if (!ratings.length) return i18nText('Not rated');
       const average = ratings.reduce((total, rating) => total + rating, 0) / ratings.length;
-      return `${Number.isInteger(average) ? average : average.toFixed(1)} / 10 (${ratings.length} rated ${ratings.length === 1 ? 'meal' : 'meals'})`;
+      return i18nText(ratings.length === 1 ? '{0} / 10 ({1} rated meal)' : '{0} / 10 ({1} rated meals)', displayNumber(average, {maximumFractionDigits: 1}), ratings.length);
     },
     get_meal_macro_summary(date) {
       const totals = this.get_meals_for(date).reduce((totals, meal) => ({
@@ -2845,7 +2856,7 @@ export default {
         const dashboard = await dashboardService.retreat();
         this.apply_dashboard(dashboard);
         await this.refresh_loaded_workout_status();
-        this.$toast.add({severity:'success', summary: 'Previous day loaded', life: 3000});
+        this.$toast.add({severity:'success', summary: i18nText('Previous day loaded'), life: 3000});
       } catch (e) {
         this.handle_error(e);
       } finally {
@@ -2878,7 +2889,7 @@ export default {
     format_win_rate_change() {
       const change = this.wins_and_misses_status.winRateChange;
       if (change === null) {
-        return 'Not enough data';
+        return i18nText('Not enough data');
       }
       const formatted = this.format_outcome_percentage(change);
       return `${formatted > 0 ? '+' : ''}${formatted} pp`;
@@ -2925,8 +2936,8 @@ export default {
       copyPrompt
         .then(() => this.$toast.add({
           severity: 'info',
-          summary: 'Prompt copied',
-          detail: 'Paste it into ChatGPT to continue.',
+          summary: i18nText('Prompt copied'),
+          detail: i18nText('Paste it into ChatGPT to continue.'),
           life: 5000
         }))
         .catch(error => this.handle_error(error));
@@ -2938,8 +2949,8 @@ export default {
       copyPrompt
         .then(() => this.$toast.add({
           severity: 'info',
-          summary: 'Advice prompt copied',
-          detail: 'Paste it into ChatGPT to continue.',
+          summary: i18nText('Advice prompt copied'),
+          detail: i18nText('Paste it into ChatGPT to continue.'),
           life: 5000
         }))
         .catch(error => this.handle_error(error));
@@ -2968,7 +2979,7 @@ export default {
         this.apply_dashboard(dashboard);
         this.$toast.add({
           severity:'success',
-          summary: completed ? 'Day marked completed' : 'Day completion undone',
+          summary: completed ? i18nText('Day marked completed') : i18nText('Day completion undone'),
           life: 3000
         });
       } catch (e) {
@@ -3074,7 +3085,7 @@ export default {
       try {
         const mutation = await routineService.checkin(routine.id, this.get_current_date());
         await this.apply_routine_checkin_mutation(mutation);
-        this.$toast.add({severity:'success', summary: 'Routine marked as done', life: 3000});
+        this.$toast.add({severity:'success', summary: i18nText('Routine marked as done'), life: 3000});
       } catch (e) {
         this.handle_error(e);
       } finally {
@@ -3091,7 +3102,7 @@ export default {
       try {
         const mutation = await routineService.undoCheckin(routine.id, this.get_current_date());
         await this.apply_routine_checkin_mutation(mutation, true);
-        this.$toast.add({severity:'success', summary: this.routines.find(item => item.id === routine.id).isDone(this.daily_status.date) ? 'Manual check-in removed; automatic completion remains' : 'Routine undone', life: 3000});
+        this.$toast.add({severity:'success', summary: this.routines.find(item => item.id === routine.id).isDone(this.daily_status.date) ? i18nText('Manual check-in removed; automatic completion remains') : i18nText('Routine undone'), life: 3000});
       } catch (e) {
         this.handle_error(e);
       } finally {
@@ -3129,7 +3140,7 @@ export default {
     },
     handle_error(e) {
       this.$log.error(e);
-      this.$toast.add({severity:'error', summary: 'Failed', detail: e, life: 3000});
+      this.$toast.add({severity:'error', summary: i18nText('Failed'), detail: e, life: 3000});
     },
     async load_all_weights() {
       this.weights = await weightService.get_all_by(this.state.user.mail);
@@ -3207,7 +3218,7 @@ export default {
           }
           this.sauna_saved_date = this.pending_sauna.workoutDate;
           this.pending_sauna = null;
-          this.$toast.add({severity: 'success', summary: 'Sauna added', detail: dayjs(this.sauna_saved_date).format('DD/MM/YYYY'), life: 3000});
+          this.$toast.add({severity: 'success', summary: i18nText('Sauna added'), detail: dayjs(this.sauna_saved_date).format('DD/MM/YYYY'), life: 3000});
         }
         await this.refresh_workout_status();
         this.sauna_saved_date = null;
@@ -3254,13 +3265,13 @@ export default {
       try {
         await workoutService.delete(session);
         await this.refresh_workout_status();
-        this.$toast.add({severity: 'success', summary: 'Session deleted', life: 3000});
+        this.$toast.add({severity: 'success', summary: i18nText('Session deleted'), life: 3000});
       } catch (error) { this.handle_error(error); }
     },
     session_day_summary(sessions) {
       const duration = sessions.reduce((total, session) => total + (session.durationMinutes ?? 0), 0);
       const incomplete = sessions.some(session => session.durationMinutes === null);
-      return `Logged duration: ${duration} min${incomplete ? ' (incomplete)' : ''}`;
+      return i18nText('Logged duration: {0} min{1}', duration, incomplete ? i18nText(' (incomplete)') : '');
     },
     session_day_details(sessions) {
       const duration = sessions.reduce((total, session) => total + (session.durationMinutes ?? 0), 0);
@@ -3271,7 +3282,7 @@ export default {
       const volume = segments.reduce((total, segment) => total + (segment.weight ?? 0) * (segment.repetitions ?? 0), 0);
       const distance = segments.reduce((total, segment) => total + (segment.distanceKm ?? 0), 0);
       const calories = lines.reduce((total, line) => total + (line.calories ?? 0), 0);
-      return `Logged duration: ${duration} min${incomplete ? ' (incomplete)' : ''} · Timed training: ${this.format_workout_duration(timed)} · Volume: ${this.format_coach_decimal(volume)} kg × reps · Distance: ${this.format_coach_decimal(distance)} km · Calories: ${calories} kcal`;
+      return i18nText('Logged duration: {0} min{1} · Timed training: {2} · Volume: {3} kg × reps · Distance: {4} km · Calories: {5} kcal', duration, incomplete ? i18nText(' (incomplete)') : '', this.format_workout_duration(timed), this.format_coach_decimal(volume), this.format_coach_decimal(distance), calories);
     },
     async refresh_loaded_workout_status() {
       const workoutLoaded = this.is_dashboard_tab_loaded('workout') || this.is_dashboard_tab_loading('workout');
@@ -3298,7 +3309,7 @@ export default {
       return weight ? `${weight} x ${set.repetitions} reps` : `${set.repetitions} reps`;
     },
     format_workout_seconds_set(set, line) {
-      if (line.stretchingUnit === 'BREATHS') return `${set.breaths} ${set.breaths === 1 ? 'breath' : 'breaths'}`;
+      if (line.stretchingUnit === 'BREATHS') return `${set.breaths} ${i18nText(set.breaths === 1 ? 'breath' : 'breaths')}`;
       const weight = this.format_workout_weight(set.weight);
       const duration = this.format_workout_duration(set.durationSeconds);
       return weight ? `${weight} x ${duration}` : duration;
@@ -3328,7 +3339,7 @@ export default {
         details.push(`${line.calories} kcal`);
       }
       if (line.averageHeartRate || line.averageHeartRate === 0) {
-        details.push(`${line.averageHeartRate} bpm`);
+        details.push(i18nText('{0} bpm', displayNumber(line.averageHeartRate)));
       }
       return details.length ? details.join(' | ') : null;
     },
@@ -3341,7 +3352,7 @@ export default {
       return hours ? `${hours}h ${minutes}m` : `${minutes}m`;
     },
     format_coach_decimal(value) {
-      return Number(value || 0).toLocaleString('en-GB', {maximumFractionDigits: 1});
+      return Number(value || 0).toLocaleString(displayLocale(), {maximumFractionDigits: 1});
     },
     get_week_coach_reflection(date, week = 'selectedWeek') {
       return this.coach_metrics[week]?.reflections.find(reflection => reflection.date === date);
@@ -3355,12 +3366,12 @@ export default {
     },
     format_week_reflection_average(week = 'selectedWeek') {
       const scores = this.coach_metrics[week]?.reflections.map(reflection => reflection.planProgressScore).filter(Boolean) || [];
-      return scores.length ? `${(scores.reduce((total, score) => total + score, 0) / scores.length).toFixed(1)}/10` : '—';
+      return scores.length ? `${displayNumber(scores.reduce((total, score) => total + score, 0) / scores.length, {minimumFractionDigits: 1, maximumFractionDigits: 1})}/10` : '—';
     },
     format_week_workout_assessment(date, week = 'selectedWeek') {
       const day = this.get_week_coach_workouts(date, week);
       if (!day) return '—';
-      return day.goalAlignmentScore !== null ? `G${day.goalAlignmentScore}/D${day.estimatedTrainingDemandScore}` : 'Unrated';
+      return day.goalAlignmentScore !== null ? i18nText('G{0}/D{1}', day.goalAlignmentScore, day.estimatedTrainingDemandScore) : i18nText('Unrated');
     },
     format_week_workout_assessment_average(week = 'selectedWeek') {
       const assessedWorkouts = this.coach_metrics[week]?.workouts.filter(workout => workout.goalAlignmentScore !== null) || [];
@@ -3368,14 +3379,17 @@ export default {
         return '—';
       }
       const average = score => Math.round(assessedWorkouts.reduce((total, workout) => total + workout[score], 0) / assessedWorkouts.length);
-      return `G${average('goalAlignmentScore')}/D${average('estimatedTrainingDemandScore')}`;
+      return i18nText('G{0}/D{1}', average('goalAlignmentScore'), average('estimatedTrainingDemandScore'));
     },
     format_week_workout_total(week = 'selectedWeek') {
       const count = this.coach_metrics[week]?.totals.workoutCount;
-      return count === undefined ? '—' : `${count} training day${count === 1 ? '' : 's'}`;
+      return count === undefined ? '—' : i18nText(count === 1 ? '{0} training day' : '{0} training days', count);
     },
     async load_coach_metrics() {
       this.coach_metrics = await dashboardService.getCoachMetrics(dayjs(this.daily_status.date).format('YYYY-MM-DD'), this.chart_type.toUpperCase());
+      this.update_coach_chart_labels();
+    },
+    update_coach_chart_labels() {
       const coachMetrics = this.coach_metrics;
       this.plan_progress_chart_data = coachMetrics.reflections?.length ? buildPlanProgressChart(coachMetrics.reflections) : undefined;
       const assessedWorkouts = coachMetrics.workouts?.filter(workout => workout.goalAlignmentScore !== null) || [];
@@ -3604,15 +3618,15 @@ export default {
       if (this.last_sleep) {
         let sleep_from_date = get_sleeps_from_date(this.chart_type, this.sleeps);
         let month_sleeps = get_month_sleeps_from(sleep_from_date, this.sleeps);
-        this.sleep_total_chart_data = build_month_sleep_duration_chart('Total Sleep', '#233d4d', month_sleeps, this.chart_type, 'totalSleepDuration');
-        this.sleep_deep_chart_data = build_month_sleep_duration_chart('Deep Sleep', '#005f73', month_sleeps, this.chart_type, 'deepSleepDuration');
-        this.sleep_rem_chart_data = build_month_sleep_duration_chart('REM Sleep', '#0a9396', month_sleeps, this.chart_type, 'remSleepDuration');
-        this.sleep_light_chart_data = build_month_sleep_duration_chart('Light Sleep', '#94d2bd', month_sleeps, this.chart_type, 'lightSleepDuration');
-        this.sleep_awake_chart_data = build_month_sleep_duration_chart('Awake Time', '#ee9b00', month_sleeps, this.chart_type, 'awakeTime');
-        this.sleep_heart_rate_chart_data = build_month_sleep_numeric_chart('Average Heart Rate bpm', '#bb3e03', month_sleeps, this.chart_type, 'averageHeartRate');
-        this.sleep_hrv_chart_data = build_month_sleep_numeric_chart('Average HRV ms', '#ae2012', month_sleeps, this.chart_type, 'averageHrv');
-        this.sleep_bedtime_start_chart_data = build_month_sleep_time_chart('Bedtime Start', '#3a86ff', month_sleeps, this.chart_type, 'bedtimeStartMinutes');
-        this.sleep_bedtime_end_chart_data = build_month_sleep_time_chart('Bedtime End', '#8338ec', month_sleeps, this.chart_type, 'bedtimeEndMinutes');
+        this.sleep_total_chart_data = build_month_sleep_duration_chart(i18nText('Total Sleep'), '#233d4d', month_sleeps, this.chart_type, 'totalSleepDuration');
+        this.sleep_deep_chart_data = build_month_sleep_duration_chart(i18nText('Deep Sleep'), '#005f73', month_sleeps, this.chart_type, 'deepSleepDuration');
+        this.sleep_rem_chart_data = build_month_sleep_duration_chart(i18nText('REM Sleep'), '#0a9396', month_sleeps, this.chart_type, 'remSleepDuration');
+        this.sleep_light_chart_data = build_month_sleep_duration_chart(i18nText('Light Sleep'), '#94d2bd', month_sleeps, this.chart_type, 'lightSleepDuration');
+        this.sleep_awake_chart_data = build_month_sleep_duration_chart(i18nText('Awake Time'), '#ee9b00', month_sleeps, this.chart_type, 'awakeTime');
+        this.sleep_heart_rate_chart_data = build_month_sleep_numeric_chart(i18nText('Average Heart Rate bpm'), '#bb3e03', month_sleeps, this.chart_type, 'averageHeartRate');
+        this.sleep_hrv_chart_data = build_month_sleep_numeric_chart(i18nText('Average HRV ms'), '#ae2012', month_sleeps, this.chart_type, 'averageHrv');
+        this.sleep_bedtime_start_chart_data = build_month_sleep_time_chart(i18nText('Bedtime Start'), '#3a86ff', month_sleeps, this.chart_type, 'bedtimeStartMinutes');
+        this.sleep_bedtime_end_chart_data = build_month_sleep_time_chart(i18nText('Bedtime End'), '#8338ec', month_sleeps, this.chart_type, 'bedtimeEndMinutes');
       } else {
         this.sleep_total_chart_data = undefined;
         this.sleep_deep_chart_data = undefined;
@@ -3642,19 +3656,19 @@ export default {
         this.fasting_chart_data = {
           data: {
             labels: this.fasting_summary.periods.map(period => dayjs(period.startTime).format('DD/MM/YYYY')),
-            datasets: [{label: 'Fasting period', borderColor: '#0a9396', fill: false, data: this.fasting_summary.periods.map(period => fastingDurationMinutes(period) / 60)}]
+            datasets: [{label: i18nText('Fasting period'), borderColor: '#0a9396', fill: false, data: this.fasting_summary.periods.map(period => fastingDurationMinutes(period) / 60)}]
           },
-          options: {plugins: {title: {display: true, text: 'Fasting periods (hours)'}}}
+          options: {locale: displayLocale(), plugins: {title: {display: true, text: i18nText('Fasting periods (hours)')}}}
         };
       } else {
         this.fasting_chart_data = undefined;
       }
       const chart_lipid_panels = get_lipid_panels_for_chart(this.chart_type, this.lipid_panels);
       if (chart_lipid_panels.length > 0) {
-        this.total_cholesterol_chart_data = build_lipid_panel_chart('Total Cholesterol mg/dL', '#1a36c1', chart_lipid_panels, 'totalCholesterol');
-        this.hdl_cholesterol_chart_data = build_lipid_panel_chart('HDL Cholesterol mg/dL', '#06a01b', chart_lipid_panels, 'hdlCholesterol');
-        this.ldl_cholesterol_chart_data = build_lipid_panel_chart('LDL Cholesterol mg/dL', '#c95110', chart_lipid_panels, 'ldlCholesterol');
-        this.triglycerides_chart_data = build_lipid_panel_chart('Triglycerides mg/dL', '#9c6644', chart_lipid_panels, 'triglycerides');
+        this.total_cholesterol_chart_data = build_lipid_panel_chart(i18nText('Total Cholesterol mg/dL'), '#1a36c1', chart_lipid_panels, 'totalCholesterol');
+        this.hdl_cholesterol_chart_data = build_lipid_panel_chart(i18nText('HDL Cholesterol mg/dL'), '#06a01b', chart_lipid_panels, 'hdlCholesterol');
+        this.ldl_cholesterol_chart_data = build_lipid_panel_chart(i18nText('LDL Cholesterol mg/dL'), '#c95110', chart_lipid_panels, 'ldlCholesterol');
+        this.triglycerides_chart_data = build_lipid_panel_chart(i18nText('Triglycerides mg/dL'), '#9c6644', chart_lipid_panels, 'triglycerides');
       } else {
         this.total_cholesterol_chart_data = undefined;
         this.hdl_cholesterol_chart_data = undefined;
@@ -3673,6 +3687,7 @@ export default {
             }]
           },
           options: {
+            locale: displayLocale(),
             plugins: {
               title: {
                 display: true,
@@ -3699,7 +3714,7 @@ export default {
         measures.year_ago_month_average_measures.forEach(measure => {
           year_ago_data.push(measure.lost_weight);
         });
-        return build_chart_settings('Lost Weigh Kg', '#10bac9', chart_type, current_data, year_ago_data, measures.labels);
+        return build_chart_settings(i18nText('Lost Weigh Kg'), '#10bac9', chart_type, current_data, year_ago_data, measures.labels);
       }
 
       function build_month_fat_lost_chart(measures, chart_type) {
@@ -3711,7 +3726,7 @@ export default {
         measures.year_ago_month_average_measures.forEach(measure => {
           year_ago_data.push(measure.lost_fat);
         });
-        return build_chart_settings('Lost Fat Kg', '#d2b918', chart_type, current_data, year_ago_data, measures.labels);
+        return build_chart_settings(i18nText('Lost Fat Kg'), '#d2b918', chart_type, current_data, year_ago_data, measures.labels);
       }
 
       function build_month_muscle_lost_chart(measures, chart_type) {
@@ -3723,7 +3738,7 @@ export default {
         measures.year_ago_month_average_measures.forEach(measure => {
           year_ago_data.push(measure.lost_muscle);
         });
-        return build_chart_settings('Lost Muscle Kg', '#6fb374', chart_type, current_data, year_ago_data, measures.labels);
+        return build_chart_settings(i18nText('Lost Muscle Kg'), '#6fb374', chart_type, current_data, year_ago_data, measures.labels);
       }
 
       function build_month_upper_pressure_lost_chart(measures, chart_type) {
@@ -3735,7 +3750,7 @@ export default {
         measures.year_ago_month_average_measures.forEach(measure => {
           year_ago_data.push(measure.lost_upper);
         });
-        return build_chart_settings('Lost Upper Blood Pressure mm Hg', '#c95110', chart_type, current_data, year_ago_data, measures.labels);
+        return build_chart_settings(i18nText('Lost Upper Blood Pressure mm Hg'), '#c95110', chart_type, current_data, year_ago_data, measures.labels);
       }
 
       function build_month_lower_pressure_lost_chart(measures, chart_type) {
@@ -3747,7 +3762,7 @@ export default {
         measures.year_ago_month_average_measures.forEach(measure => {
           year_ago_data.push(measure.lost_lower);
         });
-        return build_chart_settings('Lost Lower Blood Pressure mm Hg', '#06a089', chart_type, current_data, year_ago_data, measures.labels);
+        return build_chart_settings(i18nText('Lost Lower Blood Pressure mm Hg'), '#06a089', chart_type, current_data, year_ago_data, measures.labels);
       }
 
       function build_month_upper_pressure_chart(measures, chart_type) {
@@ -3759,7 +3774,7 @@ export default {
         measures.year_ago_month_average_measures.forEach(measure => {
           year_ago_data.push(measure.upper);
         });
-        return build_chart_settings('Upper Pressure mm Hg', '#c95110', chart_type, current_data, year_ago_data, measures.labels);
+        return build_chart_settings(i18nText('Upper Pressure mm Hg'), '#c95110', chart_type, current_data, year_ago_data, measures.labels);
       }
 
       function build_month_lower_pressure_chart(measures, chart_type) {
@@ -3771,7 +3786,7 @@ export default {
         measures.year_ago_month_average_measures.forEach(measure => {
           year_ago_data.push(measure.lower);
         });
-        return build_chart_settings('Lower Pressure mm Hg', '#06a089', chart_type, current_data, year_ago_data, measures.labels);
+        return build_chart_settings(i18nText('Lower Pressure mm Hg'), '#06a089', chart_type, current_data, year_ago_data, measures.labels);
       }
 
       function build_month_muscle_chart(measures, chart_type) {
@@ -3783,7 +3798,7 @@ export default {
         measures.year_ago_month_average_measures.forEach(measure => {
           year_ago_data.push(measure.muscle);
         });
-        return build_chart_settings('Muscle %', '#06a01b', chart_type, current_data, year_ago_data, measures.labels);
+        return build_chart_settings(i18nText('Muscle %'), '#06a01b', chart_type, current_data, year_ago_data, measures.labels);
       }
 
       function build_month_fat_chart(measures, chart_type) {
@@ -3795,7 +3810,7 @@ export default {
         measures.year_ago_month_average_measures.forEach(measure => {
           year_ago_data.push(measure.fat);
         });
-        return build_chart_settings('Fat %', '#c91016', chart_type, current_data, year_ago_data, measures.labels);
+        return build_chart_settings(i18nText('Fat %'), '#c91016', chart_type, current_data, year_ago_data, measures.labels);
       }
 
       function build_month_weight_chart(measures, chart_type) {
@@ -3807,7 +3822,7 @@ export default {
         measures.year_ago_month_average_measures.forEach(measure => {
           year_ago_data.push(measure.weight);
         });
-        return build_chart_settings('Weight Kg', '#1a36c1', chart_type, current_data, year_ago_data, measures.labels);
+        return build_chart_settings(i18nText('Weight Kg'), '#1a36c1', chart_type, current_data, year_ago_data, measures.labels);
       }
 
       function build_month_routines_chart(routines, chart_type) {
@@ -3819,7 +3834,7 @@ export default {
         routines.year_ago_month_average_routines.forEach(routine_percentage => {
           year_ago_data.push(routine_percentage);
         });
-        return build_chart_settings('Routine %', '#0a123a', chart_type, current_data, year_ago_data, routines.labels);
+        return build_chart_settings(i18nText('Routine %'), '#0a123a', chart_type, current_data, year_ago_data, routines.labels);
       }
 
       function build_month_routine_chart(routine, from_date, chart_type) {
@@ -3870,13 +3885,13 @@ export default {
             labels: moods.labels,
             datasets: [
               {
-                label: 'Current',
+                label: i18nText('Current'),
                 borderColor: '#f59e0b',
                 fill: false,
                 data: moods.month_average_moods
               },
               ...(chart_type !== 'all' ? [{
-                label: 'Year Ago',
+                label: i18nText('Year Ago'),
                 borderColor: 'gray',
                 fill: false,
                 data: moods.year_ago_month_average_moods
@@ -3884,10 +3899,11 @@ export default {
             ]
           },
           options: {
+            locale: displayLocale(),
             plugins: {
               title: {
                 display: true,
-                text: 'Mood /5'
+                text: i18nText('Mood /5')
               },
               tooltip: {
                 callbacks: {
@@ -3902,7 +3918,7 @@ export default {
                 ticks: {
                   stepSize: 1,
                   callback(value) {
-                    return ['','Very Bad','Bad','Neutral','Good','Great'][Math.round(value)] || value;
+                    return i18nText(['','Very Bad','Bad','Neutral','Good','Great'][Math.round(value)]) || value;
                   }
                 }
               }
@@ -3913,7 +3929,7 @@ export default {
 
       function build_month_calorie_chart(calories, chart_type) {
         return build_chart_settings(
-            'Calories kcal',
+            i18nText('Calories kcal'),
             '#9c6644',
             chart_type,
             calories.month_average_calories,
@@ -3931,7 +3947,7 @@ export default {
         let current_date = dayjs(from_date);
         let current_month = dayjs().endOf('month').toDate();
         while (current_date.toDate() <= current_month) {
-          month_routine.labels.push(current_date.format('MMM-YYYY'));
+          month_routine.labels.push(localizedDay(current_date).format('MMM-YYYY'));
           month_routine.month_average_routines.push(summaryService.get_month_average_routines_percentage_for(current_date, routines) ?? null)
           current_date = current_date.add(1, 'month')
         }
@@ -3953,7 +3969,7 @@ export default {
         let current_date = dayjs(from_date);
         let current_month = dayjs().endOf('month').toDate();
         while (current_date.toDate() <= current_month) {
-          month_routine.labels.push(current_date.format('MMM-YYYY'));
+          month_routine.labels.push(localizedDay(current_date).format('MMM-YYYY'));
           month_routine.month_percentages.push(routine.month_percentage(current_date) ?? null);
           current_date = current_date.add(1, 'month')
         }
@@ -3975,7 +3991,7 @@ export default {
         let current_date = dayjs(from_date);
         let next_month = dayjs().add(1, 'month').toDate();
         while (current_date.toDate() <= next_month) {
-          month_sleep.labels.push(current_date.format('MMM-YYYY'));
+          month_sleep.labels.push(localizedDay(current_date).format('MMM-YYYY'));
           month_sleep.month_average_sleeps.push(summaryService.get_month_average_sleeps_for(current_date, sleeps) || null);
           current_date = current_date.add(1, 'month')
         }
@@ -3997,7 +4013,7 @@ export default {
         let current_date = dayjs(from_date).startOf('month');
         let next_month = dayjs().add(1, 'month').startOf('month');
         while (!current_date.isAfter(next_month, 'month')) {
-          month_mood.labels.push(current_date.format('MMM-YYYY'));
+          month_mood.labels.push(localizedDay(current_date).format('MMM-YYYY'));
           month_mood.month_average_moods.push(summaryService.get_month_average_moods_for(current_date, moods) ?? null);
           current_date = current_date.add(1, 'month');
         }
@@ -4019,7 +4035,7 @@ export default {
         let current_date = dayjs(from_date);
         let next_month = dayjs().add(1, 'month').toDate();
         while (current_date.toDate() <= next_month) {
-          month_calorie.labels.push(current_date.format('MMM-YYYY'));
+          month_calorie.labels.push(localizedDay(current_date).format('MMM-YYYY'));
           month_calorie.month_average_calories.push(summaryService.get_month_average_calories_for(current_date, calories) ?? null);
           current_date = current_date.add(1, 'month')
         }
@@ -4043,7 +4059,7 @@ export default {
         var month_average_weight;
         var month_average_blood_pressure;
         while (current_date.toDate() <= next_month) {
-          month_measure.labels.push(current_date.format('MMM-YYYY'));
+          month_measure.labels.push(localizedDay(current_date).format('MMM-YYYY'));
           month_average_weight = summaryService.get_month_average_weights_for(current_date, weights) || month_average_weight;
           month_average_blood_pressure = summaryService.get_month_average_blood_pressures_for(current_date, blood_pressures) || month_average_blood_pressure;
           month_measure.month_average_measures.push(build_measure_graph_date(month_average_weight, month_average_blood_pressure))
@@ -4067,7 +4083,7 @@ export default {
           labels: labels,
           datasets: [
             {
-              label: 'Current',
+              label: i18nText('Current'),
               borderColor: color,
               fill: false,
               data: current_data
@@ -4076,7 +4092,7 @@ export default {
         };
         if (chart_type != 'all') {
           data.datasets.push({
-            label: 'Year Ago',
+            label: i18nText('Year Ago'),
             borderColor: 'gray',
             fill: false,
             data: year_ago_data
@@ -4085,6 +4101,7 @@ export default {
         return {
           data: data,
           options: {
+            locale: displayLocale(),
             plugins: {
               title: {
                 display: true,
@@ -4117,7 +4134,7 @@ export default {
       }
 
       function format_chart_tooltip_title([tooltip_item]) {
-        if (tooltip_item.dataset.label !== 'Year Ago') {
+        if (tooltip_item.datasetIndex !== 1) {
           return tooltip_item.label;
         }
         const [month, year] = tooltip_item.label.split('-');

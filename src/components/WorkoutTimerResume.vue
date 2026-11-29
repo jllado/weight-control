@@ -1,17 +1,19 @@
 <template>
   <div v-if="timerState.draft" class="workout-resume">
-    <Button id="resume-workout" label="Resume workout" icon="pi pi-clock" class="p-button-outlined" @click="open" />
-    <CompactAction icon="pi pi-trash" aria-label="Discard workout" destructive @click="requestDiscard" />
-    <span>{{ timerState.draft.runningPhase ? 'Running' : 'Stopped' }} · {{ elapsed }}</span>
+    <Button id="resume-workout" :label="$t('Resume workout')" icon="pi pi-clock" class="p-button-outlined" @click="open" />
+    <CompactAction icon="pi pi-trash" :aria-label="$t('Discard workout')" destructive @click="requestDiscard" />
+    <span>{{ timerState.draft.runningPhase ? $t('Running') : $t('Stopped') }} · {{ elapsed }}</span>
     <span v-if="discardError" role="alert" class="error">{{ discardError }}</span>
   </div>
   <WorkoutEditor v-if="show" :show="true" :resume_timer="true" @onClose="show = false" @onSave="saved" />
-  <Dialog header="Discard timed workout?" :visible="!!discardRequest" @update:visible="discardRequest = null" :modal="true" appendTo="body" :style="{width: 'min(420px, 96vw)'}">
-    <p>This removes the local draft and its timers. Previously saved workout data is preserved.</p>
-    <template #footer><div class="action-group"><Button label="Discard" class="p-button-danger" @click="discard" /><Button label="Keep draft" class="p-button-secondary" @click="discardRequest = null" /></div></template>
+  <Dialog :header="$t('Discard timed workout?')" :visible="!!discardRequest" @update:visible="discardRequest = null" :modal="true" appendTo="body" :style="{width: 'min(420px, 96vw)'}">
+    <p>{{ $t('This removes the local draft and its timers. Previously saved workout data is preserved.') }}</p>
+    <template #footer><div class="action-group"><Button :label="$t('Discard')" class="p-button-danger" @click="discard" /><Button :label="$t('Keep draft')" class="p-button-secondary" @click="discardRequest = null" /></div></template>
   </Dialog>
 </template>
 <script>
+import {t as i18nText} from '../i18n/language.js';
+
 import WorkoutEditor from './WorkoutEditor.vue';
 import {userState} from '@/state';
 import {timerState, selectTimerAccount, workoutPhases, phaseMilliseconds, formatElapsed, prepareTimerDiscard} from '@/services/WorkoutTimerService';
@@ -37,8 +39,8 @@ export default {
       const outcome = await request();
       if (this.discardRequest !== request) return;
       this.discardRequest = null;
-      if (outcome === 'busy') this.discardError = 'This workout is open in another tab. Close it there before discarding it.';
-      else if (outcome === 'changed') this.discardError = 'This draft has changed. Review it before discarding it.';
+      if (outcome === 'busy') this.discardError = i18nText('This workout is open in another tab. Close it there before discarding it.');
+      else if (outcome === 'changed') this.discardError = i18nText('This draft has changed. Review it before discarding it.');
       else this.show = false;
     },
     open() {

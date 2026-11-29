@@ -1,5 +1,6 @@
 package com.jllado.weightcontrol.api;
 
+import com.jllado.weightcontrol.util.DeliveryLanguage;
 import com.jllado.weightcontrol.api.dto.InAppNotificationDtos.PendingNotificationResponse;
 import com.jllado.weightcontrol.api.dto.InAppNotificationDtos.RescheduleRequest;
 import com.jllado.weightcontrol.api.dto.InAppNotificationDtos.SnoozeRequest;
@@ -33,7 +34,7 @@ public class InAppNotificationController {
     @GetMapping("/pending")
     public List<PendingNotificationResponse> pending() {
         User user = currentUserService.requireUser();
-        return service.findPending(user).stream().map(PendingNotificationResponse::from).toList();
+        return service.findPending(user).stream().map(n -> PendingNotificationResponse.from(n, DeliveryLanguage.forLanguage(user.getLanguage()))).toList();
     }
 
     @PostMapping("/{id}/dismiss")
@@ -44,7 +45,8 @@ public class InAppNotificationController {
 
     @PostMapping("/{id}/reschedule")
     public PendingNotificationResponse reschedule(@PathVariable Long id, @Valid @RequestBody RescheduleRequest request) {
-        return PendingNotificationResponse.from(service.reschedule(currentUserService.requireUser(), id, request.date(), request.time()));
+        User user = currentUserService.requireUser();
+        return PendingNotificationResponse.from(service.reschedule(user, id, request.date(), request.time()), DeliveryLanguage.forLanguage(user.getLanguage()));
     }
 
     @PostMapping("/dismiss-all")

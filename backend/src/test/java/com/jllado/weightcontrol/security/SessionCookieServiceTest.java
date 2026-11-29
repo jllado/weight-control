@@ -34,7 +34,7 @@ class SessionCookieServiceTest {
         SessionCookieService service = new SessionCookieService(properties());
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        service.writeSessionCookie(response, "jwt-token");
+        service.writeSessionCookie(response, null, "jwt-token");
 
         assertTrue(response.getHeader("Set-Cookie").startsWith("wc_session=jwt-token; Path=/; Max-Age=2592000; Expires="));
         assertTrue(response.getHeader("Set-Cookie").contains("; HttpOnly"));
@@ -47,12 +47,36 @@ class SessionCookieServiceTest {
         SessionCookieService service = new SessionCookieService(properties());
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        service.clearSessionCookie(response);
+        service.endLogin(response, null);
 
         assertTrue(response.getHeader("Set-Cookie").startsWith("wc_session=; Path=/; Max-Age=0; Expires="));
         assertTrue(response.getHeader("Set-Cookie").contains("; HttpOnly"));
         assertTrue(response.getHeader("Set-Cookie").contains("; Secure"));
         assertTrue(response.getHeader("Set-Cookie").contains("; SameSite=Lax"));
+    }
+
+    @Test
+    void loginRotationRetiresPriorTokensAndOnlyExplicitTransitionsWriteTheSelector() {
+        var service = new SessionCookieService(properties());
+        var previous = java.util.UUID.randomUUID();
+        var current = java.util.UUID.randomUUID();
+        var old = new jakarta.servlet.http.Cookie(SessionCookieService.tokenName(previous), "prior-token");
+        var login = new MockHttpServletResponse();
+        service.startLogin(login, new jakarta.servlet.http.Cookie[]{old}, current, "new-token");
+        assertEquals(0, login.getCookie(old.getName()).getMaxAge());
+        var selector = login.getCookie("wc_login");
+        assertEquals(current.toString(), selector.getValue());
+        assertTrue(selector.isHttpOnly());
+        assertTrue(selector.getSecure());
+        assertTrue(selector.getMaxAge() > login.getCookie(SessionCookieService.tokenName(current)).getMaxAge());
+        var renewal = new MockHttpServletResponse();
+        service.writeSessionCookie(renewal, current, "updated-token");
+        assertEquals(1, renewal.getHeaders("Set-Cookie").size());
+        assertEquals("updated-token", renewal.getCookie(SessionCookieService.tokenName(current)).getValue());
+        var logout = new MockHttpServletResponse();
+        service.endLogin(logout, login.getCookies());
+        assertEquals("signed-out", logout.getCookie("wc_login").getValue());
+        assertEquals(0, logout.getCookie(SessionCookieService.tokenName(current)).getMaxAge());
     }
 
     private static AppProperties properties() {

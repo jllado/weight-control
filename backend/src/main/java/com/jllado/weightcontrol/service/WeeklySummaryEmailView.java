@@ -1,6 +1,7 @@
 package com.jllado.weightcontrol.service;
 
 import java.util.List;
+import com.jllado.weightcontrol.util.DeliveryLanguage;
 
 public record WeeklySummaryEmailView(
     String subject,
@@ -29,8 +30,12 @@ public record WeeklySummaryEmailView(
     public record PeriodHeaders(String current, String previous, String yearAgo) { }
     public record Status(String label, String color) { }
     public record Delta(String text, String color, String goalMovement) {
-        public String inlineText() { return "(" + (text.equals("Not available") ? "No weekly comparison" : text) + ")"; }
-        public String plainText() { return inlineText() + (goalMovement == null ? "" : " · " + goalMovement); }
+        public String inlineText() { return inlineText(DeliveryLanguage.EN); }
+        public String inlineText(DeliveryLanguage copy) {
+            return "(" + (text.equals(copy.text("Not available")) ? copy.text("No weekly comparison") : text) + ")";
+        }
+        public String plainText(DeliveryLanguage copy) { return inlineText(copy) + (goalMovement == null ? "" : " · " + goalMovement); }
+        public String plainText() { return plainText(DeliveryLanguage.EN); }
     }
     public record RoutineHero(String value, int completed, int opportunities, Delta previous, Delta yearAgo,
         List<DayBar> days, List<RoutineAttention> watchouts, int watchoutCount) { }

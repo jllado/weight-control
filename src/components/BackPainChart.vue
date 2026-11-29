@@ -1,31 +1,33 @@
 <template>
-  <section class="back-pain-chart" aria-label="Back pain chart">
+  <section class="back-pain-chart" :aria-label="$t('Back pain chart')">
     <div class="back-pain-chart-filters">
       <div class="back-pain-chart-field">
-        <label id="back-pain-chart-area-label" for="back-pain-chart-area">Back area</label>
+        <label id="back-pain-chart-area-label" for="back-pain-chart-area">{{ $t('Back area') }}</label>
         <Dropdown inputId="back-pain-chart-area" aria-labelledby="back-pain-chart-area-label" v-model="area" :options="areas" optionLabel="label" optionValue="value" />
       </div>
       <div class="back-pain-chart-field">
-        <label id="back-pain-chart-period-label" for="back-pain-chart-period">Time of day</label>
+        <label id="back-pain-chart-period-label" for="back-pain-chart-period">{{ $t('Time of day') }}</label>
         <Dropdown inputId="back-pain-chart-period" aria-labelledby="back-pain-chart-period-label" v-model="period" :options="periods" optionLabel="label" optionValue="value" />
       </div>
     </div>
-    <p v-if="loading" role="status">Loading back check-ins…</p>
-    <p v-else-if="error" role="alert">{{ error }} <Button label="Retry" class="p-button-text" @click="$emit('retry')" /></p>
+    <p v-if="loading" role="status">{{ $t('Loading back check-ins…') }}</p>
+    <p v-else-if="error" role="alert">{{ error }} <Button :label="$t('Retry')" class="p-button-text" @click="$emit('retry')" /></p>
     <template v-else>
       <template v-if="chart.hasData">
         <div class="back-pain-chart-canvas">
-          <Chart type="line" :data="chart.data" :options="chart.options" :canvasProps="{role: 'img', 'aria-label': 'Daily average back pain', 'aria-describedby': 'back-pain-chart-description'}" />
+          <Chart type="line" :data="chart.data" :options="chart.options" :canvasProps="{role: 'img', 'aria-label': $t('Daily average back pain'), 'aria-describedby': 'back-pain-chart-description'}" />
         </div>
         <p id="back-pain-chart-description" class="sr-only">{{ chart.description }}</p>
       </template>
-      <p v-else>No back check-ins for these filters in the selected period.</p>
-      <p v-if="chartType !== 'all' && !chart.hasPrevious">No previous-year data for these filters.</p>
+      <p v-else>{{ $t('No back check-ins for these filters in the selected period.') }}</p>
+      <p v-if="chartType !== 'all' && !chart.hasPrevious">{{ $t('No previous-year data for these filters.') }}</p>
     </template>
   </section>
 </template>
 
 <script>
+import {t as i18nText} from '../i18n/language.js';
+
 import {BACK_PAIN_AREAS} from '../model/BackPainDaily';
 import {getMoodPeriodOptions} from '../model/Mood';
 import {buildBackPainChart} from '../model/BackPainChart';
@@ -39,8 +41,8 @@ export default {
   data() {
     return {
       area: 'ALL', period: 'ALL',
-      areas: [{label: 'All', value: 'ALL'}, ...BACK_PAIN_AREAS],
-      periods: [{label: 'All', value: 'ALL'}, ...getMoodPeriodOptions()]
+      areas: [{get label() { return i18nText('All'); }, value: 'ALL'}, ...BACK_PAIN_AREAS],
+      periods: [{get label() { return i18nText('All'); }, value: 'ALL'}, ...getMoodPeriodOptions()]
     };
   },
   computed: {

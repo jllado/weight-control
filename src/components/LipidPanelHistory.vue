@@ -1,16 +1,16 @@
 <template>
   <div>
-    <p v-if="refresh_error" role="alert">{{ refresh_error }} <Button label="Retry" class="p-button-text" @click="load_lipid_panels" /></p>
+    <p v-if="refresh_error" role="alert">{{ refresh_error }} <Button :label="$t('Retry')" class="p-button-text" @click="load_lipid_panels" /></p>
     <DataTable :value="lipid_panels" :paginator="true" :rows="10" :loading="state.loading" responsiveLayout="scroll"
                paginatorTemplate="CurrentPageReport FirstPageLink PrevPageLink PageLinks NextPageLink LastPageLink RowsPerPageDropdown"
-               currentPageReportTemplate="{first} to {last} of {totalRecords}">
+               :currentPageReportTemplate="$t('{first} to {last} of {totalRecords}')">
       <template #header>
         <div class="table-header">
-          Cholesterol
+          {{ $t('Cholesterol') }}
           <CreateLipidPanel @onSave="load_lipid_panels" />
         </div>
       </template>
-      <Column header="Date" headerStyle="width: 111px">
+      <Column :header="$t('Date')" headerStyle="width: 111px">
         <template #body="panel">{{ panel.data.dateFormat }}</template>
       </Column>
       <Column v-for="column in columns" :key="column.key" :header="column.label" headerStyle="min-width: 155px">
@@ -23,8 +23,8 @@
       <Column headerStyle="width: 100px">
         <template #body="panel">
           <div class="action-group action-group--compact">
-            <CompactAction icon="pi pi-pencil" @click="edit(panel.data)" aria-label="Edit" />
-            <CompactAction icon="pi pi-trash" :action="() => remove(panel.data)" busyLabel="Deleting…" aria-label="Delete" destructive />
+            <CompactAction icon="pi pi-pencil" @click="edit(panel.data)" :aria-label="$t('Edit')" />
+            <CompactAction icon="pi pi-trash" :action="() => remove(panel.data)" :busyLabel="$t('Deleting…')" :aria-label="$t('Delete')" destructive />
           </div>
         </template>
       </Column>
@@ -34,6 +34,8 @@
 </template>
 
 <script>
+import {t as i18nText} from '../i18n/language.js';
+
 import service from '../services/LipidPanelService';
 import CreateLipidPanel from '@/components/CreateLipidPanel.vue';
 import LipidPanelForm from '@/components/LipidPanelForm.vue';
@@ -44,10 +46,10 @@ export default {
   data() {
     return {
       columns: [
-        {key: 'totalCholesterol', changeKey: 'totalChange', label: 'Total'},
+        {key: 'totalCholesterol', changeKey: 'totalChange', get label() { return i18nText('Total'); }},
         {key: 'hdlCholesterol', changeKey: 'hdlChange', label: 'HDL'},
         {key: 'ldlCholesterol', changeKey: 'ldlChange', label: 'LDL'},
-        {key: 'triglycerides', changeKey: 'triglyceridesChange', label: 'Triglycerides'}
+        {key: 'triglycerides', changeKey: 'triglyceridesChange', get label() { return i18nText('Triglycerides'); }}
       ],
       lipid_panel: null,
       lipid_panels: [],
@@ -66,13 +68,13 @@ export default {
       try {
         this.lipid_panels = await service.get_all();
       } catch (error) {
-        this.refresh_error = 'Unable to refresh entries. ' + error.message;
+        this.refresh_error = i18nText('Unable to refresh entries. ') + error.message;
       } finally {
         this.state.loading = false;
       }
     },
     async remove(panel) {
-      if (!confirm('Are you sure you want to delete this lipid panel?')) {
+      if (!confirm(i18nText('Are you sure you want to delete this lipid panel?'))) {
         return;
       }
       try {
@@ -91,7 +93,7 @@ export default {
     },
     handle_error(e) {
       this.$log.error(e);
-      this.$toast.add({severity: 'error', summary: 'Failed', detail: e, life: 3000});
+      this.$toast.add({severity: 'error', summary: i18nText('Failed'), detail: e, life: 3000});
     }
   }
 };

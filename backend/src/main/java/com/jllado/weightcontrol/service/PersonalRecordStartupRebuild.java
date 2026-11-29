@@ -1,5 +1,6 @@
 package com.jllado.weightcontrol.service;
 
+import com.jllado.weightcontrol.domain.AccessRole;
 import com.jllado.weightcontrol.repository.UserRepository;
 import com.jllado.weightcontrol.config.NormalStartup;
 import org.springframework.boot.ApplicationArguments;
@@ -20,6 +21,6 @@ public class PersonalRecordStartupRebuild implements ApplicationRunner {
 
     @Override
     public void run(ApplicationArguments args) {
-        userRepository.findAll().forEach(personalRecordService::rebuild);
+        userRepository.findByAccessRoleAndAccessRevokedFalse(AccessRole.OWNER).forEach(personalRecordService::rebuild);
     }
 }

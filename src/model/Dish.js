@@ -1,24 +1,27 @@
+
+import {t as i18nText} from '../i18n/language.js';
+import {displayNumber} from '../i18n/format.js';
 /* global BigInt */
 export const nutrientSchemaVersion = 4;
 export const dishUnits = [
     {label: 'g', value: 'GRAM'}, {label: 'ml', value: 'MILLILITRE'},
-    {label: 'serving', value: 'SERVING'}, {label: 'unit', value: 'UNIT'}
+    {get label() { return i18nText('serving'); }, value: 'SERVING'}, {get label() { return i18nText('unit'); }, value: 'UNIT'}
 ];
 export const legacyNutrientFields = [
-    {key: 'vitaminDMicrograms', label: 'Vitamin D', unit: 'µg', coverageKey: 'vitaminDCoverage'},
-    {key: 'omega3Milligrams', label: 'Total omega-3 (legacy)', unit: 'mg', coverageKey: 'omega3Coverage'},
-    {key: 'magnesiumMilligrams', label: 'Magnesium', unit: 'mg', coverageKey: 'magnesiumCoverage'}
+    {key: 'vitaminDMicrograms', get label() { return i18nText('Vitamin D'); }, unit: 'µg', coverageKey: 'vitaminDCoverage'},
+    {key: 'omega3Milligrams', get label() { return i18nText('Total omega-3 (legacy)'); }, unit: 'mg', coverageKey: 'omega3Coverage'},
+    {key: 'magnesiumMilligrams', get label() { return i18nText('Magnesium'); }, unit: 'mg', coverageKey: 'magnesiumCoverage'}
 ];
-export const saturatedFatField = {key: 'saturatedFatGrams', label: 'Saturated fat', unit: 'g', sourceKey: 'saturatedFatSource', estimatedKey: 'saturatedFatEstimated', coverageKey: 'saturatedFatCoverage'};
+export const saturatedFatField = {key: 'saturatedFatGrams', get label() { return i18nText('Saturated fat'); }, unit: 'g', sourceKey: 'saturatedFatSource', estimatedKey: 'saturatedFatEstimated', coverageKey: 'saturatedFatCoverage'};
 export const newNutrientFields = [
-    {key: 'epaDhaMilligrams', label: 'Omega-3 (EPA+DHA)', unit: 'mg', sourceKey: 'epaDhaSource', estimatedKey: 'epaDhaEstimated', coverageKey: 'epaDhaCoverage'},
-    {key: 'alaMilligrams', label: 'ALA', unit: 'mg', sourceKey: 'alaSource', estimatedKey: 'alaEstimated', coverageKey: 'alaCoverage'},
-    {key: 'fiberGrams', label: 'Fiber', unit: 'g', sourceKey: 'fiberSource', estimatedKey: 'fiberEstimated', coverageKey: 'fiberCoverage'},
-    {key: 'saltGrams', label: 'Salt', unit: 'g', sourceKey: 'saltSource', estimatedKey: 'saltEstimated', coverageKey: 'saltCoverage'},
+    {key: 'epaDhaMilligrams', get label() { return i18nText('Omega-3 (EPA+DHA)'); }, unit: 'mg', sourceKey: 'epaDhaSource', estimatedKey: 'epaDhaEstimated', coverageKey: 'epaDhaCoverage'},
+    {key: 'alaMilligrams', get label() { return i18nText('ALA'); }, unit: 'mg', sourceKey: 'alaSource', estimatedKey: 'alaEstimated', coverageKey: 'alaCoverage'},
+    {key: 'fiberGrams', get label() { return i18nText('Fiber'); }, unit: 'g', sourceKey: 'fiberSource', estimatedKey: 'fiberEstimated', coverageKey: 'fiberCoverage'},
+    {key: 'saltGrams', get label() { return i18nText('Salt'); }, unit: 'g', sourceKey: 'saltSource', estimatedKey: 'saltEstimated', coverageKey: 'saltCoverage'},
     saturatedFatField
 ];
 export const nutrientFields = [legacyNutrientFields[0], legacyNutrientFields[2], ...newNutrientFields];
-export const totalOmega3Field = {...legacyNutrientFields[1], label: 'Omega-3'};
+export const totalOmega3Field = {...legacyNutrientFields[1], get label() { return i18nText('Omega-3'); }};
 export const dailyNutrientFields = [legacyNutrientFields[0], legacyNutrientFields[2], totalOmega3Field, ...newNutrientFields.slice(2)];
 export const requiredNutrientFields = [legacyNutrientFields[0], legacyNutrientFields[2]];
 export const trendNutrientFields = [legacyNutrientFields[0], totalOmega3Field, legacyNutrientFields[2], newNutrientFields[2], newNutrientFields[3]];
@@ -26,7 +29,7 @@ export const storedNutrientFields = [...legacyNutrientFields, ...newNutrientFiel
 export const nutritionFields = ['calories', 'proteinGrams', 'carbohydrateGrams', 'fatGrams', ...storedNutrientFields.map(field => field.key)];
 
 export function formatNutritionValue(value) {
-    return Number(value.toFixed(2)).toString();
+    return displayNumber(Number(value.toFixed(2)), {useGrouping: false});
 }
 
 export function dishReference(dish) {
@@ -52,7 +55,7 @@ export function normalizeDish(dish) {
 }
 
 export function quantityLabel(dish) {
-    return `${dish.quantity} ${dishUnits.find(unit => unit.value === dish.unit).label}`;
+    return `${displayNumber(dish.quantity, {useGrouping: false})} ${dishUnits.find(unit => unit.value === dish.unit).label}`;
 }
 
 export function macroSummary(dish) {

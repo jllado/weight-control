@@ -1,20 +1,6 @@
 const {test, expect} = require('@playwright/test');
-const {readFileSync} = require('node:fs');
-const vm = require('node:vm');
+const {buildBackPainChart} = require('../../src/model/BackPainChart.js');
 const {mockBackPainHome} = require('../fixtures/back-pain-chart.cjs');
-
-function chartModel() {
-    const context = {dayjs: require('dayjs')};
-    const model = readFileSync(require.resolve('../../src/model/BackPainEpisode.js'), 'utf8')
-        .replace(/^import .*;$/gm, '').replace('export default class', 'class').replaceAll('export ', '');
-    vm.runInNewContext(model, context);
-    const daily = readFileSync(require.resolve('../../src/model/BackPainDaily.js'), 'utf8').replace(/^import .*;$/gm, '').replaceAll('export ', '');
-    vm.runInNewContext(daily, context);
-    const source = readFileSync(require.resolve('../../src/model/BackPainChart.js'), 'utf8')
-        .replace(/^import .*;$/gm, '').replaceAll('export ', '');
-    vm.runInNewContext(source, context);
-    return context;
-}
 
 function episode(date, severity, region = 'LOWER', side = 'LEFT', period = 'MORNING') {
     return {date: new Date(`${date}T00:00:00Z`), severity, region, side, period};
@@ -23,7 +9,6 @@ function episode(date, severity, region = 'LOWER', side = 'LEFT', period = 'MORN
 const selection = {today: '2026-08-12', chartType: 'monthly', area: 'ALL', period: 'ALL'};
 
 test('back pain chart averages check-ins equally and keeps zero separate from missing days', () => {
-    const {buildBackPainChart} = chartModel();
     const result = buildBackPainChart([
         episode('2026-08-12', 'EXTREME'), episode('2026-08-10', 'NONE', null, null),
         episode('2026-08-12', 'MILD'), episode('2026-08-12', 'NONE', null, null)
@@ -37,7 +22,6 @@ test('back pain chart averages check-ins equally and keeps zero separate from mi
 });
 
 test('back pain chart combines exact-area and time filters including explicit no-pain records', () => {
-    const {buildBackPainChart} = chartModel();
     const records = [episode('2026-08-12', 'SEVERE'), episode('2026-08-12', 'MILD', 'UPPER', 'RIGHT'),
         episode('2026-08-12', 'EXTREME', 'LOWER', 'LEFT', 'EVENING'),
         episode('2026-08-12', 'NONE', null, null), episode('2026-08-12', 'MODERATE', 'LOWER', null, null)];
@@ -49,7 +33,6 @@ test('back pain chart combines exact-area and time filters including explicit no
 });
 
 test('back pain chart retains daily ranges and stable All bounds across filters', () => {
-    const {buildBackPainChart} = chartModel();
     const records = [episode('2026-08-13', 'EXTREME'), episode('2025-01-01', 'MILD'), episode('2026-05-12', 'NONE', null, null)];
     const month = buildBackPainChart(records, selection);
     expect(month.rows[0].date).toBe('2026-05-12');
@@ -64,7 +47,6 @@ test('back pain chart retains daily ranges and stable All bounds across filters'
 });
 
 test('back pain chart aligns actual previous-year dates and preserves baseline-only data', () => {
-    const {buildBackPainChart} = chartModel();
     const result = buildBackPainChart([episode('2025-08-12', 'MODERATE')], selection);
     expect(result.hasData).toBe(true);
     expect(result.hasPrevious).toBe(true);

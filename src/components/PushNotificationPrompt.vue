@@ -1,17 +1,19 @@
 <template>
   <div v-if="visible" class="routine-notification-prompt">
     <div>
-      <strong>Enable notifications</strong>
-      <div>Receive daily Mood and Back reminders, weekly Weight and Blood Pressure reminders, routine reminders, 15-minute pause reminders, and notifications when a new app update is available.</div>
+      <strong>{{ $t('Enable notifications') }}</strong>
+      <div>{{ $t('Receive daily Mood and Back reminders, weekly Weight and Blood Pressure reminders, routine reminders, 15-minute pause reminders, and notifications when a new app update is available.') }}</div>
     </div>
     <div class="routine-notification-prompt-actions action-group">
-      <Button label="Enable" icon="pi pi-bell" class="p-button-sm" @click="enable" :loading="loading" :disabled="loading" />
-      <Button label="Not now" class="p-button-sm p-button-text p-button-secondary" @click="dismiss" :disabled="loading" />
+      <Button :label="$t('Enable')" icon="pi pi-bell" class="p-button-sm" @click="enable" :loading="loading" :disabled="loading" />
+      <Button :label="$t('Not now')" class="p-button-sm p-button-text p-button-secondary" @click="dismiss" :disabled="loading" />
     </div>
   </div>
 </template>
 
 <script>
+import {t as i18nText} from '../i18n/language.js';
+
 import pushNotificationService from '../services/PushNotificationService';
 
 export default {
@@ -44,11 +46,11 @@ export default {
       try {
         this.status = await pushNotificationService.enable();
         if (this.status.enabled) {
-          this.$toast.add({severity: 'success', summary: 'Notifications enabled', life: 3000});
+          this.$toast.add({severity: 'success', summary: i18nText('Notifications enabled'), life: 3000});
         }
       } catch (e) {
         this.$log.error(e);
-        this.$toast.add({severity: 'error', summary: 'Notification failed', detail: e, life: 3000});
+        this.$toast.add({severity: 'error', summary: i18nText('Notification failed'), detail: e, life: 3000});
       } finally {
         this.loading = false;
       }

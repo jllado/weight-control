@@ -1,15 +1,15 @@
 <template>
   <details class="sleep-rating-details">
-    <summary>Why this rating?</summary>
-    <p>One point per criterion across {{ days }} days. Duration goals are two of the four criteria.</p>
-    <ul aria-label="Sleep rating criteria">
+    <summary>{{ $t('Why this rating?') }}</summary>
+    <p>{{ $t('One point per criterion across') }} {{ days }} {{ $t('days. Duration goals are two of the four criteria.') }}</p>
+    <ul :aria-label="$t('Sleep rating criteria')">
       <li v-for="criterion in status.criteria" :key="criterion.key">
         <strong>{{ criterion.label }}</strong>
-        <span>{{ format_value(criterion.value, criterion.unit) }} · Goal {{ criterion.comparison === '>=' ? '≥' : '&lt;' }} {{ format_value(criterion.threshold, criterion.unit, true) }}</span>
-        <span class="criterion-result" :class="criterion.met ? 'criterion-met' : 'criterion-missed'">{{ criterion.met ? 'Met' : 'Not met' }}</span>
+        <span>{{ format_value(criterion.value, criterion.unit) }} {{ $t('· Goal') }} {{ criterion.comparison === '>=' ? '≥' : '&lt;' }} {{ format_value(criterion.threshold, criterion.unit, true) }}</span>
+        <span class="criterion-result" :class="criterion.met ? 'criterion-met' : 'criterion-missed'">{{ criterion.met ? $t('Met') : $t('Not met') }}</span>
       </li>
     </ul>
-    <p>Efficiency is the average of each night’s sleep percentage. Consistency measures how much the midpoint between your recorded local bedtime and wake time varies; lower is more consistent.</p>
+    <p>{{ $t('Efficiency is the average of each night’s sleep percentage. Consistency measures how much the midpoint between your recorded local bedtime and wake time varies; lower is more consistent.') }}</p>
   </details>
 </template>
 

@@ -1,24 +1,23 @@
 <template>
-  <article class="heart-rate-warning" aria-label="Overnight heart rate warning">
-    <h3><i class="pi pi-exclamation-triangle" aria-hidden="true"></i> Overnight heart rate</h3>
+  <article class="heart-rate-warning" :aria-label="$t('Overnight heart rate warning')">
+    <h3><i class="pi pi-exclamation-triangle" aria-hidden="true"></i> {{ $t('Overnight heart rate') }}</h3>
     <section v-for="reason in reasons" :key="reason.code" class="heart-rate-reason">
-      <h4>{{ reason.label }}</h4>
-      <p class="warning-date">Active since {{ date(reason.since) }}</p>
+      <h4>{{ $t(reason.label) }}</h4>
+      <p class="warning-date">{{ $t('Active since') }} {{ date(reason.since) }}</p>
       <ul>
         <li v-for="row in reason.evidence" :key="row.label + row.from">
-          <strong>{{ range(row.from, row.through) }} · {{ bpm(row.bpm) }} bpm</strong>
+          <strong>{{ range(row.from, row.through) }} · {{ bpm(row.bpm) }} {{ $t('bpm') }}</strong>
           <div v-if="reason.code === 'PERSONAL_LIMIT'">
-            Personal alert threshold {{ bpm(row.thresholdBpm) }} bpm, effective {{ date(row.referenceFrom) }}.
+            {{ $t('Personal alert threshold') }} {{ bpm(row.thresholdBpm) }} {{ $t('bpm, effective') }} {{ date(row.referenceFrom) }}.
           </div>
           <div v-else-if="reason.code === 'RECENT_ELEVATION'">
-            Prior median {{ bpm(row.referenceBpm) }} bpm ({{ range(row.referenceFrom, row.referenceThrough) }}).
-            Alert above {{ bpm(row.thresholdBpm) }} bpm.
+            {{ $t('Prior median') }} {{ bpm(row.referenceBpm) }} {{ $t('bpm (') }}{{ range(row.referenceFrom, row.referenceThrough) }}{{ $t('). Alert above') }} {{ bpm(row.thresholdBpm) }} {{ $t('bpm.') }}
           </div>
           <template v-else>
-            <div>{{ row.label }} · {{ row.readings.length }} recorded nights<span v-if="row.thresholdBpm != null"> · alert at {{ bpm(row.thresholdBpm) }} bpm or higher</span></div>
+            <div>{{ $t(row.label) }} · {{ row.readings.length }} {{ $t('recorded nights') }}<span v-if="row.thresholdBpm != null">{{ ' ' + $t('· alert at') }} {{ bpm(row.thresholdBpm) }} {{ $t('bpm or higher') }}</span></div>
             <details>
-              <summary>Nightly readings</summary>
-              <ul><li v-for="night in row.readings" :key="night.date">{{ date(night.date) }} · {{ bpm(night.bpm) }} bpm</li></ul>
+              <summary>{{ $t('Nightly readings') }}</summary>
+              <ul><li v-for="night in row.readings" :key="night.date">{{ date(night.date) }} · {{ bpm(night.bpm) }} {{ $t('bpm') }}</li></ul>
             </details>
           </template>
         </li>
@@ -28,16 +27,16 @@
 </template>
 
 <script>
+import {displayNumber} from '../i18n/format.js';
 import dayjs from 'dayjs';
 
-const rate = new Intl.NumberFormat('en-GB', {maximumFractionDigits: 3});
 
 export default {
   props: {reasons: {type: Array, required: true}},
   methods: {
     date(value) { return dayjs(value).format('DD/MM/YYYY'); },
     range(from, through) { return from === through ? this.date(from) : this.date(from) + ' – ' + this.date(through); },
-    bpm(value) { return rate.format(value); }
+    bpm(value) { return displayNumber(value, {maximumFractionDigits: 3}); }
   }
 };
 </script>

@@ -1,7 +1,7 @@
 <template>
   <div class="decision-outcome-actions">
-    <Button label="WIN" icon="pi pi-check" class="p-button-success decision-outcome-button" :disabled="disabled" @click="$emit('select', 'WIN')" />
-    <Button label="MISS" icon="pi pi-times" class="p-button-danger decision-outcome-button" :disabled="disabled" @click="$emit('select', 'MISS')" />
+    <Button :label="$t('WIN')" icon="pi pi-check" class="p-button-success decision-outcome-button" :disabled="disabled" @click="$emit('select', 'WIN')" />
+    <Button :label="$t('MISS')" icon="pi pi-times" class="p-button-danger decision-outcome-button" :disabled="disabled" @click="$emit('select', 'MISS')" />
   </div>
 </template>
 

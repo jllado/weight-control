@@ -1,25 +1,13 @@
 const {test, expect} = require('@playwright/test');
-const {readFileSync} = require('node:fs');
-const vm = require('node:vm');
+const {backPainTrendDelta, buildBackPainTrends} = require('../../src/model/BackPainTrends.js');
 const {mockBackPainHome} = require('../fixtures/back-pain-chart.cjs');
 const {dashboard, dashboardDailyStatus} = require('../fixtures/dashboard.cjs');
-
-function trendModel() {
-    const context = {dayjs: require('dayjs')};
-    for (const name of ['BackPainEpisode', 'BackPainDaily', 'BackPainTrends']) {
-        const source = readFileSync(require.resolve(`../../src/model/${name}.js`), 'utf8')
-            .replace(/^import .*;$/gm, '').replace('export default class', 'class').replaceAll('export ', '');
-        vm.runInNewContext(source, context);
-    }
-    return context;
-}
 
 function record(date, severity, region = 'LOWER', side = 'LEFT') {
     return {date: new Date(`${date}T00:00:00Z`), severity, region, side};
 }
 
 test('back trends weight observed days equally and compare exact inclusive windows', () => {
-    const {buildBackPainTrends} = trendModel();
     const result = buildBackPainTrends([
         record('2026-08-12', 'EXTREME'), record('2026-08-12', 'NONE', null, null),
         record('2026-08-12', 'MODERATE'), record('2026-07-14', 'MILD'),
@@ -31,7 +19,6 @@ test('back trends weight observed days equally and compare exact inclusive windo
 });
 
 test('back trends include global zero days and only currently painful exact areas in stable order', () => {
-    const {buildBackPainTrends} = trendModel();
     const result = buildBackPainTrends([
         record('2026-08-12', 'SEVERE'), record('2026-08-11', 'MILD', 'UPPER', 'RIGHT'),
         record('2026-08-10', 'NONE', null, null), record('2026-08-09', 'EXTREME', 'MIDDLE', null),
@@ -44,7 +31,6 @@ test('back trends include global zero days and only currently painful exact area
 });
 
 test('back trends preserve missing evidence, explicit zero, Madrid dates and unrounded deltas', () => {
-    const {buildBackPainTrends, backPainTrendDelta} = trendModel();
     expect(buildBackPainTrends([], '2026-08-12').rows).toMatchObject([{value: 'ALL', current: {average: null, days: 0}, delta: null}]);
     expect(buildBackPainTrends([record('2026-08-12', 'NONE')], '2026-08-12').rows).toMatchObject([{value: 'ALL', current: {average: 0, days: 1}, delta: null}]);
     const midnight = {...record('2026-08-11', 'MILD'), date: new Date('2026-08-11T22:30:00Z')};

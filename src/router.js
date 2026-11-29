@@ -1,3 +1,4 @@
+import {appState} from './state';
 import { createWebHistory, createRouter } from "vue-router";
 import Home from "@/components/Home.vue";
 import WeightHistory from "@/components/WeightHistory.vue";
@@ -141,6 +142,11 @@ const routes = [
 const router = createRouter({
     history: createWebHistory(),
     routes,
+});
+
+router.beforeEach(to => {
+    const state = appState();
+    if (state.authenticated && state.user.role === 'TESTER' && to.path !== '/') return '/';
 });
 
 export default router;

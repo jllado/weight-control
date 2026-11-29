@@ -1,18 +1,18 @@
 <template>
-  <Dialog id="fasting-period-form" appendTo="body" header="Fasting Period" v-model:visible="display_modal" :closeOnEscape="false" :closable="false" :modal="true" data-toggle="validator" ref="form">
+  <Dialog id="fasting-period-form" appendTo="body" :header="$t('Fasting Period')" v-model:visible="display_modal" :closeOnEscape="false" :closable="false" :modal="true" data-toggle="validator" ref="form">
     <SaveFields :saving="saving">
     <br>
     <div class="p-flex-row p-pb-5">
       <span class="p-float-label">
         <Calendar inputId="fasting-start-time" v-model="vv.startTime.$model" dateFormat="dd/mm/yy" appendTo="body" :maxDate="max_datetime" :showTime="true" hourFormat="24" :stepMinute="5" />
-        <label for="fasting-start-time">Start</label>
+        <label for="fasting-start-time">{{ $t('Start') }}</label>
       </span>
       <span class="error">{{ vv.startTime?.$errors[0]?.$message }}</span>
     </div>
     <div class="p-flex-row p-pb-5">
       <span class="p-float-label">
         <Calendar inputId="fasting-end-time" v-model="vv.endTime.$model" dateFormat="dd/mm/yy" appendTo="body" :minDate="vv.startTime.$model" :maxDate="max_datetime" :showTime="true" hourFormat="24" :stepMinute="5" />
-        <label for="fasting-end-time">End</label>
+        <label for="fasting-end-time">{{ $t('End') }}</label>
       </span>
       <span class="error">{{ vv.endTime?.$errors[0]?.$message }}</span>
     </div>
@@ -22,18 +22,20 @@
     <div class="p-flex-row p-pb-5">
       <span class="p-float-label">
         <InputText id="fasting-notes" v-model="vv.notes.$model" />
-        <label for="fasting-notes">Notes (optional)</label>
+        <label for="fasting-notes">{{ $t('Notes (optional)') }}</label>
       </span>
     </div>
     </SaveFields>
     <template #footer>
-      <div class="action-group"><Button :label="saving ? 'Saving…' : 'Save'" :loading="saving" :aria-busy="saving" icon="pi pi-check" @click="save" :disabled="saving" />
-      <Button label="Cancel" :disabled="saving" icon="pi pi-times" @click="close_modal" class="p-button-secondary" />
+      <div class="action-group"><Button :label="saving ? $t('Saving…') : $t('Save')" :loading="saving" :aria-busy="saving" icon="pi pi-check" @click="save" :disabled="saving" />
+      <Button :label="$t('Cancel')" :disabled="saving" icon="pi pi-times" @click="close_modal" class="p-button-secondary" />
     </div></template>
   </Dialog>
 </template>
 
 <script>
+import {t as i18nText} from '../i18n/language.js';
+
 import {reactive} from 'vue';
 import {useVuelidate} from '@vuelidate/core';
 import {required} from '@vuelidate/validators';
@@ -68,10 +70,10 @@ export default {
         return null;
       }
       if (this.vv.startTime.$model >= this.vv.endTime.$model) {
-        return 'Fasting period end must be after the start';
+        return i18nText('Fasting period end must be after the start');
       }
       if (this.vv.endTime.$model > this.max_datetime) {
-        return 'Fasting period end cannot be in the future';
+        return i18nText('Fasting period end cannot be in the future');
       }
       return null;
     }
@@ -120,11 +122,11 @@ export default {
         try {
           await service.save(period.toObject());
           this.$emit('onSave');
-          this.$toast.add({severity: 'success', summary: 'Fasting period saved', life: 3000});
+          this.$toast.add({severity: 'success', summary: i18nText('Fasting period saved'), life: 3000});
           this.close_modal();
         } catch (error) {
           this.$log.error(error);
-          this.$toast.add({severity: 'error', summary: 'Failed', detail: error, life: 3000});
+          this.$toast.add({severity: 'error', summary: i18nText('Failed'), detail: error, life: 3000});
         }
       } finally {
         this.saving = false;

@@ -1,88 +1,90 @@
 <template>
   <TabView ref="nutritionTabs" class="nutrition-tabs" scrollable :activeIndex="active_tab" @tab-change="change_tab">
-    <p v-if="refresh_error" role="alert">{{ refresh_error }} <Button label="Retry" class="p-button-text" @click="load_all" /></p>
-    <TabPanel header="Daily summaries">
+    <p v-if="refresh_error" role="alert">{{ refresh_error }} <Button :label="$t('Retry')" class="p-button-text" @click="load_all" /></p>
+    <TabPanel :header="$t('Daily summaries')">
       <DataTable :value="daily_summaries" :paginator="true" :rows="10" :loading="state.loading" responsiveLayout="scroll"
                  paginatorTemplate="CurrentPageReport FirstPageLink PrevPageLink PageLinks NextPageLink LastPageLink RowsPerPageDropdown"
-                 currentPageReportTemplate="{first} to {last} of {totalRecords}">
-        <Column header="Date" headerStyle="width: 111px">
+                 :currentPageReportTemplate="$t('{first} to {last} of {totalRecords}')">
+        <Column :header="$t('Date')" headerStyle="width: 111px">
           <template #body="row">{{ row.data.dateFormat }}</template>
         </Column>
-        <Column header="Calories"><template #body="row">{{ format_nutrition_value(row.data.calories) }} kcal</template></Column>
-        <Column header="Protein"><template #body="row">{{ format_macro(row.data.proteinGrams, row.data, 4) }}</template></Column>
-        <Column header="Carbohydrates"><template #body="row">{{ format_macro(row.data.carbohydrateGrams, row.data, 4) }}</template></Column>
-        <Column header="Fat"><template #body="row">{{ format_macro(row.data.fatGrams, row.data, 9) }}</template></Column>
-        <Column header="Nutrients" headerStyle="min-width: 19rem" bodyStyle="min-width: 19rem"><template #body="row"><NutrientSummary :summary="row.data.nutrients" :meals="mealsByDate[row.data.dateFormat] || []" /></template></Column>
-        <Column header="Macros"><template #body="row">{{ row.data.macrosComplete ? 'Complete' : 'Incomplete' }}</template></Column>
+        <Column :header="$t('Calories')"><template #body="row">{{ format_nutrition_value(row.data.calories) }} kcal</template></Column>
+        <Column :header="$t('Protein')"><template #body="row">{{ format_macro(row.data.proteinGrams, row.data, 4) }}</template></Column>
+        <Column :header="$t('Carbohydrates')"><template #body="row">{{ format_macro(row.data.carbohydrateGrams, row.data, 4) }}</template></Column>
+        <Column :header="$t('Fat')"><template #body="row">{{ format_macro(row.data.fatGrams, row.data, 9) }}</template></Column>
+        <Column :header="$t('Nutrients')" headerStyle="min-width: 19rem" bodyStyle="min-width: 19rem"><template #body="row"><NutrientSummary :summary="row.data.nutrients" :meals="mealsByDate[row.data.dateFormat] || []" /></template></Column>
+        <Column :header="$t('Macros')"><template #body="row">{{ row.data.macrosComplete ? $t('Complete') : $t('Incomplete') }}</template></Column>
       </DataTable>
     </TabPanel>
-    <TabPanel header="Meals">
+    <TabPanel :header="$t('Meals')">
       <DataTable :value="meals" :paginator="true" :rows="10" :loading="state.loading" responsiveLayout="scroll"
                  paginatorTemplate="CurrentPageReport FirstPageLink PrevPageLink PageLinks NextPageLink LastPageLink RowsPerPageDropdown"
-                 currentPageReportTemplate="{first} to {last} of {totalRecords}">
+                 :currentPageReportTemplate="$t('{first} to {last} of {totalRecords}')">
         <template #header>
-          <div class="table-header">Meals<CreateMeal :meals="meals" :fasting_periods="fasting_periods" @onSave="load_meals" /></div>
+          <div class="table-header">{{ $t('Meals') }}<CreateMeal :meals="meals" :fasting_periods="fasting_periods" @onSave="load_meals" /></div>
         </template>
-        <Column header="Date" headerStyle="width: 111px"><template #body="row">{{ row.data.dateFormat }}</template></Column>
-        <Column header="Meal"><template #body="row">{{ row.data.label() }}</template></Column>
-        <Column header="Start time"><template #body="row">{{ row.data.mealTimeFormat() }}</template></Column>
-        <Column header="Duration"><template #body="row">{{ row.data.durationMinutes == null ? '—' : `${row.data.durationMinutes} min` }}</template></Column>
-        <Column header="Calories"><template #body="row">{{ format_nutrition_value(row.data.calories) }} kcal</template></Column>
-        <Column header="Rating"><template #body="row"><MealRating :meal="row.data" empty-label="—" /></template></Column>
-        <Column header="Protein"><template #body="row">{{ format_macro(row.data.proteinGrams, row.data, 4) }}</template></Column>
-        <Column header="Carbohydrates"><template #body="row">{{ format_macro(row.data.carbohydrateGrams, row.data, 4) }}</template></Column>
-        <Column header="Fat"><template #body="row">{{ format_macro(row.data.fatGrams, row.data, 9) }}</template></Column>
-        <Column header="Foods"><template #body="row"><div v-for="dish in row.data.dishes" :key="dish.id">{{ dish.name }} · {{ dish.calories }} kcal</div><span v-if="!row.data.dishes.length">—</span></template></Column>
-        <Column header="Source"><template #body="row">{{ row.data.sourceLabel() }}</template></Column>
-        <Column header="Notes"><template #body="row">{{ row.data.notes || '—' }}</template></Column>
+        <Column :header="$t('Date')" headerStyle="width: 111px"><template #body="row">{{ row.data.dateFormat }}</template></Column>
+        <Column :header="$t('Meal')"><template #body="row">{{ row.data.label() }}</template></Column>
+        <Column :header="$t('Start time')"><template #body="row">{{ row.data.mealTimeFormat() }}</template></Column>
+        <Column :header="$t('Duration')"><template #body="row">{{ row.data.durationMinutes == null ? '—' : $t('{0} min', row.data.durationMinutes) }}</template></Column>
+        <Column :header="$t('Calories')"><template #body="row">{{ format_nutrition_value(row.data.calories) }} kcal</template></Column>
+        <Column :header="$t('Rating')"><template #body="row"><MealRating :meal="row.data" empty-label="—" /></template></Column>
+        <Column :header="$t('Protein')"><template #body="row">{{ format_macro(row.data.proteinGrams, row.data, 4) }}</template></Column>
+        <Column :header="$t('Carbohydrates')"><template #body="row">{{ format_macro(row.data.carbohydrateGrams, row.data, 4) }}</template></Column>
+        <Column :header="$t('Fat')"><template #body="row">{{ format_macro(row.data.fatGrams, row.data, 9) }}</template></Column>
+        <Column :header="$t('Foods')"><template #body="row"><div v-for="dish in row.data.dishes" :key="dish.id">{{ dish.name }} · {{ dish.calories }} kcal</div><span v-if="!row.data.dishes.length">—</span></template></Column>
+        <Column :header="$t('Source')"><template #body="row">{{ row.data.sourceLabel() }}</template></Column>
+        <Column :header="$t('Notes')"><template #body="row">{{ row.data.notes || '—' }}</template></Column>
         <Column headerStyle="width: 100px">
           <template #body="row">
             <div class="nutrition-row-actions action-group action-group--compact">
-              <CompactAction icon="pi pi-pencil" aria-label="Edit meal" @click="edit_meal(row.data)" />
-              <CompactAction icon="pi pi-trash" aria-label="Delete meal" :action="() => remove_meal(row.data)" busyLabel="Deleting…" destructive />
+              <CompactAction icon="pi pi-pencil" :aria-label="$t('Edit meal')" @click="edit_meal(row.data)" />
+              <CompactAction icon="pi pi-trash" :aria-label="$t('Delete meal')" :action="() => remove_meal(row.data)" :busyLabel="$t('Deleting…')" destructive />
             </div>
           </template>
         </Column>
       </DataTable>
     </TabPanel>
-    <TabPanel header="Fasting periods">
+    <TabPanel :header="$t('Fasting periods')">
       <DataTable :value="automatic_fasting_periods" :paginator="true" :rows="10" :loading="state.loading" responsiveLayout="scroll"
                  paginatorTemplate="CurrentPageReport FirstPageLink PrevPageLink PageLinks NextPageLink LastPageLink RowsPerPageDropdown"
-                 currentPageReportTemplate="{first} to {last} of {totalRecords}">
+                 :currentPageReportTemplate="$t('{first} to {last} of {totalRecords}')">
         <template #header>
-          <div class="table-header">Automatically calculated fasting periods</div>
+          <div class="table-header">{{ $t('Automatically calculated fasting periods') }}</div>
         </template>
-        <Column header="Start"><template #body="row">{{ row.data.startTimeFormat }}</template></Column>
-        <Column header="End"><template #body="row">{{ row.data.endTimeFormat }}</template></Column>
-        <Column header="Duration"><template #body="row">{{ row.data.durationFormat(now) }}</template></Column>
+        <Column :header="$t('Start')"><template #body="row">{{ row.data.startTimeFormat }}</template></Column>
+        <Column :header="$t('End')"><template #body="row">{{ row.data.endTimeFormat }}</template></Column>
+        <Column :header="$t('Duration')"><template #body="row">{{ row.data.durationFormat(now) }}</template></Column>
       </DataTable>
       <DataTable :value="manual_fasting_periods" :paginator="true" :rows="10" :loading="state.loading" responsiveLayout="scroll"
                  paginatorTemplate="CurrentPageReport FirstPageLink PrevPageLink PageLinks NextPageLink LastPageLink RowsPerPageDropdown"
-                 currentPageReportTemplate="{first} to {last} of {totalRecords}">
+                 :currentPageReportTemplate="$t('{first} to {last} of {totalRecords}')">
         <template #header>
-          <div class="table-header">Manual fasting periods<CreateFastingPeriod @onSave="load_fasting_periods" /></div>
+          <div class="table-header">{{ $t('Manual fasting periods') }}<CreateFastingPeriod @onSave="load_fasting_periods" /></div>
         </template>
-        <Column header="Start"><template #body="row">{{ row.data.startTimeFormat }}</template></Column>
-        <Column header="End"><template #body="row">{{ row.data.endTimeFormat }}</template></Column>
-        <Column header="Duration"><template #body="row">{{ row.data.durationFormat(now) }}</template></Column>
-        <Column header="Notes"><template #body="row">{{ row.data.notes || '—' }}</template></Column>
+        <Column :header="$t('Start')"><template #body="row">{{ row.data.startTimeFormat }}</template></Column>
+        <Column :header="$t('End')"><template #body="row">{{ row.data.endTimeFormat }}</template></Column>
+        <Column :header="$t('Duration')"><template #body="row">{{ row.data.durationFormat(now) }}</template></Column>
+        <Column :header="$t('Notes')"><template #body="row">{{ row.data.notes || '—' }}</template></Column>
         <Column headerStyle="width: 100px">
           <template #body="row">
             <div class="nutrition-row-actions action-group action-group--compact">
-              <CompactAction icon="pi pi-pencil" aria-label="Edit fasting period" @click="edit_fasting_period(row.data)" />
-              <CompactAction icon="pi pi-trash" aria-label="Delete fasting period" :action="() => remove_fasting_period(row.data)" busyLabel="Deleting…" destructive />
+              <CompactAction icon="pi pi-pencil" :aria-label="$t('Edit fasting period')" @click="edit_fasting_period(row.data)" />
+              <CompactAction icon="pi pi-trash" :aria-label="$t('Delete fasting period')" :action="() => remove_fasting_period(row.data)" :busyLabel="$t('Deleting…')" destructive />
             </div>
           </template>
         </Column>
       </DataTable>
     </TabPanel>
-    <TabPanel header="Dishes"><DishRecipeList v-if="active_tab === 3" /></TabPanel>
-    <TabPanel header="Foods"><FoodList v-if="active_tab === 4" /></TabPanel>
+    <TabPanel :header="$t('Dishes')"><DishRecipeList v-if="active_tab === 3" /></TabPanel>
+    <TabPanel :header="$t('Foods')"><FoodList v-if="active_tab === 4" /></TabPanel>
   </TabView>
   <FastingPeriodForm @onSave="load_fasting_periods" @onClose="close_fasting_period_edit" v-model:show="display_fasting_period_modal" :fasting_period="fasting_period" />
 </template>
 
 <script>
+import {t as i18nText} from '../i18n/language.js';
+
 import NutrientSummary from './NutrientSummary.vue';
 import FoodList from './FoodList.vue';
 import DishRecipeList from './DishRecipeList.vue';
@@ -153,7 +155,7 @@ export default {
           nutritionService.get_daily_summaries(), mealService.get_all(), fastingPeriodService.get_all()
         ]);
       } catch (error) {
-        this.refresh_error = 'Unable to refresh entries. ' + error.message;
+        this.refresh_error = i18nText('Unable to refresh entries. ') + error.message;
       } finally {
         this.state.loading = false;
       }
@@ -164,7 +166,7 @@ export default {
       try {
         [this.daily_summaries, this.meals, this.fasting_periods] = await Promise.all([nutritionService.get_daily_summaries(), mealService.get_all(), fastingPeriodService.get_all()]);
       } catch (error) {
-        this.refresh_error = 'Unable to refresh entries. ' + error.message;
+        this.refresh_error = i18nText('Unable to refresh entries. ') + error.message;
       } finally {
         this.state.loading = false;
       }
@@ -175,13 +177,13 @@ export default {
       try {
         this.fasting_periods = await fastingPeriodService.get_all();
       } catch (error) {
-        this.refresh_error = 'Unable to refresh entries. ' + error.message;
+        this.refresh_error = i18nText('Unable to refresh entries. ') + error.message;
       } finally {
         this.state.loading = false;
       }
     },
     async remove_meal(meal) {
-      if (!confirm('Are you sure you want to delete this meal?')) {
+      if (!confirm(i18nText('Are you sure you want to delete this meal?'))) {
         return;
       }
       try {
@@ -192,7 +194,7 @@ export default {
       }
     },
     async remove_fasting_period(period) {
-      if (!confirm('Are you sure you want to delete this fasting period?')) {
+      if (!confirm(i18nText('Are you sure you want to delete this fasting period?'))) {
         return;
       }
       try {
@@ -226,7 +228,7 @@ export default {
     },
     handle_error(error) {
       this.$log.error(error);
-      this.$toast.add({severity: 'error', summary: 'Failed', detail: error, life: 3000});
+      this.$toast.add({severity: 'error', summary: i18nText('Failed'), detail: error, life: 3000});
     }
   }
 };

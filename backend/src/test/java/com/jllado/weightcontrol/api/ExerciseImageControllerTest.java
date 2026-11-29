@@ -41,17 +41,17 @@ class ExerciseImageControllerTest {
 
     @Test void returnsImageBytesAndOnlyPublicMetadata() throws Exception {
         when(images.load(1L)).thenReturn(new ByteArrayResource(new byte[]{1, 2, 3}));
-        mvc.perform(get("/api/workout-exercises/1/image").with(user("owner")))
+        mvc.perform(get("/api/workout-exercises/1/image").with(user("owner").roles("OWNER")))
             .andExpect(status().isOk()).andExpect(content().contentType("image/jpeg"))
             .andExpect(header().string("Cache-Control", "no-store")).andExpect(content().bytes(new byte[]{1, 2, 3}));
         Exercise exercise = new Exercise(); exercise.setId(1L); exercise.setCustomImagePath("exercise-images/1/new.jpg");
         when(images.replace(eq(1L), any())).thenReturn(exercise);
-        mvc.perform(multipart("/api/workout-exercises/1/image").file(new MockMultipartFile("file", new byte[]{1})).with(user("owner")))
+        mvc.perform(multipart("/api/workout-exercises/1/image").file(new MockMultipartFile("file", new byte[]{1})).with(user("owner").roles("OWNER")))
             .andExpect(status().isOk()).andExpect(jsonPath("$.imageUrl").value("/api/workout-exercises/1/image?v=new.jpg"))
             .andExpect(jsonPath("$.hasCustomImage").value(true)).andExpect(jsonPath("$.customImagePath").doesNotExist());
         exercise.setCustomImagePath(null); exercise.setBuiltInImageKey("push-up");
         when(images.remove(1L)).thenReturn(exercise);
-        mvc.perform(delete("/api/workout-exercises/1/image").with(user("owner")))
+        mvc.perform(delete("/api/workout-exercises/1/image").with(user("owner").roles("OWNER")))
             .andExpect(status().isOk()).andExpect(jsonPath("$.hasCustomImage").value(false))
             .andExpect(jsonPath("$.builtInImageKey").doesNotExist());
     }

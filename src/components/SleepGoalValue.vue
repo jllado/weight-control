@@ -1,5 +1,5 @@
 <template>
-  <span v-if="goal_met === null">Not recorded</span>
+  <span v-if="goal_met === null">{{ $t('Not recorded') }}</span>
   <span v-else class="sleep-goal-result" :class="goal_met ? 'sleep-goal-met' : 'sleep-goal-missed'">{{ value }}<template v-if="deficit">{{ ' ' }}<span role="note" :aria-label="deficit_label">{{ deficit }}</span></template></span>
 </template>
 

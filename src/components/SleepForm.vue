@@ -1,54 +1,54 @@
 <template>
-  <Dialog id="sleep-form" appendTo="body" header="Sleep" v-model:visible="display_modal" :closeOnEscape="false" :closable="false" :modal="true" data-toggle="validator" ref="form">
+  <Dialog id="sleep-form" appendTo="body" :header="$t('Sleep')" v-model:visible="display_modal" :closeOnEscape="false" :closable="false" :modal="true" data-toggle="validator" ref="form">
     <SaveFields :saving="saving">
     <br>
     <div v-if="!fixed_date" class="p-flex-row p-pb-5">
       <span class="p-float-label">
         <Calendar :modelValue="vv.date.$model" @update:modelValue="setDate" dateFormat="dd/mm/yy" appendTo="body" :maxDate="max_date" />
-        <label>Date</label>
+        <label>{{ $t('Date') }}</label>
       </span>
       <span class="error">{{ vv.date?.$errors[0]?.$message }}</span>
     </div>
     <div class="p-flex-row p-pb-5">
       <span class="p-float-label">
-        <LocalDateTimeInput inputId="sleep-bedtime-start" label="Bedtime Start" :modelValue="vv.bedtimeStart.$model" @update:modelValue="setBedtimeStart" :max="bedtime_max_datetime" />
-        <label for="sleep-bedtime-start-date">Bedtime Start</label>
+        <LocalDateTimeInput inputId="sleep-bedtime-start" :label="$t('Bedtime Start')" :modelValue="vv.bedtimeStart.$model" @update:modelValue="setBedtimeStart" :max="bedtime_max_datetime" />
+        <label for="sleep-bedtime-start-date">{{ $t('Bedtime Start') }}</label>
       </span>
       <span class="error">{{ vv.bedtimeStart?.$errors[0]?.$message }}</span>
     </div>
     <div class="p-flex-row p-pb-5">
       <span class="p-float-label">
-        <LocalDateTimeInput inputId="sleep-bedtime-end" label="Bedtime End" :modelValue="vv.bedtimeEnd.$model" @update:modelValue="setBedtimeEnd" :min="bedtime_end_min_datetime" :max="bedtime_max_datetime" />
-        <label for="sleep-bedtime-end-date">Bedtime End</label>
+        <LocalDateTimeInput inputId="sleep-bedtime-end" :label="$t('Bedtime End')" :modelValue="vv.bedtimeEnd.$model" @update:modelValue="setBedtimeEnd" :min="bedtime_end_min_datetime" :max="bedtime_max_datetime" />
+        <label for="sleep-bedtime-end-date">{{ $t('Bedtime End') }}</label>
       </span>
       <span class="error">{{ vv.bedtimeEnd?.$errors[0]?.$message }}</span>
     </div>
     <div class="p-flex-row p-pb-5">
       <span class="p-float-label">
         <Calendar id="deepSleepDuration" :modelValue="vv.deepSleepDuration.$model" @update:modelValue="value => setDuration('deepSleepDuration', value)" appendTo="body" :timeOnly="true" hourFormat="24" :stepMinute="5" />
-        <label for="deepSleepDuration">Deep Sleep</label>
+        <label for="deepSleepDuration">{{ $t('Deep Sleep') }}</label>
       </span>
       <span class="error">{{ vv.deepSleepDuration?.$errors[0]?.$message }}</span>
     </div>
     <div class="p-flex-row p-pb-5">
       <span class="p-float-label">
         <Calendar id="remSleepDuration" :modelValue="vv.remSleepDuration.$model" @update:modelValue="value => setDuration('remSleepDuration', value)" appendTo="body" :timeOnly="true" hourFormat="24" :stepMinute="5" />
-        <label for="remSleepDuration">REM Sleep</label>
+        <label for="remSleepDuration">{{ $t('REM Sleep') }}</label>
       </span>
       <span class="error">{{ vv.remSleepDuration?.$errors[0]?.$message }}</span>
     </div>
     <div class="p-flex-row p-pb-5">
       <span class="p-float-label">
         <Calendar id="awakeTime" :modelValue="vv.awakeTime.$model" @update:modelValue="value => setDuration('awakeTime', value)" appendTo="body" :timeOnly="true" hourFormat="24" :stepMinute="5" />
-        <label for="awakeTime">Awake Time</label>
+        <label for="awakeTime">{{ $t('Awake Time') }}</label>
       </span>
       <span class="error">{{ vv.awakeTime?.$errors[0]?.$message }}</span>
     </div>
     <div class="p-flex-row p-pb-5">
       <div class="sleep-derived-panel">
-        <div><strong>Time in bed:</strong> {{ formatDurationClock(time_in_bed_seconds) }}</div>
-        <div><strong>Total sleep:</strong> {{ formatDurationClock(total_sleep_seconds) }}</div>
-        <div><strong>Light sleep:</strong> {{ formatDurationClock(light_sleep_seconds) }}</div>
+        <div><strong>{{ $t('Time in bed:') }}</strong> {{ formatDurationClock(time_in_bed_seconds) }}</div>
+        <div><strong>{{ $t('Total sleep:') }}</strong> {{ formatDurationClock(total_sleep_seconds) }}</div>
+        <div><strong>{{ $t('Light sleep:') }}</strong> {{ formatDurationClock(light_sleep_seconds) }}</div>
       </div>
     </div>
     <div class="p-flex-row p-pb-5" v-if="bedtime_error">
@@ -62,27 +62,29 @@
     </div>
     <div class="p-flex-row p-pb-5">
       <span class="p-float-label">
-        <InputNumber id="averageHeartRate" v-model="vv.averageHeartRate.$model" mode="decimal" :min="0" :minFractionDigits="0" :maxFractionDigits="2" />
-        <label for="averageHeartRate">Average Heart Rate</label>
+        <InputNumber :locale="$displayLocale()" id="averageHeartRate" v-model="vv.averageHeartRate.$model" mode="decimal" :min="0" :minFractionDigits="0" :maxFractionDigits="2" />
+        <label for="averageHeartRate">{{ $t('Average Heart Rate') }}</label>
       </span>
       <span class="error">{{ vv.averageHeartRate?.$errors[0]?.$message }}</span>
     </div>
     <div class="p-flex-row p-pb-5">
       <span class="p-float-label">
-        <InputNumber id="averageHrv" v-model="vv.averageHrv.$model" mode="decimal" :min="0" :minFractionDigits="0" :maxFractionDigits="0" />
-        <label for="averageHrv">Average HRV</label>
+        <InputNumber :locale="$displayLocale()" id="averageHrv" v-model="vv.averageHrv.$model" mode="decimal" :min="0" :minFractionDigits="0" :maxFractionDigits="0" />
+        <label for="averageHrv">{{ $t('Average HRV') }}</label>
       </span>
       <span class="error">{{ vv.averageHrv?.$errors[0]?.$message }}</span>
     </div>
     </SaveFields>
     <template #footer>
-      <div class="action-group"><Button :label="saving ? 'Saving…' : 'Save'" :loading="saving" :aria-busy="saving" icon="pi pi-check" @click="save" :disabled="saving" />
-      <Button label="Cancel" :disabled="saving" icon="pi pi-times" @click="close_modal" class="p-button-secondary" />
+      <div class="action-group"><Button :label="saving ? $t('Saving…') : $t('Save')" :loading="saving" :aria-busy="saving" icon="pi pi-check" @click="save" :disabled="saving" />
+      <Button :label="$t('Cancel')" :disabled="saving" icon="pi pi-times" @click="close_modal" class="p-button-secondary" />
     </div></template>
   </Dialog>
 </template>
 
 <script>
+import {t as i18nText} from '../i18n/language.js';
+
 import service from '../services/SleepService';
 import { reactive, toRef } from "vue";
 import { useVuelidate } from "@vuelidate/core";
@@ -170,10 +172,10 @@ export default {
         return null;
       }
       if (this.time_in_bed_seconds <= 0) {
-        return 'Bedtime end must be after bedtime start';
+        return i18nText('Bedtime end must be after bedtime start');
       }
       if (this.vv.bedtimeStart.$model > this.bedtime_max_datetime || this.vv.bedtimeEnd.$model > this.bedtime_max_datetime) {
-        return 'Bedtime cannot be after the selected date or in the future';
+        return i18nText('Bedtime cannot be after the selected date or in the future');
       }
       return null;
     },
@@ -182,7 +184,7 @@ export default {
         return null;
       }
       if (this.total_sleep_seconds < 0) {
-        return 'Awake time cannot be greater than time in bed';
+        return i18nText('Awake time cannot be greater than time in bed');
       }
       return null;
     },
@@ -191,7 +193,7 @@ export default {
         return null;
       }
       if (this.light_sleep_seconds < 0) {
-        return 'Deep sleep plus REM sleep cannot be greater than total sleep';
+        return i18nText('Deep sleep plus REM sleep cannot be greater than total sleep');
       }
       return null;
     },
@@ -316,7 +318,7 @@ export default {
         await service.save(sleep.toObject())
             .then(() => {
               this.$emit('onSave');
-              this.$toast.add({severity:'success', summary: 'Sleep saved', life: 3000});
+              this.$toast.add({severity:'success', summary: i18nText('Sleep saved'), life: 3000});
               this.close_modal();
             })
             .catch(e => {
@@ -332,7 +334,7 @@ export default {
     },
     handle_error(e) {
       this.$log.error(e);
-      this.$toast.add({severity:'error', summary: 'Failed', detail: e, life: 3000});
+      this.$toast.add({severity:'error', summary: i18nText('Failed'), detail: e, life: 3000});
     },
     formatDurationClock(seconds) {
       return formatDurationClock(seconds);

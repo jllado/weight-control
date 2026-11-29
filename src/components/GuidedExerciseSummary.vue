@@ -1,11 +1,11 @@
 <template>
-  <article :class="next ? 'guided-next' : 'guided-card'" :aria-label="`${line.exerciseName}, set ${setIndex + 1}`">
-    <p class="guided-step-label">{{ next ? 'Up next' : 'Current' }} · Set {{ setIndex + 1 }} of {{ line.segments.length }}</p>
-    <div class="guided-summary-heading"><ExercisePicture :src="line.imageUrl" :name="line.exerciseName" :description="line.exerciseDescription" /><div class="guided-summary-title"><component :is="next ? 'h3' : 'h2'">{{ line.exerciseName }}</component><Tag v-if="line.supersetGroupId" value="Superset" severity="info" /></div><Button v-if="line.exerciseDescription" label="Details" icon="pi pi-info-circle" class="p-button-text guided-details-button" @click="detailsVisible = true" /></div>
-    <div class="guided-target"><div><small>{{ plannedTarget ? (next ? 'Saved target' : 'Current target') : 'Unplanned work' }}</small><strong>{{ target }}</strong></div><slot name="action" /></div>
+  <article :class="next ? 'guided-next' : 'guided-card'" :aria-label="$t('{0}, set {1}', line.exerciseName, setIndex + 1)">
+    <p class="guided-step-label">{{ next ? $t('Up next') : $t('Current') }} {{ $t('· Set') }} {{ setIndex + 1 }} {{ $t('of') }} {{ line.segments.length }}</p>
+    <div class="guided-summary-heading"><ExercisePicture :src="line.imageUrl" :name="line.exerciseName" :description="line.exerciseDescription" /><div class="guided-summary-title"><component :is="next ? 'h3' : 'h2'">{{ line.exerciseName }}</component><Tag v-if="line.supersetGroupId" value="Superset" severity="info" /></div><Button v-if="line.exerciseDescription" :label="$t('Details')" icon="pi pi-info-circle" class="p-button-text guided-details-button" @click="detailsVisible = true" /></div>
+    <div class="guided-target"><div><small>{{ plannedTarget ? (next ? $t('Saved target') : $t('Current target')) : $t('Unplanned work') }}</small><strong>{{ target }}</strong></div><slot name="action" /></div>
     <slot />
   </article>
-  <Dialog v-model:visible="detailsVisible" header="Exercise details" appendTo="body" :modal="true" :style="{width: 'min(520px, 96vw)'}"><h2>{{ line.exerciseName }}</h2><p class="guided-exercise-type">{{ exerciseTypeLabel(line.exerciseType) }}</p><p>{{ line.exerciseDescription }}</p><template #footer><Button label="Close" @click="detailsVisible = false" /></template></Dialog>
+  <Dialog v-model:visible="detailsVisible" :header="$t('Exercise details')" appendTo="body" :modal="true" :style="{width: 'min(520px, 96vw)'}"><h2>{{ line.exerciseName }}</h2><p class="guided-exercise-type">{{ exerciseTypeLabel(line.exerciseType) }}</p><p>{{ line.exerciseDescription }}</p><template #footer><Button :label="$t('Close')" @click="detailsVisible = false" /></template></Dialog>
 </template>
 <script>
 import ExercisePicture from './ExercisePicture.vue';

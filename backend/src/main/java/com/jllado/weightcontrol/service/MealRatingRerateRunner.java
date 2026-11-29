@@ -1,5 +1,6 @@
 package com.jllado.weightcontrol.service;
 
+import com.jllado.weightcontrol.domain.AccessRole;
 import com.jllado.weightcontrol.repository.UserRepository;
 import java.time.LocalDate;
 import org.springframework.beans.factory.annotation.Value;
@@ -22,7 +23,7 @@ record MealRatingRerateRunner(MealRatingService ratings, UserRepository users,
             case "apply" -> true;
             default -> throw new IllegalArgumentException("Meal rating mode must be dry-run or apply");
         };
-        var owner = users.findByEmail(email).orElseThrow(() -> new IllegalArgumentException("Meal rating owner not found"));
+        var owner = users.findByEmailAndAccessRoleAndAccessRevokedFalse(email, AccessRole.OWNER).orElseThrow(() -> new IllegalArgumentException("Meal rating owner not found"));
         var changes = ratings.rerateDay(owner, date, apply);
         System.out.printf("Meal rating %s for %s on %s: %d eligible%n", mode, email, date, changes.size());
         changes.forEach(change -> System.out.printf("%s  %s -> %s%n", change.time(), change.previous(), change.score()));

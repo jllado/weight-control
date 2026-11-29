@@ -1,13 +1,13 @@
 <template>
   <Panel class="dashboard-actions">
-    <template #header><div class="actions-panel-heading"><strong>{{ readOnly ? 'Current actions' : 'Actions' }} ({{ attempts.length }})</strong><Button :label="readOnly ? 'Manage actions' : 'Manage'" icon="pi pi-list" class="p-button-outlined" @click="$router.push({path: '/actions', query: {date}})" /></div></template>
-    <p class="actions-date">{{ readOnly ? 'Today · ' : '' }}{{ displayDate }}{{ readOnly ? ' (Europe/Madrid)' : '' }} · {{ attempts.filter(row => row.checked).length }}/{{ attempts.length }} checked</p>
-    <p v-if="loading" role="status">Loading actions…</p>
-    <Message v-else-if="error" severity="error" :closable="false">{{ error }} <Button label="Retry" class="p-button-text" @click="load" /></Message>
+    <template #header><div class="actions-panel-heading"><strong>{{ readOnly ? $t('Current actions') : $t('Actions') }} ({{ attempts.length }})</strong><Button :label="readOnly ? $t('Manage actions') : $t('Manage')" icon="pi pi-list" class="p-button-outlined" @click="$router.push({path: '/actions', query: {date}})" /></div></template>
+    <p class="actions-date">{{ readOnly ? $t('Today · ') : '' }}{{ displayDate }}{{ readOnly ? $t(' (Europe/Madrid)') : '' }} · {{ attempts.filter(row => row.checked).length }}/{{ attempts.length }} {{ $t('checked') }}</p>
+    <p v-if="loading" role="status">{{ $t('Loading actions…') }}</p>
+    <Message v-else-if="error" severity="error" :closable="false">{{ error }} <Button :label="$t('Retry')" class="p-button-text" @click="load" /></Message>
     <template v-else>
       <ActionCard v-for="attempt in showAll ? attempts : attempts.slice(0, 3)" :key="attempt.id" :attempt="attempt" :date="date" :readOnly="readOnly" compact @changed="load" />
-      <p v-if="!attempts.length">No active actions. <router-link to="/actions?tab=suggestions">Browse suggestions</router-link></p>
-      <router-link v-if="!showAll && attempts.length > 3" :to="{path: '/actions', query: {date}}">+{{ attempts.length - 3 }} more actions</router-link>
+      <p v-if="!attempts.length">{{ $t('No active actions.') }} <router-link to="/actions?tab=suggestions">{{ $t('Browse suggestions') }}</router-link></p>
+      <router-link v-if="!showAll && attempts.length > 3" :to="{path: '/actions', query: {date}}">+{{ attempts.length - 3 }} {{ $t('more actions') }}</router-link>
     </template>
   </Panel>
 </template>

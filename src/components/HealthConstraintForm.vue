@@ -1,35 +1,35 @@
 <template>
-  <Dialog appendTo="body" header="Health constraint" v-model:visible="displayModal" :closeOnEscape="false" :closable="false" :modal="true">
+  <Dialog appendTo="body" :header="$t('Health constraint')" v-model:visible="displayModal" :closeOnEscape="false" :closable="false" :modal="true">
     <SaveFields :saving="saving">
     <div class="constraint-form">
       <div class="p-field">
-        <label for="health-constraint-type">Type</label>
-        <Dropdown id="health-constraint-type" v-model="vv.type.$model" :options="typeOptions" optionLabel="label" optionValue="value" placeholder="Select type" />
+        <label for="health-constraint-type">{{ $t('Type') }}</label>
+        <Dropdown id="health-constraint-type" v-model="vv.type.$model" :options="typeOptions" optionLabel="label" optionValue="value" :placeholder="$t('Select type')" />
         <span class="error">{{ vv.type?.$errors[0]?.$message }}</span>
       </div>
       <div class="p-field">
-        <label for="health-constraint-title">Title</label>
+        <label for="health-constraint-title">{{ $t('Title') }}</label>
         <InputText id="health-constraint-title" v-model="vv.title.$model" maxlength="255" />
         <span class="error">{{ vv.title?.$errors[0]?.$message }}</span>
       </div>
       <div class="p-field">
-        <label for="health-constraint-details">Details</label>
+        <label for="health-constraint-details">{{ $t('Details') }}</label>
         <textarea id="health-constraint-details" v-model="vv.details.$model" class="p-inputtext p-component constraint-details" rows="5" />
         <span class="error">{{ vv.details?.$errors[0]?.$message }}</span>
       </div>
       <div class="p-field">
-        <label for="health-constraint-source">Source</label>
-        <Dropdown id="health-constraint-source" v-model="vv.source.$model" :options="sourceOptions" optionLabel="label" optionValue="value" placeholder="Select source" />
+        <label for="health-constraint-source">{{ $t('Source') }}</label>
+        <Dropdown id="health-constraint-source" v-model="vv.source.$model" :options="sourceOptions" optionLabel="label" optionValue="value" :placeholder="$t('Select source')" />
         <span class="error">{{ vv.source?.$errors[0]?.$message }}</span>
       </div>
       <div class="constraint-dates">
         <div class="p-field">
-          <label for="health-constraint-start-date">Start date</label>
+          <label for="health-constraint-start-date">{{ $t('Start date') }}</label>
           <Calendar inputId="health-constraint-start-date" v-model="vv.startDate.$model" dateFormat="dd/mm/yy" appendTo="body" />
           <span class="error">{{ vv.startDate?.$errors[0]?.$message }}</span>
         </div>
         <div class="p-field">
-          <label for="health-constraint-end-date">End date (optional)</label>
+          <label for="health-constraint-end-date">{{ $t('End date (optional)') }}</label>
           <Calendar inputId="health-constraint-end-date" v-model="vv.endDate.$model" dateFormat="dd/mm/yy" appendTo="body" showButtonBar />
           <span class="error">{{ dateError }}</span>
         </div>
@@ -37,13 +37,15 @@
     </div>
     </SaveFields>
     <template #footer>
-      <div class="action-group"><Button :label="saving ? 'Saving…' : 'Save'" icon="pi pi-check" @click="save" :loading="saving" :aria-busy="saving" :disabled="saving" />
-      <Button label="Cancel" :disabled="saving" icon="pi pi-times" @click="close" class="p-button-secondary" />
+      <div class="action-group"><Button :label="saving ? $t('Saving…') : $t('Save')" icon="pi pi-check" @click="save" :loading="saving" :aria-busy="saving" :disabled="saving" />
+      <Button :label="$t('Cancel')" :disabled="saving" icon="pi pi-times" @click="close" class="p-button-secondary" />
     </div></template>
   </Dialog>
 </template>
 
 <script>
+import {t as i18nText} from '../i18n/language.js';
+
 import dayjs from 'dayjs';
 import {reactive, toRef} from 'vue';
 import {useVuelidate} from '@vuelidate/core';
@@ -106,7 +108,7 @@ export default {
       if (this.saving) return;
       this.vv.$touch();
       this.dateError = this.vv.endDate.$model && dayjs(this.vv.startDate.$model).isAfter(this.vv.endDate.$model, 'day')
-          ? 'End date must not be before the start date'
+          ? i18nText('End date must not be before the start date')
           : '';
       if (this.vv.$invalid || this.dateError) {
         return;
@@ -124,7 +126,7 @@ export default {
       try {
         await healthConstraintService.save(value);
         this.$emit('onSave');
-        this.$toast.add({severity: 'success', summary: 'Health constraint saved', life: 3000});
+        this.$toast.add({severity: 'success', summary: i18nText('Health constraint saved'), life: 3000});
         this.close();
       } catch (e) {
         this.handleError(e);
@@ -137,7 +139,7 @@ export default {
     },
     handleError(e) {
       this.$log.error(e);
-      this.$toast.add({severity: 'error', summary: 'Failed', detail: e, life: 3000});
+      this.$toast.add({severity: 'error', summary: i18nText('Failed'), detail: e, life: 3000});
     }
   }
 };

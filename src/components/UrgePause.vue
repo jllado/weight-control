@@ -1,43 +1,43 @@
 <template>
-  <Button icon="pi pi-flag" class="p-button-outlined" aria-label="Pause or record" title="Pause or record" aria-haspopup="dialog" @click="openControls" />
-  <Dialog appendTo="body" header="Pause or record" v-model:visible="controlsVisible" :modal="true" :closable="!busy" :closeOnEscape="!busy" :style="{width: 'min(32rem, calc(100vw - 2rem))'}">
+  <Button icon="pi pi-flag" class="p-button-outlined" :aria-label="$t('Pause or record')" :title="$t('Pause or record')" aria-haspopup="dialog" @click="openControls" />
+  <Dialog appendTo="body" :header="$t('Pause or record')" v-model:visible="controlsVisible" :modal="true" :closable="!busy" :closeOnEscape="!busy" :style="{width: 'min(32rem, calc(100vw - 2rem))'}">
     <div class="pause-controls-layout">
       <div class="urge-pause-actions pause-controls-primary">
         <template v-if="pause">
-          <span v-if="!ready" class="urge-pause-countdown" aria-label="Pause time remaining">{{ countdown }}<small v-if="paused"> · Paused</small></span>
-          <Button v-if="ready" label="Check in" :disabled="busy" @click="openCheckIn" />
-          <Button v-else-if="paused" label="Resume timer" icon="pi pi-play" class="p-button-outlined" :disabled="busy" @click="resume" />
-          <Button v-else label="Pause timer" icon="pi pi-pause" class="p-button-outlined" :disabled="busy" @click="pauseTimer" />
-          <Button v-if="pause && !ready" label="Cancel pause" icon="pi pi-times" class="p-button-secondary" :disabled="busy" @click="cancel" />
+          <span v-if="!ready" class="urge-pause-countdown" :aria-label="$t('Pause time remaining')">{{ countdown }}<small v-if="paused">{{ ' ' + $t('· Paused') }}</small></span>
+          <Button v-if="ready" :label="$t('Check in')" :disabled="busy" @click="openCheckIn" />
+          <Button v-else-if="paused" :label="$t('Resume timer')" icon="pi pi-play" class="p-button-outlined" :disabled="busy" @click="resume" />
+          <Button v-else :label="$t('Pause timer')" icon="pi pi-pause" class="p-button-outlined" :disabled="busy" @click="pauseTimer" />
+          <Button v-if="pause && !ready" :label="$t('Cancel pause')" icon="pi pi-times" class="p-button-secondary" :disabled="busy" @click="cancel" />
         </template>
-        <Button v-else label="Wait 15 minutes" icon="pi pi-clock" class="p-button-outlined" :disabled="busy || !loaded" @click="controlsVisible = false; startVisible = true" />
+        <Button v-else :label="$t('Wait 15 minutes')" icon="pi pi-clock" class="p-button-outlined" :disabled="busy || !loaded" @click="controlsVisible = false; startVisible = true" />
       </div>
       <DecisionOutcomeActions :disabled="busy" @select="recordIndependent" />
     </div>
     <div v-if="error" class="urge-pause-error" role="alert">
       <span class="p-error">{{ error }}</span>
-      <Button label="Refresh" class="p-button-text" :disabled="busy" @click="refresh" />
+      <Button :label="$t('Refresh')" class="p-button-text" :disabled="busy" @click="refresh" />
     </div>
   </Dialog>
-  <Dialog appendTo="body" header="Wait 15 minutes" v-model:visible="startVisible" :modal="true" :closable="!busy" :closeOnEscape="!busy" :style="{width: 'min(32rem, calc(100vw - 2rem))'}">
+  <Dialog appendTo="body" :header="$t('Wait 15 minutes')" v-model:visible="startVisible" :modal="true" :closable="!busy" :closeOnEscape="!busy" :style="{width: 'min(32rem, calc(100vw - 2rem))'}">
     <div class="urge-pause-field">
-      <label for="urge-description">What are you craving or tempted to do? (optional)</label>
+      <label for="urge-description">{{ $t('What are you craving or tempted to do? (optional)') }}</label>
       <Textarea id="urge-description" v-model="description" maxlength="500" rows="3" :disabled="busy" aria-describedby="urge-description-help" />
-      <small id="urge-description-help">The Coach can read this to help you reflect on your pauses.</small>
+      <small id="urge-description-help">{{ $t('The Coach can read this to help you reflect on your pauses.') }}</small>
       <small v-if="error" class="p-error" role="alert">{{ error }}</small>
     </div>
     <template #footer>
-      <div class="action-group"><Button label="Start" icon="pi pi-clock" :loading="busy" :disabled="busy" @click="start" />
-      <Button label="Cancel" class="p-button-secondary" :disabled="busy" @click="startVisible = false" />
+      <div class="action-group"><Button :label="$t('Start')" icon="pi pi-clock" :loading="busy" :disabled="busy" @click="start" />
+      <Button :label="$t('Cancel')" class="p-button-secondary" :disabled="busy" @click="startVisible = false" />
     </div></template>
   </Dialog>
-  <Dialog appendTo="body" header="15 minutes are up" v-model:visible="checkInVisible" :modal="true" :closable="!busy" :closeOnEscape="!busy" :style="{width: 'min(32rem, calc(100vw - 2rem))'}">
+  <Dialog appendTo="body" :header="$t('15 minutes are up')" v-model:visible="checkInVisible" :modal="true" :closable="!busy" :closeOnEscape="!busy" :style="{width: 'min(32rem, calc(100vw - 2rem))'}">
     <template v-if="pause">
       <p class="urge-pause-description">{{ pause.description }}</p>
-      <p>Do you still want to do it?</p>
+      <p>{{ $t('Do you still want to do it?') }}</p>
       <div class="urge-pause-actions action-group">
-        <ActionButton label="Not anymore" busyLabel="Recording WIN…" :class="pause.answer === 'NOT_ANYMORE' ? '' : 'p-button-outlined'" :aria-pressed="pause.answer === 'NOT_ANYMORE'" :disabled="busy" :action="() => answer('NOT_ANYMORE')" />
-        <ActionButton label="Still want to" :class="pause.answer === 'STILL_WANT' ? '' : 'p-button-outlined'" :aria-pressed="pause.answer === 'STILL_WANT'" :disabled="busy" :action="() => answer('STILL_WANT')" />
+        <ActionButton :label="$t('Not anymore')" :busyLabel="$t('Recording WIN…')" :class="pause.answer === 'NOT_ANYMORE' ? '' : 'p-button-outlined'" :aria-pressed="pause.answer === 'NOT_ANYMORE'" :disabled="busy" :action="() => answer('NOT_ANYMORE')" />
+        <ActionButton :label="$t('Still want to')" :class="pause.answer === 'STILL_WANT' ? '' : 'p-button-outlined'" :aria-pressed="pause.answer === 'STILL_WANT'" :disabled="busy" :action="() => answer('STILL_WANT')" />
       </div>
       <template v-if="pause.answer === 'STILL_WANT'">
         <DecisionOutcomeActions :disabled="busy" @select="record" />
@@ -46,8 +46,8 @@
     </template>
     <template #footer>
       <div class="urge-pause-actions action-group">
-        <ActionButton label="Wait another 15 minutes" icon="pi pi-clock" :disabled="busy" :action="repeat" busyLabel="Saving…" />
-        <ActionButton label="Finish without logging" class="p-button-text" :disabled="busy" :action="finish" busyLabel="Saving…" />
+        <ActionButton :label="$t('Wait another 15 minutes')" icon="pi pi-clock" :disabled="busy" :action="repeat" :busyLabel="$t('Saving…')" />
+        <ActionButton :label="$t('Finish without logging')" class="p-button-text" :disabled="busy" :action="finish" :busyLabel="$t('Saving…')" />
       </div>
     </template>
   </Dialog>
@@ -56,6 +56,8 @@
 </template>
 
 <script>
+import {t as i18nText} from '../i18n/language.js';
+
 import Textarea from 'primevue/textarea';
 import DecisionOutcomeActions from './DecisionOutcomeActions.vue';
 import DecisionOutcomeForm from './DecisionOutcomeForm.vue';
@@ -131,7 +133,7 @@ export default {
         const target = this.$route.query.urgePauseId;
         if (target && this.$route.path !== '/login') {
           if (this.pause && String(this.pause.id) === target && this.ready) openCheckIn = true;
-          else this.$toast.add({severity: 'info', summary: 'This pause is no longer awaiting a check-in.', life: 4000});
+          else this.$toast.add({severity: 'info', summary: i18nText('This pause is no longer awaiting a check-in.'), life: 4000});
           const query = {...this.$route.query};
           delete query.urgePauseId;
           await this.$router.replace({path: this.$route.path, query});
@@ -165,7 +167,7 @@ export default {
         this.apply(response);
         if (response.decisionOutcome) {
           celebrateDecisionResponse(response.decisionOutcome, 'WIN');
-          this.$toast.add({severity: 'success', summary: 'WIN recorded', life: 3000});
+          this.$toast.add({severity: 'success', summary: i18nText('WIN recorded'), life: 3000});
         }
       });
     },

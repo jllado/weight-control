@@ -1,17 +1,19 @@
+
+import {t as i18nText} from '../i18n/language.js';
 import dayjs from 'dayjs';
 
 const MOOD_OPTIONS = [
-    {value: 1, emoji: '😞', label: 'Very Bad'},
-    {value: 2, emoji: '🙁', label: 'Bad'},
-    {value: 3, emoji: '😐', label: 'Neutral'},
-    {value: 4, emoji: '🙂', label: 'Good'},
-    {value: 5, emoji: '😄', label: 'Great'}
+    {value: 1, emoji: '😞', get label() { return i18nText('Very Bad'); }},
+    {value: 2, emoji: '🙁', get label() { return i18nText('Bad'); }},
+    {value: 3, emoji: '😐', get label() { return i18nText('Neutral'); }},
+    {value: 4, emoji: '🙂', get label() { return i18nText('Good'); }},
+    {value: 5, emoji: '😄', get label() { return i18nText('Great'); }}
 ];
 
 const MOOD_PERIOD_OPTIONS = [
-    {value: 'MORNING', label: 'Morning'},
-    {value: 'MIDDAY', label: 'Midday'},
-    {value: 'EVENING', label: 'Evening'}
+    {value: 'MORNING', get label() { return i18nText('Morning'); }},
+    {value: 'MIDDAY', get label() { return i18nText('Midday'); }},
+    {value: 'EVENING', get label() { return i18nText('Evening'); }}
 ];
 
 export default class Mood {

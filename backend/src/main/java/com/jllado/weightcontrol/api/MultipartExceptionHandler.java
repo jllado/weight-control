@@ -1,6 +1,7 @@
 package com.jllado.weightcontrol.api;
 
 import jakarta.servlet.http.HttpServletRequest;
+import com.jllado.weightcontrol.util.DeliveryLanguage;
 import java.time.Instant;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
@@ -24,9 +25,10 @@ public class MultipartExceptionHandler {
     }
 
     private ResponseEntity<Map<String, Object>> error(HttpServletRequest request, HttpStatus status, String message) {
+        var copy = DeliveryLanguage.forLanguage(request.getLocale().getLanguage());
         return ResponseEntity.status(status).contentType(MediaType.APPLICATION_JSON).body(Map.of(
-            "timestamp", Instant.now(), "status", status.value(), "error", status.getReasonPhrase(),
-            "message", message, "path", request.getRequestURI()
+            "timestamp", Instant.now(), "status", status.value(), "error", copy.text(status.getReasonPhrase()),
+            "message", copy.text(message), "path", request.getRequestURI()
         ));
     }
 }

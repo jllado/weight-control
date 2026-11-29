@@ -1,3 +1,5 @@
+
+import {t as i18nText} from '../i18n/language.js';
 export const UserSex = {
     MALE: 'MALE',
     FEMALE: 'FEMALE'
@@ -11,20 +13,20 @@ export const UserFitnessLevel = {
 };
 
 export const userSexOptions = [
-    {label: 'Male', value: UserSex.MALE},
-    {label: 'Female', value: UserSex.FEMALE}
+    {get label() { return i18nText('Male'); }, value: UserSex.MALE},
+    {get label() { return i18nText('Female'); }, value: UserSex.FEMALE}
 ];
 
 export const userFitnessLevelOptions = [
-    {label: 'Sedentary', value: UserFitnessLevel.SEDENTARY},
-    {label: 'Low Active', value: UserFitnessLevel.LOW_ACTIVE},
-    {label: 'Active', value: UserFitnessLevel.ACTIVE},
-    {label: 'Very Active', value: UserFitnessLevel.VERY_ACTIVE}
+    {get label() { return i18nText('Sedentary'); }, value: UserFitnessLevel.SEDENTARY},
+    {get label() { return i18nText('Low Active'); }, value: UserFitnessLevel.LOW_ACTIVE},
+    {get label() { return i18nText('Active'); }, value: UserFitnessLevel.ACTIVE},
+    {get label() { return i18nText('Very Active'); }, value: UserFitnessLevel.VERY_ACTIVE}
 ];
 
 export const medicationOptions = [
-    {label: 'No', value: false},
-    {label: 'Yes', value: true}
+    {get label() { return i18nText('No'); }, value: false},
+    {get label() { return i18nText('Yes'); }, value: true}
 ];
 
 export const typicalCaloriesDays = [
@@ -38,10 +40,10 @@ export const typicalCaloriesDays = [
 ];
 
 export const calorieShortcutOptions = [
-    {key: 'onPlan', label: 'On plan'},
-    {key: 'flexible', label: 'Flexible'},
-    {key: 'offPlan', label: 'Off plan'},
-    {key: 'binge', label: 'Binge'}
+    {key: 'onPlan', get label() { return i18nText('On plan'); }},
+    {key: 'flexible', get label() { return i18nText('Flexible'); }},
+    {key: 'offPlan', get label() { return i18nText('Off plan'); }},
+    {key: 'binge', get label() { return i18nText('Binge'); }}
 ];
 
 function toTypicalCalories(source) {

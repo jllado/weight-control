@@ -49,7 +49,7 @@ class NutritionControllerTest {
             "{\"macros\":{\"proteinGrams\":0}}",
             "{\"macros\":{\"fatPercentage\":100.01}}",
             "{\"macros\":{\"fatPercentage\":0.001}}")) {
-            mvc.perform(put("/api/nutrition/targets").with(user("owner"))
+            mvc.perform(put("/api/nutrition/targets").with(user("owner").roles("OWNER"))
                 .contentType("application/json").content(payload)).andExpect(status().isBadRequest());
         }
         verifyNoInteractions(targets);
@@ -61,7 +61,7 @@ class NutritionControllerTest {
         mvc.perform(put("/api/nutrition/targets").contentType("application/json").content("{}"))
             .andExpect(status().isForbidden());
         for (String value : List.of("0", "-1", "0.001", "100000000")) {
-            mvc.perform(put("/api/nutrition/targets").with(user("owner"))
+            mvc.perform(put("/api/nutrition/targets").with(user("owner").roles("OWNER"))
                 .contentType("application/json").content("{\"vitaminDMicrograms\":" + value + "}"))
                 .andExpect(status().isBadRequest());
         }
@@ -75,14 +75,14 @@ class NutritionControllerTest {
         LocalDate date = LocalDate.of(2026, 8, 12);
         when(currentUser.requireUser()).thenReturn(owner);
         when(targets.settings(owner, date)).thenReturn(new NutrientTargetSettingsResponse(null, new NutrientTargetOverrides(new BigDecimal("20"), null, null)));
-        mvc.perform(get("/api/nutrition/targets?asOf=2026-08-12").with(user("owner")))
+        mvc.perform(get("/api/nutrition/targets?asOf=2026-08-12").with(user("owner").roles("OWNER")))
             .andExpect(status().isOk()).andExpect(jsonPath("$.overrides.vitaminDMicrograms").value(20))
             .andExpect(jsonPath("$.user").doesNotExist());
         when(currentUser.requireUser()).thenReturn(other);
         when(targets.settings(other, date)).thenReturn(new NutrientTargetSettingsResponse(null, new NutrientTargetOverrides(null, null, null)));
-        mvc.perform(get("/api/nutrition/targets?asOf=2026-08-12").with(user("other")))
+        mvc.perform(get("/api/nutrition/targets?asOf=2026-08-12").with(user("other").roles("OWNER")))
             .andExpect(status().isOk()).andExpect(jsonPath("$.overrides.vitaminDMicrograms").isEmpty());
-        mvc.perform(put("/api/nutrition/targets").with(user("other")).contentType("application/json")
+        mvc.perform(put("/api/nutrition/targets").with(user("other").roles("OWNER")).contentType("application/json")
             .content("{\"vitaminDMicrograms\":null,\"omega3Milligrams\":null,\"magnesiumMilligrams\":null}"))
             .andExpect(status().isOk());
         verify(targets).update(eq(other), eq(new NutrientTargetOverrides(null, null, null)), any(LocalDate.class));
@@ -94,11 +94,11 @@ class NutritionControllerTest {
         User owner = new User();
         when(currentUser.requireUser()).thenReturn(owner);
         when(nutrition.findAll(owner)).thenReturn(List.of());
-        mvc.perform(get("/api/nutrition/daily-summaries").with(user("owner"))).andExpect(status().isOk());
+        mvc.perform(get("/api/nutrition/daily-summaries").with(user("owner").roles("OWNER"))).andExpect(status().isOk());
         verify(nutrition).findAll(owner);
-        mvc.perform(get("/api/nutrition/daily-summaries?from=2026-08-01").with(user("owner")))
+        mvc.perform(get("/api/nutrition/daily-summaries?from=2026-08-01").with(user("owner").roles("OWNER")))
             .andExpect(status().isBadRequest());
-        mvc.perform(get("/api/nutrition/daily-summaries?from=2026-08-01&to=2026-08-12").with(user("owner")))
+        mvc.perform(get("/api/nutrition/daily-summaries?from=2026-08-01&to=2026-08-12").with(user("owner").roles("OWNER")))
             .andExpect(status().isOk());
         verify(nutrition).findBetween(owner, LocalDate.of(2026, 8, 1), LocalDate.of(2026, 8, 12));
     }

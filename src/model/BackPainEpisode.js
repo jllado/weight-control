@@ -1,27 +1,29 @@
+
+import {t as i18nText} from '../i18n/language.js';
 import dayjs from 'dayjs';
-import {getMoodPeriodOption} from '@/model/Mood';
+import {getMoodPeriodOption} from './Mood.js';
 
 export const BACK_REGIONS = [
-    {value: 'UPPER', label: 'Upper'},
-    {value: 'MIDDLE', label: 'Middle'},
-    {value: 'LOWER', label: 'Lower'}
+    {value: 'UPPER', get label() { return i18nText('Upper'); }},
+    {value: 'MIDDLE', get label() { return i18nText('Middle'); }},
+    {value: 'LOWER', get label() { return i18nText('Lower'); }}
 ];
 
 export const BACK_SIDES = [
-    {value: 'LEFT', label: 'Left'},
-    {value: 'CENTER', label: 'Center'},
-    {value: 'RIGHT', label: 'Right'}
+    {value: 'LEFT', get label() { return i18nText('Left'); }},
+    {value: 'CENTER', get label() { return i18nText('Center'); }},
+    {value: 'RIGHT', get label() { return i18nText('Right'); }}
 ];
 
 export const BACK_PAIN_SEVERITIES = [
-    {value: 'NONE', label: 'No pain', className: 'perfect', rank: 0},
-    {value: 'MILD', label: 'Mild', className: 'good', rank: 1},
-    {value: 'MODERATE', label: 'Moderate', className: 'normal', rank: 2},
-    {value: 'SEVERE', label: 'Severe', className: 'fail', rank: 3},
-    {value: 'EXTREME', label: 'Extreme', className: 'bad', rank: 4}
+    {value: 'NONE', get label() { return i18nText('No pain'); }, className: 'perfect', rank: 0},
+    {value: 'MILD', get label() { return i18nText('Mild'); }, className: 'good', rank: 1},
+    {value: 'MODERATE', get label() { return i18nText('Moderate'); }, className: 'normal', rank: 2},
+    {value: 'SEVERE', get label() { return i18nText('Severe'); }, className: 'fail', rank: 3},
+    {value: 'EXTREME', get label() { return i18nText('Extreme'); }, className: 'bad', rank: 4}
 ];
 
-const NO_BACK_PAIN = {value: null, label: 'None', className: 'perfect', rank: 0};
+const NO_BACK_PAIN = {value: null, get label() { return i18nText('None'); }, className: 'perfect', rank: 0};
 
 export default class BackPainEpisode {
 
@@ -67,21 +69,21 @@ export function formatBackPainSeverity(value) {
 }
 
 export function formatBackPainPeriod(value) {
-    return value === null ? 'Period not recorded' : getMoodPeriodOption(value).label;
+    return value === null ? i18nText('Period not recorded') : getMoodPeriodOption(value).label;
 }
 
 export function formatBackPainLocation(episode) {
     if (episode.severity === 'NONE') {
-        return 'Not applicable';
+        return i18nText('Not applicable');
     }
     const region = BACK_REGIONS.find(option => option.value === episode.region).label;
     if (!episode.side) {
-        return `${region} — side not recorded`;
+        return i18nText('{0} — side not recorded', region);
     }
     const side = BACK_SIDES.find(option => option.value === episode.side).label;
     return `${region} ${side}`;
 }
 
 export function formatBackPainTime(episode) {
-    return episode.timeFormat || 'Time not recorded';
+    return episode.timeFormat || i18nText('Time not recorded');
 }

@@ -5,6 +5,8 @@
 </template>
 
 <script>
+import {t as i18nText} from '../i18n/language.js';
+
 import LipidPanelForm from '@/components/LipidPanelForm.vue';
 
 export default {
@@ -19,7 +21,7 @@ export default {
       return this.lipid_panel ? 'pi pi-pencil' : 'pi pi-plus';
     },
     button_label() {
-      return this.lipid_panel ? 'Edit' : 'New';
+      return this.lipid_panel ? i18nText('Edit') : i18nText('New');
     }
   },
   data() {

@@ -1,5 +1,5 @@
 <template>
-  <Button icon="pi pi-plus" label="New" @click="create" />
+  <Button icon="pi pi-plus" :label="$t('New')" @click="create" />
   <SicknessForm @onSave="save" @onClose="close_modal" v-model:show="display_modal" />
 </template>
 

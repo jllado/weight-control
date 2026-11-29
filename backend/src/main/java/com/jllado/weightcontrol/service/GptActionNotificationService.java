@@ -1,5 +1,6 @@
 package com.jllado.weightcontrol.service;
 
+import com.jllado.weightcontrol.util.DeliveryLanguage;
 import com.jllado.weightcontrol.domain.User;
 import jakarta.transaction.Transactional;
 import java.util.function.Function;
@@ -41,7 +42,7 @@ public class GptActionNotificationService {
     private void notify(User user, String message, String actionUrl) {
         var notification = CoachActionTiming.time("coachWrite", "notificationRecord", () -> notifications.recordGptAction(user, message, actionUrl));
         CoachActionTiming.time("coachWrite", "eventPublish", () -> {
-            events.publishEvent(new GptActionCompleted(user.getId(), notification.getId(), notification.getTitle(), message, actionUrl, notification.getDeduplicationKey()));
+            events.publishEvent(new GptActionCompleted(user.getId(), notification.getId(), notification.getTitle(), DeliveryLanguage.forLanguage(user.getLanguage()).text(message), actionUrl, notification.getDeduplicationKey()));
             return null;
         });
     }

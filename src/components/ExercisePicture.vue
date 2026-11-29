@@ -1,14 +1,14 @@
 <template>
   <span v-if="src" class="exercise-picture">
-    <button type="button" class="exercise-picture-button" :aria-label="`View picture of ${name}`" @click="visible = true">
-      <img v-if="!failed" :src="src" :alt="`${name} demonstration`" loading="lazy" @error="failed = true" />
-      <span v-else>Picture unavailable</span>
+    <button type="button" class="exercise-picture-button" :aria-label="$t('View picture of {0}', name)" @click="visible = true">
+      <img v-if="!failed" :src="src" :alt="$t('{0} demonstration', name)" loading="lazy" @error="failed = true" />
+      <span v-else>{{ $t('Picture unavailable') }}</span>
     </button>
     <Dialog appendTo="body" v-model:visible="visible" :header="name" :modal="true" :style="{width: 'min(860px, 96vw)'}">
-      <img v-if="!failed" class="exercise-picture-large" :src="src" :alt="`${name} demonstration`" @error="failed = true" />
-      <p v-else role="status">Picture unavailable.</p>
+      <img v-if="!failed" class="exercise-picture-large" :src="src" :alt="$t('{0} demonstration', name)" @error="failed = true" />
+      <p v-else role="status">{{ $t('Picture unavailable.') }}</p>
       <p v-if="description" class="exercise-picture-description">{{ description }}</p>
-      <template #footer><div class="action-group"><Button label="Close" class="p-button-secondary" @click="visible = false" /></div></template>
+      <template #footer><div class="action-group"><Button :label="$t('Close')" class="p-button-secondary" @click="visible = false" /></div></template>
     </Dialog>
   </span>
 </template>

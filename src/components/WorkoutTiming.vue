@@ -1,11 +1,11 @@
 <template>
   <div v-if="workout.startTime || workout.endTime || workout.durationMinutes != null || workout.saunaSession" class="workout-timing">
     <Tag v-if="workout.saunaSession" value="Sauna" class="sauna-tag" />
-    <span v-if="workout.startTime">Start: {{ workout.startTime.slice(0, 5) }}</span>
-    <span v-if="workout.endTime">End: {{ formatEndTime(workout.endTime) }}</span>
-    <span v-if="workout.durationMinutes != null">Duration: {{ workout.durationMinutes }} min</span>
+    <span v-if="workout.startTime">{{ $t('Start:') }} {{ workout.startTime.slice(0, 5) }}</span>
+    <span v-if="workout.endTime">{{ $t('End:') }} {{ formatEndTime(workout.endTime) }}</span>
+    <span v-if="workout.durationMinutes != null">{{ $t('Duration:') }} {{ workout.durationMinutes }} min</span>
     <span v-if="workout.saunaSession">{{ saunaSummary(workout.saunaRoundsMinutes) }}</span>
-    <small v-if="showPhaseBreakdown">Warm-up: {{ workout.warmUpMinutes }} min · Training: {{ workout.trainingMinutes }} min<template v-if="workout.cardioMinutes != null"> · Cardio: {{ workout.cardioMinutes }} min</template> · Stretching: {{ workout.stretchingMinutes }} min</small>
+    <small v-if="showPhaseBreakdown">{{ $t('Warm-up:') }} {{ workout.warmUpMinutes }} {{ $t('min · Training:') }} {{ workout.trainingMinutes }} min<template v-if="workout.cardioMinutes != null">{{ ' ' + $t('· Cardio:') }} {{ workout.cardioMinutes }} min</template> {{ $t('· Stretching:') }} {{ workout.stretchingMinutes }} min</small>
     <small v-if="workout.saunaSession">{{ workout.saunaRoundsMinutes.map((minutes, index) => `Round ${index + 1}: ${minutes} min`).join(' · ') }}</small>
   </div>
 </template>

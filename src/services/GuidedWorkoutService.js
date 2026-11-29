@@ -1,3 +1,5 @@
+
+import {t as i18nText} from '../i18n/language.js';
 import {reactive} from 'vue';
 import dayjs from 'dayjs';
 import {defaultsToNoRest} from '../model/WorkoutExercise';
@@ -236,17 +238,17 @@ export function remainingGuidedWorkoutSeconds(draft, now = Date.now()) {
 
 export function guidedWorkoutProgressLabel(draft) {
     const steps = guidedWorkoutSteps(draft.workout);
-    if (!steps.length) return draft.workout.saunaSession ? 'Sauna rounds · Ready to review' : 'Ready to review';
+    if (!steps.length) return draft.workout.saunaSession ? i18nText('Sauna rounds · Ready to review') : i18nText('Ready to review');
     const completed = steps.length - unfinishedGuidedSteps(draft, steps).length;
-    return `${Math.min(completed + 1, steps.length)} of ${steps.length} sets`;
+    return i18nText('{0} of {1} sets', Math.min(completed + 1, steps.length), steps.length);
 }
 
 export function guidedWorkoutExerciseProgress(draft) {
     const rows = [
-        {key: 'warmUp', label: 'Warm-up', phase: 'warmUpMinutes', done: 0, now: 0, ahead: 0},
-        {key: 'training', label: 'Training', phase: 'trainingMinutes', done: 0, now: 0, ahead: 0},
-        {key: 'cardio', label: 'Cardio', phase: 'cardioMinutes', done: 0, now: 0, ahead: 0},
-        {key: 'stretching', label: 'Stretching', phase: 'stretchingMinutes', done: 0, now: 0, ahead: 0}
+        {key: 'warmUp', label: i18nText('Warm-up'), phase: 'warmUpMinutes', done: 0, now: 0, ahead: 0},
+        {key: 'training', label: i18nText('Training'), phase: 'trainingMinutes', done: 0, now: 0, ahead: 0},
+        {key: 'cardio', label: i18nText('Cardio'), phase: 'cardioMinutes', done: 0, now: 0, ahead: 0},
+        {key: 'stretching', label: i18nText('Stretching'), phase: 'stretchingMinutes', done: 0, now: 0, ahead: 0}
     ];
     const steps = guidedWorkoutSteps(draft.workout);
     const unfinishedLines = new Set(unfinishedGuidedSteps(draft, steps).map(step => step.lineIndex));

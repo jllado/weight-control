@@ -5,6 +5,8 @@
 </template>
 
 <script>
+import {t as i18nText} from '../i18n/language.js';
+
 import MoodForm from "@/components/MoodForm.vue";
 
 export default {
@@ -22,7 +24,7 @@ export default {
       return this.mood ? 'pi pi-pencil' : 'pi pi-plus';
     },
     button_label() {
-      return this.mood ? 'Edit' : 'New';
+      return this.mood ? i18nText('Edit') : i18nText('New');
     }
   },
   data() {

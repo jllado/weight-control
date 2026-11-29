@@ -1,31 +1,31 @@
 <template>
   <div>
-    <p v-if="refresh_error" role="alert">{{ refresh_error }} <Button label="Retry" class="p-button-text" @click="load_blood_pressures" /></p>
+    <p v-if="refresh_error" role="alert">{{ refresh_error }} <Button :label="$t('Retry')" class="p-button-text" @click="load_blood_pressures" /></p>
     <DataTable :value="this.blood_pressures" :paginator="true" :rows="10" :loading="this.state.loading" responsiveLayout="scroll"
                paginatorTemplate="CurrentPageReport FirstPageLink PrevPageLink PageLinks NextPageLink LastPageLink RowsPerPageDropdown"
-               currentPageReportTemplate="{first} to {last} of {totalRecords}" >
+               :currentPageReportTemplate="$t('{first} to {last} of {totalRecords}')" >
       <template #header>
         <div class="table-header">
-          Blood Pressures
+          {{ $t('Blood Pressures') }}
           <CreateBloodPressure @onSave="load_blood_pressures" />
         </div>
       </template>
-      <Column header="Date" headerStyle="width: 111px">
+      <Column :header="$t('Date')" headerStyle="width: 111px">
         <template #body="blood_pressure" >
           {{ blood_pressure.data.dateFormat }}
         </template>
       </Column>
-      <Column header="Status" headerStyle="width: 111px">
+      <Column :header="$t('Status')" headerStyle="width: 111px">
         <template #body="blood_pressure" >
-          <span :style="{color: blood_pressure.data.stage().color}">{{ blood_pressure.data.stage().name }}</span>
+          <span :style="{color: blood_pressure.data.stage().color}">{{ $t(blood_pressure.data.stage().name) }}</span>
         </template>
       </Column>
-      <Column header="Upper" >
+      <Column :header="$t('Upper')" >
         <template #body="blood_pressure" >
           {{ blood_pressure.data.upper }} mm Hg <span class="extra_info" v-bind:class="{'bad': blood_pressure.data.lost_upper > 0, 'good': blood_pressure.data.lost_upper <= 0}">{{ blood_pressure.data.lost_upper >= 0 ? '+' : '' }}{{ blood_pressure.data.lost_upper }} mm Hg</span>
         </template>
       </Column>
-      <Column header="Lower" >
+      <Column :header="$t('Lower')" >
         <template #body="blood_pressure" >
           {{ blood_pressure.data.lower }} mm Hg <span class="extra_info" v-bind:class="{'bad': blood_pressure.data.lost_lower > 0, 'good': blood_pressure.data.lost_lower <= 0}">{{ blood_pressure.data.lost_lower >= 0 ? '+' : '' }}{{ blood_pressure.data.lost_lower }} mm Hg</span>
         </template>
@@ -33,8 +33,8 @@
       <Column headerStyle="width: 100px" >
         <template #body="blood_pressure">
           <div class="action-group action-group--compact">
-            <CompactAction icon="pi pi-pencil" @click="edit(blood_pressure.data)" aria-label="Edit" />
-            <CompactAction icon="pi pi-trash" :action="() => remove(blood_pressure.data)" busyLabel="Deleting…" aria-label="Delete" destructive />
+            <CompactAction icon="pi pi-pencil" @click="edit(blood_pressure.data)" :aria-label="$t('Edit')" />
+            <CompactAction icon="pi pi-trash" :action="() => remove(blood_pressure.data)" :busyLabel="$t('Deleting…')" :aria-label="$t('Delete')" destructive />
           </div>
         </template>
       </Column>
@@ -45,6 +45,8 @@
 </template>
 
 <script>
+import {t as i18nText} from '../i18n/language.js';
+
 import service from '../services/BloodPressureService';
 import CreateBloodPressure from "@/components/CreateBloodPressure.vue";
 import BloodPressureForm from "@/components/BloodPressureForm.vue";
@@ -71,13 +73,13 @@ export default {
       try {
         this.blood_pressures = await service.get_all_by(this.state.user.mail);
       } catch (error) {
-        this.refresh_error = 'Unable to refresh entries. ' + error.message;
+        this.refresh_error = i18nText('Unable to refresh entries. ') + error.message;
       } finally {
         this.state.loading = false;
       }
     },
     async remove(blood_pressure) {
-      if (!confirm('Are you sure you want to delete this?')) {
+      if (!confirm(i18nText('Are you sure you want to delete this?'))) {
         return;
       }
       await service.delete(blood_pressure)
@@ -97,7 +99,7 @@ export default {
     },
     handle_error(e) {
       this.$log.error(e);
-      this.$toast.add({severity:'error', summary: 'Failed', detail: e, life: 3000});
+      this.$toast.add({severity:'error', summary: i18nText('Failed'), detail: e, life: 3000});
     }
   }
 }

@@ -3,6 +3,7 @@ package com.jllado.weightcontrol.service;
 import com.jllado.weightcontrol.config.AppProperties;
 import com.jllado.weightcontrol.api.dto.PersonalRecordDtos.HistoryEventResponse;
 import com.jllado.weightcontrol.domain.User;
+import com.jllado.weightcontrol.util.DeliveryLanguage;
 import com.jllado.weightcontrol.domain.WeeklyReflection;
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
@@ -40,7 +41,7 @@ public class WeeklySummaryMailSender {
 
     public void send(User user, WeeklyMetrics.Progress progress, WeeklySummaryMeasurements measurements, List<HistoryEventResponse> records) {
         WeeklySummaryEmailView view = viewFactory.create(user, progress, measurements, records, properties.weeklySummary().appUrl());
-        send(view);
+        send(view, DeliveryLanguage.forLanguage(user.getLanguage()));
     }
 
     public void send(User user, WeeklySummarySnapshot snapshot, WeeklyReflection reflection) {
@@ -48,11 +49,12 @@ public class WeeklySummaryMailSender {
     }
 
     public void send(User user, WeeklySummarySnapshot snapshot, WeeklyReflection reflection, LocalDate reviewDue) {
-        send(viewFactory.create(user, snapshot, reflection, properties.weeklySummary().appUrl(), reviewDue));
+        send(viewFactory.create(user, snapshot, reflection, properties.weeklySummary().appUrl(), reviewDue), DeliveryLanguage.forLanguage(user.getLanguage()));
     }
 
-    private void send(WeeklySummaryEmailView view) {
-        Context context = new Context();
+    private void send(WeeklySummaryEmailView view, DeliveryLanguage copy) {
+        Context context = new Context(copy.locale());
+        context.setVariable("copy", copy);
         context.setVariable("summary", view);
         String html = templateEngine.process("email/weekly-summary", context);
         MimeMessage message = mailSender.createMimeMessage();
@@ -61,7 +63,7 @@ public class WeeklySummaryMailSender {
             helper.setFrom(properties.weeklySummary().senderEmail(), "Weight Control");
             helper.setTo(properties.weeklySummary().recipientEmail());
             helper.setSubject(view.subject());
-            helper.setText(plainText(view), html);
+            helper.setText(plainText(view, copy), html);
             helper.addInline(LOGO_CONTENT_ID, new ClassPathResource("email/weight-control-logo.png"), "image/png");
             message.setHeader("X-Mailgun-Track", "no");
             message.setHeader("X-Mailgun-Track-Clicks", "no");
@@ -72,60 +74,60 @@ public class WeeklySummaryMailSender {
         mailSender.send(message);
     }
 
-    private String plainText(WeeklySummaryEmailView view) {
+    private String plainText(WeeklySummaryEmailView view, DeliveryLanguage copy) {
         var summary = view.visualSummary();
         var routines = summary.routines();
         StringBuilder text = new StringBuilder()
-            .append("Weight Control weekly summary\n")
+            .append(copy.text("Weight Control weekly summary") + "\n")
             .append(view.dateRange()).append("\n")
-            .append("Changes in parentheses are relative to last week, ").append(summary.periods().previous()).append(".\n\n")
-            .append("Routine completion: ").append(routines.value()).append(" ").append(routines.previous().plainText()).append("\n")
-            .append(routines.completed()).append(" of ").append(routines.opportunities())
-            .append(" daily routine opportunities completed\n");
+            .append(copy.text("Changes in parentheses are relative to last week, ")).append(summary.periods().previous()).append(".\n\n")
+            .append(copy.text("Routine completion") + ": ").append(routines.value()).append(" ").append(routines.previous().plainText(copy)).append("\n")
+            .append(routines.completed()).append(copy.text(" of ")).append(routines.opportunities())
+            .append(copy.text(" daily routine opportunities completed") + "\n");
         routines.days().forEach(day -> text.append(day.label()).append(": ").append(day.value()).append(" · "));
         text.append("\n");
         if (routines.watchoutCount() > 0) {
-            text.append("\nNeeds attention: ").append(routines.watchoutCount()).append(" routines below 60%\n");
+            text.append("\n" + copy.text("Needs attention") + ": ").append(routines.watchoutCount()).append(copy.text(" routines below 60%") + "\n");
             routines.watchouts().forEach(row -> text.append(row.name()).append(": ").append(row.value()).append("\n"));
-            text.append("See all routine details: ").append(view.appUrl()).append("\n");
+            text.append(copy.text("See all routine details") + ": ").append(view.appUrl()).append("\n");
         }
         if (!summary.weeklyRoutines().isEmpty()) {
-            text.append("\nWeekly routines · separate from daily completion\n");
+            text.append("\n" + copy.text("Weekly routines · separate from daily completion") + "\n");
             summary.weeklyRoutines().forEach(row -> text.append(row.name()).append(": ").append(row.value())
                 .append(" · ").append(row.dates()).append("\n"));
         }
-        text.append("\nYour week at a glance\n").append(summary.goalsLabel()).append("\n\n");
+        text.append("\n" + copy.text("Your week at a glance") + "\n").append(summary.goalsLabel()).append("\n\n");
         summary.overview().forEach(card -> {
-            text.append(card.label()).append(": ").append(card.value()).append(" ").append(card.previous().plainText()).append("\n");
+            text.append(card.label()).append(": ").append(card.value()).append(" ").append(card.previous().plainText(copy)).append("\n");
             if (card.showStatus()) text.append(card.status().label()).append(" · ");
             text.append(card.detail()).append("\n\n");
         });
-        text.append("Workout activity\n")
-            .append("Mixed workouts count in each category; categories do not add up to total sessions.\n\n");
+        text.append(copy.text("Workout activity") + "\n")
+            .append(copy.text("Mixed workouts count in each category; categories do not add up to total sessions.") + "\n\n");
         if (view.workoutReviewDue() != null)
-            text.append("Workout plan review due ").append(view.workoutReviewDue()).append(": ").append(view.workoutPlanUrl()).append("\n\n");
+            text.append(copy.text("Workout plan review due ")).append(view.workoutReviewDue()).append(": ").append(view.workoutPlanUrl()).append("\n\n");
         summary.workouts().forEach(row -> text.append(row.label()).append(": ").append(row.current())
-            .append(" ").append(row.previousDelta().plainText()).append(workoutAssessment(row.status(), row.target())).append("\n"));
+            .append(" ").append(row.previousDelta().plainText(copy)).append(workoutAssessment(row.status(), row.target(), copy)).append("\n"));
         view.visualSummary().workoutTargetNotes().forEach(note -> text.append(note).append("\n"));
-        text.append("\nNutrition · daily averages\n")
-            .append("Available targets come from saved evidence. ≈ marks estimated values.\n\n");
+        text.append("\n" + copy.text("Nutrition · daily averages") + "\n")
+            .append(copy.text("Available targets come from saved evidence. ≈ marks estimated values.") + "\n\n");
         summary.nutrition().rows().forEach(row -> {
-            text.append(row.label()).append(": ").append(row.current()).append(" ").append(row.previousDelta().plainText());
+            text.append(row.label()).append(": ").append(row.current()).append(" ").append(row.previousDelta().plainText(copy));
             if (!row.current().equals(row.status().label())) text.append(" · ").append(row.status().label());
-            text.append("\nSaved target: ").append(row.target()).append(" · ").append(row.coverage()).append("\n\n");
+            text.append("\n" + copy.text("Saved target") + ": ").append(row.target()).append(" · ").append(row.coverage()).append("\n\n");
         });
         text.append(summary.nutrition().note()).append("\n")
-            .append("View prior targets, coverage and 52-week comparisons: ").append(view.appUrl()).append("\n\n");
+            .append(copy.text("View prior targets, coverage and 52-week comparisons") + ": ").append(view.appUrl()).append("\n\n");
         if (summary.reflection() != null) {
-            text.append("Weekly reflection: ").append(summary.reflection().title()).append("\n")
+            text.append(copy.text("Weekly reflection") + ": ").append(summary.reflection().title()).append("\n")
                 .append(summary.reflection().summary()).append("\n\n");
         }
-        return text.append("Open this weekly summary: ").append(view.appUrl()).append("\n\n")
-            .append("Full evidence and recommendations are in Weight Control.\n")
-            .append("Missing days are not treated as zero.\n").toString();
+        return text.append(copy.text("Open this weekly summary") + ": ").append(view.appUrl()).append("\n\n")
+            .append(copy.text("Full evidence and recommendations are in Weight Control.") + "\n")
+            .append(copy.text("Missing days are not treated as zero.") + "\n").toString();
     }
-    private String workoutAssessment(WeeklySummaryEmailView.Status status, String target) {
-        return target.equals("Plan unavailable") ? "" : " · " + status.label() + " · Target: " + target;
+    private String workoutAssessment(WeeklySummaryEmailView.Status status, String target, DeliveryLanguage copy) {
+        return target.equals(copy.text("Plan unavailable")) ? "" : " · " + status.label() + " · " + copy.text("Target: ") + target;
     }
 
 }

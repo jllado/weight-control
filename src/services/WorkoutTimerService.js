@@ -1,11 +1,13 @@
+
+import {t as i18nText} from '../i18n/language.js';
 import {reactive} from 'vue';
 import {readWorkoutDraft, loadLockedWorkoutDraft, moveWorkoutDraft, touchesWorkoutDraft} from './WorkoutDraftHandoff';
 
 export const workoutPhases = [
-    {key: 'warmUpMinutes', label: 'Warm-up'},
-    {key: 'trainingMinutes', label: 'Training'},
-    {key: 'cardioMinutes', label: 'Cardio'},
-    {key: 'stretchingMinutes', label: 'Stretching'}
+    {key: 'warmUpMinutes', get label() { return i18nText('Warm-up'); }},
+    {key: 'trainingMinutes', get label() { return i18nText('Training'); }},
+    {key: 'cardioMinutes', get label() { return i18nText('Cardio'); }},
+    {key: 'stretchingMinutes', get label() { return i18nText('Stretching'); }}
 ];
 export const timerState = reactive({draft: null, editor: null, resumeRequest: 0});
 let storageKey;

@@ -71,6 +71,8 @@ Private Coach GPT -> /api/chatgpt-actions/**
 ```
 
 - `src/main.js` registers global Vue and PrimeVue dependencies, `src/router.js` owns routes, and `src/App.vue` owns application navigation and dialogs.
+- Owner and invited tester accounts share the deployment and database. `BetaAccessService` binds invitations to verified Google identities and checks membership on session renewal. Tester tracking and export use `/api/beta/`, the dedicated Flyway-managed tester tables and `components/beta/`. See [beta operations and data boundaries](beta-readiness/plan.md).
+- Account language is persisted by `/api/account/preferences`. Use the reactive helpers in `src/i18n/` for interface text, preserve user-authored text and use stable codes for actions. The server uses `DeliveryLanguage` for generated notifications and email. The tester's optional ChatGPT handoff previews locally and requires an explicit copy.
 - Compact row/card actions use `CompactAction` (required icon and accessible name, optional awaited action); shared `action-group`/`action-group--compact` styles in `App.vue` own spacing and alignment. See [the button audit](button-audit.md).
 - Save forms use `SaveFields` with local pending state; standalone mutation buttons use `ActionButton` with an awaited callback. See [save performance and feedback](save-performance.md) for the local audit and validation.
 - **Open Coach** uses the build-time `VITE_CHATGPT_COACH_URL`. The plugin destination is its ChatGPT landing page, where **Try in chat** starts a conversation. To roll back the launcher, restore the previous private GPT URL and rebuild and deploy the frontend. See the [Sites build and cutover guide](../plugin/README.md).

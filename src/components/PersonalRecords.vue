@@ -1,51 +1,51 @@
 <template>
   <div class="personal-records-page">
     <div class="personal-record-filters p-mb-3">
-      <Dropdown v-model="filters.domain" :options="domain_options" optionLabel="label" optionValue="value" placeholder="All domains" showClear @change="filtersChanged" />
-      <Dropdown v-model="filters.metric" :options="metric_options" optionLabel="label" optionValue="value" placeholder="All metrics" showClear @change="filtersChanged" />
-      <Dropdown v-model="filters.exerciseId" :options="exercises" optionLabel="name" optionValue="id" placeholder="All exercises" showClear @change="filtersChanged" />
+      <Dropdown v-model="filters.domain" :options="domain_options" optionLabel="label" optionValue="value" :placeholder="$t('All domains')" showClear @change="filtersChanged" />
+      <Dropdown v-model="filters.metric" :options="metric_options" optionLabel="label" optionValue="value" :placeholder="$t('All metrics')" showClear @change="filtersChanged" />
+      <Dropdown v-model="filters.exerciseId" :options="exercises" optionLabel="name" optionValue="id" :placeholder="$t('All exercises')" showClear @change="filtersChanged" />
     </div>
     <div v-if="filters.eventKey" class="record-link-context p-mb-3">
-      <span>Showing the record linked from your notification.</span>
-      <Button label="Show all history" class="p-button-text p-button-sm" @click="clearRecordLink" />
+      <span>{{ $t('Showing the record linked from your notification.') }}</span>
+      <Button :label="$t('Show all history')" class="p-button-text p-button-sm" @click="clearRecordLink" />
     </div>
     <TabView v-model:activeIndex="active_tab_index">
-      <TabPanel header="Current">
+      <TabPanel :header="$t('Current')">
         <DataTable :value="current_records" :loading="loading_current" responsiveLayout="scroll" rowGroupMode="subheader" groupRowsBy="groupLabel" sortField="groupLabel" :sortOrder="1">
           <template #groupheader="record"><strong>{{ record.data.groupLabel }}</strong></template>
-          <template #empty>No current records match these filters.</template>
-          <Column header="Record" field="metricLabel" />
-          <Column header="Load"><template #body="record">{{ record.data.qualifier?.label || '—' }}</template></Column>
-          <Column header="Value"><template #body="record"><strong>{{ formatRecordValue(record.data) }}</strong></template></Column>
-          <Column header="Date"><template #body="record">{{ recordDateLabel(record.data) }}</template></Column>
+          <template #empty>{{ $t('No current records match these filters.') }}</template>
+          <Column :header="$t('Record')" field="metricLabel" />
+          <Column :header="$t('Load')"><template #body="record">{{ record.data.qualifier?.label || '—' }}</template></Column>
+          <Column :header="$t('Value')"><template #body="record"><strong>{{ formatRecordValue(record.data) }}</strong></template></Column>
+          <Column :header="$t('Date')"><template #body="record">{{ recordDateLabel(record.data) }}</template></Column>
         </DataTable>
       </TabPanel>
-      <TabPanel header="History">
+      <TabPanel :header="$t('History')">
         <DataTable :value="history.items" :loading="loading_history" :lazy="true" :paginator="true" :rows="history.size" :first="history.page * history.size" :totalRecords="history.totalElements" @page="historyPageChanged" responsiveLayout="scroll">
-          <template #empty>No record history matches these filters.</template>
-          <Column header="Date"><template #body="event">{{ recordDateLabel(event.data) }}</template></Column>
-          <Column header="Subject"><template #body="event">{{ event.data.subject.label }}</template></Column>
-          <Column header="Record" field="metricLabel" />
-          <Column header="Load"><template #body="event">{{ event.data.qualifier?.label || '—' }}</template></Column>
-          <Column header="Result"><template #body="event"><span class="history-kind" :class="`history-kind--${event.data.kind.toLowerCase()}`">{{ eventKindLabel(event.data.kind) }}</span></template></Column>
-          <Column header="Value"><template #body="event"><strong>{{ formatRecordValue(event.data) }}</strong></template></Column>
+          <template #empty>{{ $t('No record history matches these filters.') }}</template>
+          <Column :header="$t('Date')"><template #body="event">{{ recordDateLabel(event.data) }}</template></Column>
+          <Column :header="$t('Subject')"><template #body="event">{{ event.data.subject.label }}</template></Column>
+          <Column :header="$t('Record')" field="metricLabel" />
+          <Column :header="$t('Load')"><template #body="event">{{ event.data.qualifier?.label || '—' }}</template></Column>
+          <Column :header="$t('Result')"><template #body="event"><span class="history-kind" :class="`history-kind--${event.data.kind.toLowerCase()}`">{{ eventKindLabel(event.data.kind) }}</span></template></Column>
+          <Column :header="$t('Value')"><template #body="event"><strong>{{ formatRecordValue(event.data) }}</strong></template></Column>
         </DataTable>
       </TabPanel>
-      <TabPanel header="Settings">
-        <p>Minimum and maximum are observations, not health judgments.</p>
+      <TabPanel :header="$t('Settings')">
+        <p>{{ $t('Minimum and maximum are observations, not health judgments.') }}</p>
         <div v-for="group in catalog_groups" :key="group.domain" class="record-settings-group">
           <h3>{{ domainLabel(group.domain) }}</h3>
           <div v-for="metric in group.metrics" :key="metric.key" class="record-setting-row">
             <div>
               <label :for="`record-setting-${metric.key}`"><strong>{{ metric.label }}</strong></label>
-              <small>{{ unitLabel(metric.unit) }} · default: {{ modeLabel(metric.defaultMode) }}</small>
+              <small>{{ unitLabel(metric.unit) }} {{ $t('· default:') }} {{ modeLabel(metric.defaultMode) }}</small>
             </div>
             <Dropdown :disabled="saving_settings" :id="`record-setting-${metric.key}`" v-model="settings[metric.key]" :options="mode_options" optionLabel="label" optionValue="value" />
           </div>
         </div>
         <div class="record-settings-actions action-group">
-          <Button :label="saving_settings ? 'Saving…' : 'Save'" icon="pi pi-check" @click="saveSettings" :loading="saving_settings" :disabled="(saving_settings) || (!settings_changed)" :aria-busy="saving_settings" />
-          <Button label="Reset to defaults" icon="pi pi-refresh" class="p-button-outlined" @click="resetSettings" :disabled="saving_settings || defaults_selected" />
+          <Button :label="saving_settings ? $t('Saving…') : $t('Save')" icon="pi pi-check" @click="saveSettings" :loading="saving_settings" :disabled="(saving_settings) || (!settings_changed)" :aria-busy="saving_settings" />
+          <Button :label="$t('Reset to defaults')" icon="pi pi-refresh" class="p-button-outlined" @click="resetSettings" :disabled="saving_settings || defaults_selected" />
         </div>
       </TabPanel>
     </TabView>
@@ -53,6 +53,8 @@
 </template>
 
 <script>
+import {t as i18nText} from '../i18n/language.js';
+
 import personalRecordService, {formatRecordValue} from '../services/PersonalRecordService';
 import exerciseService from '../services/WorkoutExerciseService';
 
@@ -62,7 +64,7 @@ export default {
     return {
       filters: {domain: null, metric: null, exerciseId: null, eventKey: null},
       active_tab_index: 0,
-      domain_options: [{label: 'Body', value: 'BODY'}, {label: 'Workout', value: 'WORKOUT'}, {label: 'Vitals', value: 'VITALS'}, {label: 'Recovery', value: 'RECOVERY'}, {label: 'Nutrition', value: 'NUTRITION'}, {label: 'Behavior', value: 'BEHAVIOR'}],
+      domain_options: [{get label() { return i18nText('Body'); }, value: 'BODY'}, {get label() { return i18nText('Workout'); }, value: 'WORKOUT'}, {get label() { return i18nText('Vitals'); }, value: 'VITALS'}, {get label() { return i18nText('Recovery'); }, value: 'RECOVERY'}, {get label() { return i18nText('Nutrition'); }, value: 'NUTRITION'}, {get label() { return i18nText('Behavior'); }, value: 'BEHAVIOR'}],
       exercises: [],
       catalog: [],
       settings: {},
@@ -107,10 +109,10 @@ export default {
   methods: {
     formatRecordValue,
     recordDateLabel(record) {
-      return record.recordDate || 'Legacy baseline';
+      return record.recordDate || i18nText('Legacy baseline');
     },
     eventKindLabel(kind) {
-      return kind === 'TIED' ? 'Tied PR' : 'PR';
+      return kind === 'TIED' ? i18nText('Tied PR') : i18nText('PR');
     },
     domainLabel(domain) {
       return this.domain_options.find(option => option.value === domain).label;
@@ -119,7 +121,7 @@ export default {
       return this.mode_options.find(option => option.value === mode).label;
     },
     unitLabel(unit) {
-      return {KG: 'kg', PERCENT: '%', REPETITIONS: 'repetitions', SECONDS: 'seconds', KM_PER_HOUR: 'km/h', RPM: 'RPM', KM: 'km', LEVEL: 'level', MM_HG: 'mm Hg', MG_PER_DL: 'mg/dL', KCAL: 'kcal', GRAMS: 'g', BPM: 'bpm', MILLISECONDS: 'ms', SCORE_OUT_OF_FIVE: 'score out of 5', COMPLETIONS: 'completions', DAYS: 'days', DECISIONS: 'decisions', COUNT: 'count', SCORE: 'score', KG_PER_SQUARE_METER: 'kg/m²', KG_REPETITIONS: 'kg·reps'}[unit];
+      return {KG: 'kg', PERCENT: '%', REPETITIONS: 'repetitions', SECONDS: 'seconds', KM_PER_HOUR: 'km/h', RPM: 'RPM', KM: 'km', LEVEL: 'level', MM_HG: 'mm Hg', MG_PER_DL: 'mg/dL', KCAL: 'kcal', GRAMS: 'g', BPM: 'bpm', MILLISECONDS: 'ms', SCORE_OUT_OF_FIVE: i18nText('score out of 5'), COMPLETIONS: 'completions', DAYS: 'days', DECISIONS: 'decisions', COUNT: 'count', SCORE: 'score', KG_PER_SQUARE_METER: 'kg/m²', KG_REPETITIONS: 'kg·reps'}[unit];
     },
     setCatalog(catalog) {
       this.catalog = catalog;
@@ -138,10 +140,10 @@ export default {
         this.filters.metric = null;
         this.history.page = 0;
         await this.loadRecords();
-        this.$toast.add({severity: 'success', summary: 'Saved', detail: 'Personal record settings updated', life: 3000});
+        this.$toast.add({severity: 'success', summary: i18nText('Saved'), detail: i18nText('Personal record settings updated'), life: 3000});
       } catch (e) {
         this.$log.error(e);
-        this.$toast.add({severity: 'error', summary: 'Failed', detail: e, life: 3000});
+        this.$toast.add({severity: 'error', summary: i18nText('Failed'), detail: e, life: 3000});
       } finally {
         this.saving_settings = false;
       }

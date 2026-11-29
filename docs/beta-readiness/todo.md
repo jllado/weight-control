@@ -1,24 +1,24 @@
 # Real Health Data Beta Readiness TODO
 
-Current milestone: **1. Inventory and scope; execution has not started.**
+**29 November 2026.** The approved engineering scope uses one production deployment with owner and tester roles. The current work covers account isolation, a bilingual tester experience, export and closure. Privacy sign-off, release evidence and the decision to invite real participants are pending.
 
-Last updated: **2026-10-11**
-
-This checklist implements the [readiness plan](plan.md). All readiness tasks start unchecked. Documentation delivery does not complete legal review, security verification, or the recruitment Go decision.
+The [readiness plan](plan.md) lists enabled features, API routes, live stores and operator instructions. Unchecked verification items require a recorded result.
 
 For each completed task, record the responsible role, date, candidate/environment, sanitised evidence, and remaining findings in the readiness evidence register. Keep confidential evidence outside Git; do not paste credentials, health records, personal identifiers, or legal advice into this checklist.
 
 ## 1. Inventory and cohort scope
 
-Dependencies: planning may start now; application changes and external onboarding depend on the Go decision in the [recruitment TODO](../tester-recruitment/todo.md).
+Engineering can proceed with synthetic records. External onboarding also depends on the Go decision in the [recruitment TODO](../tester-recruitment/todo.md).
 
 - [ ] Assign the project owner, privacy reviewer, technical implementer, verification reviewer, and incident primary/backup contacts.
-- [ ] Record the recruitment decision and approved initial cohort scope before application changes.
+- [x] Record the approved application scope and single-deployment account model in the readiness plan.
+- [ ] Record the recruitment and real-participant decisions before issuing external invitations.
 - [ ] Inventory data categories, purposes, endpoints, database tables, files, derived summaries, caches, browser storage, backups, logs, email, push, and support copies.
 - [ ] Map providers, subprocessors, locations, transfers, credentials, operational access, and retention responsibilities.
-- [ ] Establish which account export/deletion and security controls exist, and record evidence gaps without treating uninspected areas as passed or absent.
-- [ ] Record how excluded features and the owner's private Coach will remain inaccessible to participants.
-- [ ] Define a synthetic verification environment isolated from owner data, files, credentials, and notification destinations.
+- [x] Document the implemented identity, invitation, tester record, export and live-deletion paths.
+- [ ] Reconcile these paths with the operational inventory and document remaining evidence gaps.
+- [x] Document the tester API boundary and the separation between copying a journal prompt and the owner’s private Coach.
+- [x] Record the test environment and synthetic fixtures. `BetaAccessIntegrationTest` and `BetaRecordsIntegrationTest` run against an isolated MariaDB database with synthetic owner and tester identities. The browser uses mocked Google sign-in, API records and delivery targets.
 
 Definition of done: an owned inventory and endpoint/store coverage matrix exist, and the intended cohort boundaries and unresolved findings are explicit.
 
@@ -39,13 +39,14 @@ Definition of done: reviewed requirements and a remediation register are availab
 
 ## 3. Authentication and isolation remediation
 
-Dependencies: recorded recruitment Go decision, approved scope, and milestone 2 findings.
+Use the approved application scope. Apply any additional remediation arising from professional review before accepting real participants.
 
-- [ ] Implement missing invitation enforcement and server-side restrictions for excluded features.
+- [x] Implement owner-managed invitation and revocation, verified Google subject binding and a server-enforced tester API boundary. The migration creates zero invitations.
 - [ ] Verify Google token validation, session cookies, CSRF protection, and CORS/origin settings against the authentication design.
-- [ ] Implement or correct documented session expiry, renewal, logout, revocation, and account-removal behaviour.
+- [x] Implement the stored membership/version check before cookie renewal, all-device tester sign-out and revocation across reinstatement.
+- [ ] Verify these paths, expiry and account removal on the release candidate.
 - [ ] Audit and correct ownership enforcement for direct/nested identifiers, CRUD, lists, aggregates, summaries, exports, files, and scheduled work.
-- [ ] Separate beta infrastructure access, storage, secrets, backups, email recipients, and notification destinations from the owner environment.
+- [ ] Verify user scoping in the shared production architecture, restricted operator/backup access and owner-only email and push destinations, including shared-browser account switching.
 - [ ] Verify named operational access, administrative account security, and credential rotation procedures.
 - [ ] Remove unnecessary health payloads, credentials, and signed URLs from logs, alerts, and support evidence.
 - [ ] Keep the private single-user Coach credential and Actions unavailable to testers.
@@ -56,11 +57,12 @@ Definition of done: scoped remediation is implemented and ready for verification
 
 Dependencies: milestones 2 and 3; reviewed retention and access requirements.
 
-- [ ] Implement missing authenticated exports and account lifecycle operations using the inventory as the completeness checklist.
+- [x] Implement authenticated tester JSON export and transactional live-account deletion.
+- [ ] Check the full inventory against the export and deletion contract, including backups, support/recruitment copies and representations to participants.
 - [ ] Define and implement the distinction between individual-record deletion, consent withdrawal, account closure, and scheduled expiry.
-- [ ] Revoke access and stop applicable background processing when an account closes.
+- [x] Verify live closure denies prior sessions and prevents automatic re-registration. The two integration suites independently check the other tester’s records and the owner’s protected routes.
 - [ ] Apply deletion to database records, uploaded files, derived data, sessions, external grants, push subscriptions, and applicable provider/support copies.
-- [ ] Implement recovery from partial deletion failures and expose pending work to the responsible operator.
+- [ ] Exercise transaction rollback on failed live deletion and safe retry. Assign external-copy follow-up and document a recovery path for a lost response or a revoked tester.
 - [ ] Document restricted legal retention, provider limitations, backup expiry, and handling of copies already shared with external AI services.
 - [ ] Implement deletion reconciliation before restored data can become accessible.
 - [ ] Assign the deletion schedule and evidence review to an operator; verify that public wording matches actual behaviour.
@@ -85,16 +87,19 @@ Definition of done: primary and backup contacts can execute the runbook, and not
 
 Dependencies: milestones 3–5 implemented; synthetic fixtures and isolated environment ready.
 
-- [ ] Select exact focused commands and coverage before running checks; use `scripts/check.sh frontend <yarn arguments>` and `scripts/check.sh backend <Gradle arguments>` sequentially.
+- [x] Select focused checks. Run `scripts/check.sh backend test --tests '*Beta*'` for database and access coverage, `scripts/check.sh frontend test:api` for model and locale coverage, and `scripts/check.sh frontend playwright test --grep 'invite-only beta'` against the browser test build. Release validation also covers notifications, scheduled email, existing owner features and PWA upgrades.
 - [ ] Verify valid invited access and rejection of uninvited, missing, invalid, expired, and revoked credentials.
 - [ ] Exercise renewal, logout, copied-token replay, account removal, and the promised revocation boundaries.
 - [ ] Use synthetic users A and B to test cross-user direct/nested IDs, CRUD, lists, aggregates, summaries, exports, and files; independently confirm no protected output or side effects.
 - [ ] Verify restricted feature routes, owner/operator endpoints, signed file access where applicable, and background email/push recipients.
 - [ ] Export and delete synthetic account A; check every applicable store, denied subsequent access, and preservation of B's data.
-- [ ] Exercise partial deletion failure and recovery without falsely reporting completion.
+- [x] Exercise rollback and retry in the live database schema. `failedClosurePreservesMembershipAndEveryLiveRecordUntilRetrySucceeds` checks the membership, records, access cookie and subsequent successful closure.
 - [ ] Obtain explicit authorisation before any backup/restore operation; verify deletion reconciliation using only synthetic data in an isolated restoration exercise.
 - [ ] Complete the breach tabletop and demonstrate containment, risk assessment, notification decisions, evidence protection, and recovery.
-- [ ] Check affected onboarding, consent, account lifecycle, and privacy interfaces on mobile and desktop, including keyboard navigation and long labels.
+- [ ] Check English and Spanish, first sign-in language, language persistence, mouse/keyboard/mobile wizard selection and skip, re-entry to settings and owner regression.
+- [ ] Check daily and weekly routine completions, dated changes to selection and cadence, historical denominators, fully empty and sparse body measurements, the previous/first changes, the seven-calendar-day mean with its reading count, and date-scoped chart gaps.
+- [ ] Exercise journal save, edit, delete and history. Check that preview and Copy stay on device, ordinary ChatGPT opens without data in the URL, and only deliberate paste/submit shares content.
+- [ ] Check account export and closure, reviewed privacy disclosures and long labels on mobile and desktop.
 - [ ] Record commands, exit codes, stage/cleanup timings, candidate identity, results, and reviewer disposition; rerun failing checks first after fixes.
 
 Definition of done: the scope coverage matrix has reproducible passing evidence, and blocking findings have been resolved and verified.
@@ -108,10 +113,10 @@ Dependencies: recorded recruitment Go decision and milestones 1–6 complete.
 - [ ] Confirm readiness evidence, rights-channel operation, administrative access, and incident contacts are current.
 - [ ] Record a dated owner Go/No-go decision for accepting real participant health data; an incomplete blocking requirement means No-go.
 - [ ] Follow the [release skill](../../.agents/skills/release-plan/SKILL.md), including the complete artifact gate for authentication/authorisation or other qualifying changes.
-- [ ] Verify the actual isolated beta deployment's identity, readiness, and synthetic acceptance before onboarding; do not substitute the owner's production verification.
+- [ ] Verify the actual shared deployment’s frontend/backend identities and readiness. Record synthetic A/B and owner evidence against the released candidate and the scope of any live smoke checks.
 - [ ] Invite only the approved cohort after the gate passes and record ongoing retention and incident responsibilities.
 
-Definition of done: the reviewed, verified beta deployment is ready for the approved data and participants; public marketplace availability is not included.
+Completion requires a verified shared deployment, professional review and an owner decision for the approved data and participants. Marketplace distribution has its own workstream.
 
 ## 8. Later: external Coach and marketplace readiness
 

@@ -1,5 +1,6 @@
 package com.jllado.weightcontrol.service;
 
+import com.jllado.weightcontrol.domain.AccessRole;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -1009,7 +1010,7 @@ class WeeklySummaryServiceTest {
         User owner = user();
         owner.setId(1L);
         owner.setEmail("owner@example.com");
-        when(userRepository.findByEmail("owner@example.com")).thenReturn(Optional.of(owner));
+        when(userRepository.findByEmailAndAccessRoleAndAccessRevokedFalse("owner@example.com", AccessRole.OWNER)).thenReturn(Optional.of(owner));
         owner.setWeeklySummaryReminderDay(java.time.DayOfWeek.MONDAY);
         owner.setWeeklySummaryReminderTime(java.time.LocalTime.MIDNIGHT);
         when(userRepository.findByIdForUpdate(owner.getId())).thenReturn(Optional.of(owner));
@@ -1017,7 +1018,7 @@ class WeeklySummaryServiceTest {
 
         scheduler.sendScheduledSummary();
 
-        verify(userRepository).findByEmail("owner@example.com");
+        verify(userRepository).findByEmailAndAccessRoleAndAccessRevokedFalse("owner@example.com", AccessRole.OWNER);
         verifyNoInteractions(mailSender, notificationService, pushNotificationService);
     }
 
@@ -1049,7 +1050,7 @@ class WeeklySummaryServiceTest {
         reminder.setId(12L);
         reminder.setUser(owner);
         WeeklySummaryService weeklySummaryService = mock(WeeklySummaryService.class);
-        when(userRepository.findByEmail("owner@example.com")).thenReturn(Optional.of(owner));
+        when(userRepository.findByEmailAndAccessRoleAndAccessRevokedFalse("owner@example.com", AccessRole.OWNER)).thenReturn(Optional.of(owner));
         when(weeklySummaryService.remindScheduled(eq(owner), any(java.time.ZonedDateTime.class))).thenReturn(Optional.of(reminder));
         WeeklySummaryScheduler scheduler = new WeeklySummaryScheduler(userRepository, weeklySummaryService, pushNotificationService, properties(false));
 
@@ -1068,7 +1069,7 @@ class WeeklySummaryServiceTest {
         reminder.setId(13L);
         reminder.setUser(owner);
         WeeklySummaryService weeklySummaryService = mock(WeeklySummaryService.class);
-        when(userRepository.findByEmail("owner@example.com")).thenReturn(Optional.of(owner));
+        when(userRepository.findByEmailAndAccessRoleAndAccessRevokedFalse("owner@example.com", AccessRole.OWNER)).thenReturn(Optional.of(owner));
         doThrow(new IllegalStateException("mail unavailable")).when(weeklySummaryService).sendScheduled(eq(owner), any(java.time.ZonedDateTime.class));
         when(weeklySummaryService.remindScheduled(eq(owner), any(java.time.ZonedDateTime.class))).thenReturn(Optional.of(reminder));
         WeeklySummaryScheduler scheduler = new WeeklySummaryScheduler(userRepository, weeklySummaryService, pushNotificationService, properties(true));

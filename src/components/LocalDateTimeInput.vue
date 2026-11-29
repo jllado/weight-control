@@ -1,7 +1,7 @@
 <template>
   <span class="local-datetime-input p-inputwrapper" :class="{'p-inputwrapper-filled': modelValue}">
-    <Calendar :inputId="`${inputId}-date`" :modelValue="date_value" @update:modelValue="setDate" dateFormat="dd/mm/yy" appendTo="body" :minDate="min_date" :maxDate="max_date" :aria-label="`${label} date`" />
-    <ClockCalendar :key="time_calendar_key" :inputId="`${inputId}-time`" :modelValue="time_value" @update:modelValue="setTime" :timeOnly="true" hourFormat="24" :stepMinute="5" appendTo="body" :minDate="min_time" :maxDate="max_time" :aria-label="`${label} time`" />
+    <Calendar :inputId="`${inputId}-date`" :modelValue="date_value" @update:modelValue="setDate" dateFormat="dd/mm/yy" appendTo="body" :minDate="min_date" :maxDate="max_date" :aria-label="$t('{0} date', label)" />
+    <ClockCalendar :key="time_calendar_key" :inputId="`${inputId}-time`" :modelValue="time_value" @update:modelValue="setTime" :timeOnly="true" hourFormat="24" :stepMinute="5" appendTo="body" :minDate="min_time" :maxDate="max_time" :aria-label="$t('{0} time', label)" />
   </span>
 </template>
 

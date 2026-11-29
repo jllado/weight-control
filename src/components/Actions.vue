@@ -1,31 +1,31 @@
 <template>
   <main class="actions-page">
-    <header class="actions-heading"><h1>Actions</h1><Button ref="create" label="New action" icon="pi pi-plus" @click="openForm()" /></header>
+    <header class="actions-heading"><h1>{{ $t('Actions') }}</h1><Button ref="create" :label="$t('New action')" icon="pi pi-plus" @click="openForm()" /></header>
     <ActionActivationForm v-if="form" :key="formKey" :suggestion="suggestion" :attempt="editing" :restart="restarting" @saved="saved" @cancel="closeForm" />
     <Message v-if="draftError" severity="error" :closable="false">{{ draftError }}</Message>
-    <div class="actions-tabs" role="tablist" aria-label="Action views">
+    <div class="actions-tabs" role="tablist" :aria-label="$t('Action views')">
       <button v-for="view in ['ACTIVE', 'SUGGESTIONS', 'HISTORY']" :id="'action-tab-' + view" :key="view" role="tab" :tabindex="tab === view ? 0 : -1" :aria-selected="tab === view" :aria-controls="'action-panel-' + view" @click="selectTab(view)" @keydown="tabKey($event, view)">{{ {ACTIVE: 'Active', SUGGESTIONS: 'Suggestions', HISTORY: 'History'}[view] }}</button>
     </div>
     <section v-for="view in ['ACTIVE', 'SUGGESTIONS', 'HISTORY']" :id="'action-panel-' + view" :key="view" role="tabpanel" :hidden="tab !== view" :aria-labelledby="'action-tab-' + view">
       <template v-if="tab === view">
-      <div v-if="tab !== 'SUGGESTIONS'" class="actions-date"><label for="actions-date">Progress date</label><InputText id="actions-date" v-model="date" type="date" :max="today" required /></div>
-      <p v-if="loading" role="status">Loading actions…</p>
-      <Message v-else-if="error" severity="error" :closable="false">{{ error }} <Button label="Retry" class="p-button-text" @click="load" /></Message>
+      <div v-if="tab !== 'SUGGESTIONS'" class="actions-date"><label for="actions-date">{{ $t('Progress date') }}</label><InputText id="actions-date" v-model="date" type="date" :max="today" required /></div>
+      <p v-if="loading" role="status">{{ $t('Loading actions…') }}</p>
+      <Message v-else-if="error" severity="error" :closable="false">{{ error }} <Button :label="$t('Retry')" class="p-button-text" @click="load" /></Message>
       <template v-else-if="tab === 'SUGGESTIONS'">
-        <p v-if="!suggestions.length">No suggestions yet. Add a custom action or ask the Coach to reflect on your latest week.</p>
+        <p v-if="!suggestions.length">{{ $t('No suggestions yet. Add a custom action or ask the Coach to reflect on your latest week.') }}</p>
         <article v-for="row in suggestions" :key="row.sourceKey" class="suggestion">
           <h2>{{ row.wording }}</h2><p>{{ row.sourceLabel }} · {{ row.provenance.join(', ') }}</p>
-          <Button v-if="row.existingAttemptId" label="View existing action" class="p-button-outlined" @click="viewExisting(row.existingAttemptId)" />
-          <Button v-else label="Activate action" class="p-button-outlined" @click="openForm(row)" />
+          <Button v-if="row.existingAttemptId" :label="$t('View existing action')" class="p-button-outlined" @click="viewExisting(row.existingAttemptId)" />
+          <Button v-else :label="$t('Activate action')" class="p-button-outlined" @click="openForm(row)" />
         </article>
       </template>
       <template v-else>
-        <p v-if="!attempts.length">{{ tab === 'HISTORY' ? 'Completed and stopped attempts will appear here.' : 'No active actions for this date.' }}</p>
+        <p v-if="!attempts.length">{{ tab === 'HISTORY' ? $t('Completed and stopped attempts will appear here.') : $t('No active actions for this date.') }}</p>
         <ActionCard v-for="attempt in attempts" :key="attempt.id" :attempt="attempt" :date="date" @changed="load" @edit="edit" @restart="restart" />
       </template>
       </template>
     </section>
-    <p class="actions-help">A missed day resets the streak. Your action stays active until its target is reached or you stop it.</p>
+    <p class="actions-help">{{ $t('A missed day resets the streak. Your action stays active until its target is reached or you stop it.') }}</p>
   </main>
 </template>
 

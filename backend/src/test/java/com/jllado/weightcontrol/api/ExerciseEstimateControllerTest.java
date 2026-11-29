@@ -48,7 +48,7 @@ class ExerciseEstimateControllerTest {
 
     @ParameterizedTest @ValueSource(strings = {"0", "-1", "1.5", "2147483648", "\"60\""})
     void rejectsInvalidWholeSecondsWithoutCallingTheService(String value) throws Exception {
-        mvc.perform(put("/api/workout-exercises/1").with(user("owner")).contentType(MediaType.APPLICATION_JSON)
+        mvc.perform(put("/api/workout-exercises/1").with(user("owner").roles("OWNER")).contentType(MediaType.APPLICATION_JSON)
             .content(request(",\"estimatedSecondsPerSet\":" + value))).andExpect(status().isBadRequest());
         verifyNoInteractions(exercises);
     }
@@ -56,11 +56,11 @@ class ExerciseEstimateControllerTest {
     @Test void acceptsPositiveSecondsAndOptionalOrClearedEstimates() throws Exception {
         when(exercises.create(any())).thenAnswer(call -> response(call.getArgument(0)));
         when(exercises.update(eq(1L), any())).thenAnswer(call -> response(call.getArgument(1)));
-        mvc.perform(post("/api/workout-exercises").with(user("owner")).contentType(MediaType.APPLICATION_JSON)
+        mvc.perform(post("/api/workout-exercises").with(user("owner").roles("OWNER")).contentType(MediaType.APPLICATION_JSON)
             .content(request(",\"estimatedSecondsPerSet\":60"))).andExpect(status().isOk()).andExpect(jsonPath("$.estimatedSecondsPerSet").value(60));
-        mvc.perform(post("/api/workout-exercises").with(user("owner")).contentType(MediaType.APPLICATION_JSON)
+        mvc.perform(post("/api/workout-exercises").with(user("owner").roles("OWNER")).contentType(MediaType.APPLICATION_JSON)
             .content(request(""))).andExpect(status().isOk()).andExpect(jsonPath("$.estimatedSecondsPerSet").isEmpty());
-        mvc.perform(put("/api/workout-exercises/1").with(user("owner")).contentType(MediaType.APPLICATION_JSON)
+        mvc.perform(put("/api/workout-exercises/1").with(user("owner").roles("OWNER")).contentType(MediaType.APPLICATION_JSON)
             .content(request(",\"estimatedSecondsPerSet\":null"))).andExpect(status().isOk()).andExpect(jsonPath("$.estimatedSecondsPerSet").isEmpty());
     }
 

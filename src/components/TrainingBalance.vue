@@ -1,21 +1,21 @@
 <template>
   <Panel class="training-balance">
-    <template #header><strong>Training balance</strong></template>
+    <template #header><strong>{{ $t('Training balance') }}</strong></template>
     <div class="balance-navigation">
-      <div class="balance-date"><label for="training-balance-date">Date in week</label><Calendar inputId="training-balance-date" :modelValue="calendarDate" :maxDate="latestSelectableDate" dateFormat="dd/mm/yy" showIcon @update:modelValue="selectCalendarDate" /></div>
-      <div class="balance-week-actions"><Button label="Previous week" icon="pi pi-chevron-left" class="p-button-outlined" @click="moveWeek(-1)" /><Button label="Next week" icon="pi pi-chevron-right" class="p-button-outlined" :disabled="nextWeekDisabled" @click="moveWeek(1)" /><Button label="This week" class="p-button-outlined" @click="selectDate(today())" /></div>
+      <div class="balance-date"><label for="training-balance-date">{{ $t('Date in week') }}</label><Calendar inputId="training-balance-date" :modelValue="calendarDate" :maxDate="latestSelectableDate" dateFormat="dd/mm/yy" showIcon @update:modelValue="selectCalendarDate" /></div>
+      <div class="balance-week-actions"><Button :label="$t('Previous week')" icon="pi pi-chevron-left" class="p-button-outlined" @click="moveWeek(-1)" /><Button :label="$t('Next week')" icon="pi pi-chevron-right" class="p-button-outlined" :disabled="nextWeekDisabled" @click="moveWeek(1)" /><Button :label="$t('This week')" class="p-button-outlined" @click="selectDate(today())" /></div>
     </div>
-    <p class="balance-explanation">{{ periodLabel(selectedWeek.start, selectedWeek.end) }} · Europe/Madrid</p>
-    <p v-if="loading" role="status">Loading training balance…</p>
-    <div v-else-if="error" role="alert"><p class="error">{{ error }}</p><Button label="Retry" class="p-button-outlined" @click="load" /></div>
+    <p class="balance-explanation">{{ periodLabel(selectedWeek.start, selectedWeek.end) }} {{ $t('· Europe/Madrid') }}</p>
+    <p v-if="loading" role="status">{{ $t('Loading training balance…') }}</p>
+    <div v-else-if="error" role="alert"><p class="error">{{ error }}</p><Button :label="$t('Retry')" class="p-button-outlined" @click="load" /></div>
     <template v-else-if="balance">
-      <p class="balance-summary" aria-live="polite"><strong>{{ formatDate(balance.weekStart) }} – {{ formatDate(balance.weekEnd) }}</strong><span>{{ balance.totalSets }} total {{ balance.totalSets === 1 ? 'set' : 'sets' }}</span></p>
-      <p v-if="balance.totalSets === 0">No strength sets recorded this week.</p>
-      <ul class="balance-chart" aria-label="Weekly equivalent sets by muscle group">
+      <p class="balance-summary" aria-live="polite"><strong>{{ formatDate(balance.weekStart) }} – {{ formatDate(balance.weekEnd) }}</strong><span>{{ balance.totalSets }} {{ $t('total') }} {{ balance.totalSets === 1 ? $t('set') : $t('sets') }}</span></p>
+      <p v-if="balance.totalSets === 0">{{ $t('No strength sets recorded this week.') }}</p>
+      <ul class="balance-chart" :aria-label="$t('Weekly equivalent sets by muscle group')">
         <li v-for="group in balance.groups" :key="group.muscleGroup" class="balance-row">
           <span class="balance-label">{{ primaryMuscleGroupLabel(group.muscleGroup) }}</span>
           <span class="balance-track" aria-hidden="true"><span class="balance-bar" :style="{width: `${group.equivalentSets / maximumSets * 100}%`}"></span></span>
-          <span class="balance-count">{{ formatEquivalentSets(group.equivalentSets) }} equivalent {{ group.equivalentSets === 1 ? 'set' : 'sets' }}</span>
+          <span class="balance-count">{{ formatEquivalentSets(group.equivalentSets) }} {{ $t('equivalent') }} {{ group.equivalentSets === 1 ? $t('set') : $t('sets') }}</span>
         </li>
       </ul>
     </template>

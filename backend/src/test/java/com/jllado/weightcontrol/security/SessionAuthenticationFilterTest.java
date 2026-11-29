@@ -8,6 +8,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.jllado.weightcontrol.config.AppProperties;
+import com.jllado.weightcontrol.domain.AccessRole;
+import com.jllado.weightcontrol.repository.UserRepository;
+import java.util.Optional;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import jakarta.servlet.http.Cookie;
@@ -42,6 +45,8 @@ class SessionAuthenticationFilterTest {
     @Mock
     private SessionCookieService sessionCookieService;
 
+    @Mock private UserRepository users;
+
     @AfterEach
     void tearDown() {
         SecurityContextHolder.clearContext();
@@ -49,7 +54,7 @@ class SessionAuthenticationFilterTest {
 
     @Test
     void renewsAnActiveLegacySessionOnEveryBrowserApiRequest() throws Exception {
-        SessionAuthenticationFilter filter = new SessionAuthenticationFilter(jwtSessionService, sessionCookieService);
+        SessionAuthenticationFilter filter = new SessionAuthenticationFilter(jwtSessionService, sessionCookieService, users);
         MockHttpServletRequest request = requestWithSessionCookie("current-token");
         MockHttpServletResponse response = new MockHttpServletResponse();
         AuthenticatedUser user = new AuthenticatedUser(7L, "jllado@gmail.com");
@@ -57,6 +62,7 @@ class SessionAuthenticationFilterTest {
         when(jwtSessionService.parse("current-token")).thenReturn(
             new AuthenticatedSession(user, Instant.now().plusSeconds(6 * 24 * 60 * 60))
         );
+        when(users.sessionRole(7L, "jllado@gmail.com", 0)).thenReturn(Optional.of(AccessRole.OWNER));
         when(jwtSessionService.createToken(user)).thenReturn("refreshed-token");
 
         filter.doFilter(request, response, new MockFilterChain());
@@ -64,12 +70,12 @@ class SessionAuthenticationFilterTest {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         assertEquals(user, authentication.getPrincipal());
         verify(jwtSessionService).createToken(user);
-        verify(sessionCookieService).writeSessionCookie(response, "refreshed-token");
+        verify(sessionCookieService).writeSessionCookie(response, null, "refreshed-token");
     }
 
     @Test
     void doesNotRenewMachineRequestsLogoutOrPreflight() throws Exception {
-        SessionAuthenticationFilter filter = new SessionAuthenticationFilter(jwtSessionService, sessionCookieService);
+        SessionAuthenticationFilter filter = new SessionAuthenticationFilter(jwtSessionService, sessionCookieService, users);
         AuthenticatedUser user = new AuthenticatedUser(7L, "jllado@gmail.com");
         when(jwtSessionService.parse("current-token")).thenReturn(
             new AuthenticatedSession(user, Instant.now().plusSeconds(6 * 24 * 60 * 60))
@@ -82,22 +88,22 @@ class SessionAuthenticationFilterTest {
             SecurityContextHolder.clearContext();
         }
         verify(jwtSessionService, never()).createToken(user);
-        verify(sessionCookieService, never()).writeSessionCookie(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
+        verify(sessionCookieService, never()).writeSessionCookie(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
     }
 
     @Test
     void clearsAuthenticationWhenTokenIsInvalid() throws Exception {
-        SessionAuthenticationFilter filter = new SessionAuthenticationFilter(jwtSessionService, sessionCookieService);
+        SessionAuthenticationFilter filter = new SessionAuthenticationFilter(jwtSessionService, sessionCookieService, users);
         MockHttpServletRequest request = requestWithSessionCookie("current-token");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        when(jwtSessionService.parse("current-token")).thenThrow(new RuntimeException("bad token"));
+        when(jwtSessionService.parse("current-token")).thenThrow(new io.jsonwebtoken.MalformedJwtException("bad token"));
 
         filter.doFilter(request, response, new MockFilterChain());
 
         assertNull(SecurityContextHolder.getContext().getAuthentication());
         verify(jwtSessionService, never()).createToken(new AuthenticatedUser(7L, "jllado@gmail.com"));
-        verify(sessionCookieService, never()).writeSessionCookie(response, "refreshed-token");
+        verify(sessionCookieService, never()).writeSessionCookie(response, null, "refreshed-token");
     }
 
     @Test
@@ -107,8 +113,9 @@ class SessionAuthenticationFilterTest {
         AppProperties properties = properties();
         JwtSessionService realSessions = new JwtSessionService(properties, clock);
         SessionCookieService realCookies = new SessionCookieService(properties);
-        SessionAuthenticationFilter filter = new SessionAuthenticationFilter(realSessions, realCookies);
+        SessionAuthenticationFilter filter = new SessionAuthenticationFilter(realSessions, realCookies, users);
         AuthenticatedUser user = new AuthenticatedUser(7L, "jllado@gmail.com");
+        when(users.sessionRole(7L, "jllado@gmail.com", 0)).thenReturn(Optional.of(AccessRole.OWNER));
         String legacyToken = Jwts.builder().subject(user.getUserId().toString()).claim("email", user.getEmail())
             .issuedAt(Date.from(start)).expiration(Date.from(start.plus(Duration.ofDays(7))))
             .signWith(Keys.hmacShaKeyFor(JWT_SECRET.getBytes(StandardCharsets.UTF_8))).compact();
@@ -152,13 +159,85 @@ class SessionAuthenticationFilterTest {
         int signatureStart = validToken.lastIndexOf('.') + 1;
         String tamperedToken = validToken.substring(0, signatureStart)
             + (validToken.charAt(signatureStart) == 'A' ? 'B' : 'A') + validToken.substring(signatureStart + 1);
-        SessionAuthenticationFilter filter = new SessionAuthenticationFilter(realSessions, new SessionCookieService(properties));
+        SessionAuthenticationFilter filter = new SessionAuthenticationFilter(realSessions, new SessionCookieService(properties), users);
         MockHttpServletResponse response = new MockHttpServletResponse();
 
         filter.doFilter(requestWithSessionCookie(tamperedToken), response, new MockFilterChain());
 
         assertNull(SecurityContextHolder.getContext().getAuthentication());
         assertNull(response.getHeader("Set-Cookie"));
+    }
+
+    @Test
+    void lateRenewalCannotReplaceALoginOrUndoLogoutAndOtherDevicesStillWork() throws Exception {
+        var clock = new MutableClock(Instant.parse("2026-01-01T00:00:00Z"));
+        var properties = properties();
+        var sessions = new JwtSessionService(properties, clock);
+        var cookies = new SessionCookieService(properties);
+        var filter = new SessionAuthenticationFilter(sessions, cookies, users);
+        var owner = new AuthenticatedUser(7L, "owner@example.com", 0, java.util.UUID.randomUUID());
+        var tester = new AuthenticatedUser(8L, "tester@example.com", 0, java.util.UUID.randomUUID());
+        var otherDevice = new AuthenticatedUser(7L, owner.getEmail(), 0, java.util.UUID.randomUUID());
+        when(users.sessionRole(7L, owner.getEmail(), 0)).thenReturn(Optional.of(AccessRole.OWNER));
+        when(users.sessionRole(8L, tester.getEmail(), 0)).thenReturn(Optional.of(AccessRole.TESTER));
+
+        var ownerSelector = new Cookie("wc_login", owner.getLoginId().toString());
+        var testerSelector = new Cookie("wc_login", tester.getLoginId().toString());
+        var testerToken = new Cookie(SessionCookieService.tokenName(tester.getLoginId()), sessions.createToken(tester));
+        var ownerToken = new Cookie(SessionCookieService.tokenName(owner.getLoginId()), sessions.createToken(owner));
+        var pending = requestWithSessionCookie("");
+        pending.setCookies(ownerSelector, ownerToken);
+        var late = new MockHttpServletResponse();
+        filter.doFilter(pending, late, new MockFilterChain());
+        assertNull(late.getCookie("wc_login"));
+        var lateOwnerToken = late.getCookie(ownerToken.getName());
+        var lateLegacy = new Cookie("wc_session", sessions.createToken(new AuthenticatedUser(7L, owner.getEmail())));
+
+        assertEquals(tester.getUserId(), authenticated(filter, testerSelector, testerToken, lateOwnerToken, lateLegacy).getUserId());
+        assertNull(authenticated(filter, testerSelector, lateOwnerToken, lateLegacy));
+        assertNull(authenticated(filter, new Cookie("wc_login", "signed-out"), lateOwnerToken, testerToken, lateLegacy));
+        assertNull(authenticated(filter, testerSelector, new Cookie(testerToken.getName(), lateOwnerToken.getValue())));
+        assertEquals(owner.getUserId(), authenticated(filter, new Cookie("wc_login", otherDevice.getLoginId().toString()),
+            new Cookie(SessionCookieService.tokenName(otherDevice.getLoginId()), sessions.createToken(otherDevice))).getUserId());
+    }
+
+    @Test
+    void rollingBoundSessionSurvivesNaturalSelectorExpiryAndRejectsAmbiguousCookies() throws Exception {
+        Instant start = Instant.parse("2026-01-01T00:00:00Z");
+        var clock = new MutableClock(start);
+        var properties = properties();
+        var sessions = new JwtSessionService(properties, clock);
+        var filter = new SessionAuthenticationFilter(sessions, new SessionCookieService(properties), users);
+        var user = new AuthenticatedUser(1L, "tester@example.com", 0, java.util.UUID.randomUUID());
+        when(users.sessionRole(1L, user.getEmail(), 0)).thenReturn(Optional.of(AccessRole.TESTER));
+        String name = SessionCookieService.tokenName(user.getLoginId());
+        Cookie token = new Cookie(name, sessions.createToken(user));
+        for (int days : new int[]{24, 48, 72}) {
+            clock.set(start.plus(Duration.ofDays(days)));
+            var request = requestWithSessionCookie("");
+            if (days < 60) request.setCookies(new Cookie("wc_login", user.getLoginId().toString()), token);
+            else request.setCookies(token);
+            var response = new MockHttpServletResponse();
+            filter.doFilter(request, response, new MockFilterChain());
+            token = response.getCookie(name);
+            assertEquals(user.getLoginId(), sessions.parse(token.getValue()).user().getLoginId());
+            assertEquals(clock.instant().plus(Duration.ofDays(30)), sessions.parse(token.getValue()).expiresAt());
+        }
+        var other = new AuthenticatedUser(2L, "other@example.com", 0, java.util.UUID.randomUUID());
+        var second = new Cookie(SessionCookieService.tokenName(other.getLoginId()), sessions.createToken(other));
+        assertNull(authenticated(filter, second, token));
+        assertNull(authenticated(filter, token, new Cookie("wc_session", sessions.createToken(new AuthenticatedUser(1L, user.getEmail())))));
+        clock.set(start.plus(Duration.ofDays(103)));
+        assertNull(authenticated(filter, token));
+    }
+
+    private static AuthenticatedUser authenticated(SessionAuthenticationFilter filter, Cookie... cookies) throws Exception {
+        SecurityContextHolder.clearContext();
+        var request = requestWithSessionCookie("");
+        request.setCookies(cookies);
+        filter.doFilter(request, new MockHttpServletResponse(), new MockFilterChain());
+        var authentication = SecurityContextHolder.getContext().getAuthentication();
+        return authentication == null ? null : (AuthenticatedUser) authentication.getPrincipal();
     }
 
     private static MockHttpServletRequest requestWithSessionCookie(String token) {

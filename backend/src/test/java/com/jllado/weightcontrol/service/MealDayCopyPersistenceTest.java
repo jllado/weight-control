@@ -1,5 +1,6 @@
 package com.jllado.weightcontrol.service;
 
+import com.jllado.weightcontrol.domain.AccessRole;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -591,7 +592,7 @@ class MealDayCopyPersistenceTest {
         }
     }
 
-    private User user(String suffix) { var user = new User(); user.setEmail("copy-day-" + suffix + "@example.com"); return users.save(user); }
+    private User user(String suffix) { var user = new User(); user.setAccessRole(AccessRole.OWNER); user.setEmail("copy-day-" + suffix + "@example.com"); return users.save(user); }
     private CopyDayRequest request(LocalDate date, List<MealSnapshotRequest> snapshots) { return new CopyDayRequest(date, snapshots); }
     private MealSnapshotRequest totals(MealType type, int sequence) { return new MealSnapshotRequest(type, sequence, 88, null, BigDecimal.ZERO, null, null, 15, "unchanged notes", List.of()); }
     private MealSnapshotRequest timed(MealType type, LocalTime time, Integer duration) { return new MealSnapshotRequest(type, 1, 88, null, null, null, time, duration, null, List.of()); }

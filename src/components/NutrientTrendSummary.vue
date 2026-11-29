@@ -1,10 +1,10 @@
 <template>
-  <section class="nutrient-trend-summary" aria-label="Nutrient trends">
-    <p v-if="loading" role="status">Loading nutrient trends…</p>
+  <section class="nutrient-trend-summary" :aria-label="$t('Nutrient trends')">
+    <p v-if="loading" role="status">{{ $t('Loading nutrient trends…') }}</p>
     <p v-else-if="error" role="alert">{{ error }}</p>
     <div v-else class="nutrient-trend-rows">
       <div v-for="field in fields" :key="field.key" class="nutrient-trend-row p-grid">
-        <div class="p-col-5">Trend {{ field.label }}:</div>
+        <div class="p-col-5">{{ $t('Trend') }} {{ field.label }}:</div>
         <div class="p-col-7 nutrient-trend-result">
           <span class="trend-average" :class="targetStatus(field)?.className">{{ averageLabel(field) }}</span>
           <span v-if="targetStatus(field)?.label" class="sr-only" role="status">{{ targetStatus(field).label }}</span>
@@ -17,6 +17,8 @@
   </section>
 </template>
 <script>
+import {t as i18nText} from '../i18n/language.js';
+
 import dayjs from 'dayjs';
 import nutritionService from '../services/NutritionService';
 import mealService from '../services/MealService';
@@ -25,9 +27,9 @@ import {coveredNutrientDays, partialNutrientDays, nutrientCoverage, averageNutri
   macroTargetStatus, nutrientTargetStatus, saturatedFatTrendStatus} from '../model/NutrientTrends';
 
 const fields = [
-  {key: 'proteinGrams', label: 'Protein', unit: 'g', kind: 'macro', targetKey: 'protein'},
-  {key: 'carbohydrateGrams', label: 'Carbs', unit: 'g', kind: 'macro', targetKey: 'carbohydrate'},
-  {key: 'fatGrams', label: 'Fat', unit: 'g', kind: 'macro', targetKey: 'fat'},
+  {key: 'proteinGrams', get label() { return i18nText('Protein'); }, unit: 'g', kind: 'macro', targetKey: 'protein'},
+  {key: 'carbohydrateGrams', get label() { return i18nText('Carbs'); }, unit: 'g', kind: 'macro', targetKey: 'carbohydrate'},
+  {key: 'fatGrams', get label() { return i18nText('Fat'); }, unit: 'g', kind: 'macro', targetKey: 'fat'},
   saturatedFatField,
   ...trendNutrientFields
 ];
@@ -49,18 +51,18 @@ export default {
     averageLabel(field) { return averageNutrientLabel(this.currentRows(field), field); },
     sampleAccessibleLabel(field) {
       const current = this.currentRows(field).length, previous = this.previousRows(field).length;
-      return `${current || 'zero'} fully covered ${current === 1 ? 'day' : 'days'} in current 30 days; ${previous || 'zero'} fully covered ${previous === 1 ? 'day' : 'days'} in previous 30 days`;
+      return i18nText('{0} fully covered {1} in current 30 days; {2} fully covered {3} in previous 30 days', current || i18nText('zero'), i18nText(current === 1 ? 'day' : 'days'), previous || i18nText('zero'), i18nText(previous === 1 ? 'day' : 'days'));
     },
     changeLabel(field) { return nutrientChangeLabel(this.currentRows(field), this.previousRows(field), field); },
     hasComparablePeriods(field) { return this.currentRows(field).length > 0 && this.previousRows(field).length > 0; },
     changeAccessibleLabel(field) {
       if (this.hasOnlyPartialDays(field)) {
-        const coverage = this.partialRows(field).map(row => `${dayjs(row.date).format('YYYY-MM-DD')} ${nutrientCoverage(row, field)?.foodsWithValues ?? 'unknown'}/${row.nutrients.totalFoods} foods${row.nutrients.mealsWithoutFoods ? `; ${row.nutrients.mealsWithoutFoods} meal(s) without foods` : ''}`).join(', ');
-        return `${field.label} current 30 days: recorded partial lower bound from ${coverage}; zero fully covered days; change versus previous 30 days unavailable`;
+        const coverage = this.partialRows(field).map(row => `${dayjs(row.date).format('YYYY-MM-DD')} ${i18nText('{0}/{1} foods', nutrientCoverage(row, field)?.foodsWithValues ?? i18nText('unknown'), row.nutrients.totalFoods)}${row.nutrients.mealsWithoutFoods ? i18nText('; {0} meal(s) without foods', row.nutrients.mealsWithoutFoods) : ''}`).join(', ');
+        return i18nText('{0} current 30 days: recorded partial lower bound from {1}; zero fully covered days; change versus previous 30 days unavailable', field.label, coverage);
       }
-      if (!this.currentRows(field).length) return 'Current 30d: no data';
-      if (!this.previousRows(field).length) return 'Prior 30d: no data';
-      return `${field.label} change versus previous 30 days: ${this.changeLabel(field)} ${field.unit}/day`;
+      if (!this.currentRows(field).length) return i18nText('Current 30d: no data');
+      if (!this.previousRows(field).length) return i18nText('Prior 30d: no data');
+      return i18nText('{0} change versus previous 30 days: {1} {2}/day', field.label, this.changeLabel(field), field.unit);
     },
     changeSummary(field) { return this.hasComparablePeriods(field) ? this.changeLabel(field) : '—'; },
     changeClass(field) {

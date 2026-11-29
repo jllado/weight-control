@@ -1,8 +1,8 @@
 <template>
-  <section class="warning-review" aria-label="Warning progress">
-    <h3>Warning progress</h3>
-    <p v-if="!review" class="warning-review-empty">Not recorded</p>
-    <p v-else-if="!review.items.length" class="warning-review-empty">No active warnings to review on {{ review_date }}</p>
+  <section class="warning-review" :aria-label="$t('Warning progress')">
+    <h3>{{ $t('Warning progress') }}</h3>
+    <p v-if="!review" class="warning-review-empty">{{ $t('Not recorded') }}</p>
+    <p v-else-if="!review.items.length" class="warning-review-empty">{{ $t('No active warnings to review on') }} {{ review_date }}</p>
     <div v-else class="warning-progress-grid">
       <WarningProgressCard v-for="warning in review.items" :key="warning.id" :warning="warning" />
     </div>
@@ -10,7 +10,7 @@
 </template>
 
 <script>
-import dayjs from 'dayjs';
+import {localizedDay} from '../i18n/format.js';
 import WarningProgressCard from './WarningProgressCard.vue';
 
 export default {
@@ -18,7 +18,7 @@ export default {
   components: {WarningProgressCard},
   props: {review: {type: Object, default: null}},
   computed: {
-    review_date() { return dayjs(`${this.review.reviewedDate}T00:00:00`).format('D MMM YYYY'); }
+    review_date() { return localizedDay(`${this.review.reviewedDate}T00:00:00`).format('D MMM YYYY'); }
   }
 };
 </script>

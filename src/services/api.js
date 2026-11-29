@@ -1,9 +1,12 @@
+import {displayLanguage} from '../i18n/language.js';
+
 async function request(path, options = {}) {
     const response = await fetch(`/api${path}`, {
         credentials: 'include',
         ...options,
         headers: {
             ...(options.body instanceof FormData ? {} : {'Content-Type': 'application/json'}),
+            'Accept-Language': displayLanguage.value,
             ...(options.headers || {})
         }
     });
@@ -13,6 +16,9 @@ async function request(path, options = {}) {
     }
 
     if (!response.ok) {
+        if (response.status === 403 && path.startsWith('/beta/')) {
+            window.dispatchEvent(new Event('tester-access-denied'));
+        }
         const text = await response.text();
         let message = text || response.statusText;
         try {
@@ -50,6 +56,10 @@ export function put(path, body) {
         method: 'PUT',
         body: JSON.stringify(body)
     });
+}
+
+export function patch(path, body) {
+    return request(path, {method: 'PATCH', body: JSON.stringify(body)});
 }
 
 export function del(path, body) {

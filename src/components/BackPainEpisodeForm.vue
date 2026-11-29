@@ -1,20 +1,20 @@
 <template>
-  <Dialog id="back-pain-episode-form" appendTo="body" header="Back check-in" v-model:visible="display_modal" :closeOnEscape="false" :closable="false" :modal="true" :style="{width: '42rem'}" :breakpoints="{'960px': '75vw', '640px': '95vw'}" data-toggle="validator" ref="form">
+  <Dialog id="back-pain-episode-form" appendTo="body" :header="$t('Back check-in')" v-model:visible="display_modal" :closeOnEscape="false" :closable="false" :modal="true" :style="{width: '42rem'}" :breakpoints="{'960px': '75vw', '640px': '95vw'}" data-toggle="validator" ref="form">
     <SaveFields :saving="saving">
-    <p v-if="!fixed_date" class="back-pain-date"><strong>Date:</strong> {{ date_label }}</p>
+    <p v-if="!fixed_date" class="back-pain-date"><strong>{{ $t('Date:') }}</strong> {{ date_label }}</p>
     <div class="back-pain-field back-pain-period-field">
-      <label for="period">Period</label>
-      <Dropdown id="period" v-model="vv.period.$model" :options="periods" optionLabel="label" optionValue="value" placeholder="Select period" :disabled="!!period" />
+      <label for="period">{{ $t('Period') }}</label>
+      <Dropdown id="period" v-model="vv.period.$model" :options="periods" optionLabel="label" optionValue="value" :placeholder="$t('Select period')" :disabled="!!period" />
       <span class="error">{{ vv.period?.$errors[0]?.$message }}</span>
     </div>
     <div class="back-pain-field">
-      <label for="severity">Severity</label>
-      <Dropdown id="severity" v-model="vv.severity.$model" :options="severities" optionLabel="label" optionValue="value" placeholder="Select severity" />
+      <label for="severity">{{ $t('Severity') }}</label>
+      <Dropdown id="severity" v-model="vv.severity.$model" :options="severities" optionLabel="label" optionValue="value" :placeholder="$t('Select severity')" />
       <span class="error">{{ vv.severity?.$errors[0]?.$message }}</span>
     </div>
     <template v-if="!no_pain">
-      <p class="back-pain-help">Choose where you feel pain. Left and right refer to your body.</p>
-      <div class="back-pain-location-grid" role="group" aria-label="Pain location">
+      <p class="back-pain-help">{{ $t('Choose where you feel pain. Left and right refer to your body.') }}</p>
+      <div class="back-pain-location-grid" role="group" :aria-label="$t('Pain location')">
         <div></div>
         <div v-for="side in sides" :key="side.value" class="back-pain-column-label">{{ side.label }}</div>
         <template v-for="region in regions" :key="region.value">
@@ -24,27 +24,29 @@
           </button>
         </template>
       </div>
-      <span v-if="vv.region.$error || vv.side.$error" class="error">Choose one pain location.</span>
-      <Message v-if="has_unknown_location" severity="warn" :closable="false">This migrated entry has no recorded side. Choose an exact location before saving.</Message>
+      <span v-if="vv.region.$error || vv.side.$error" class="error">{{ $t('Choose one pain location.') }}</span>
+      <Message v-if="has_unknown_location" severity="warn" :closable="false">{{ $t('This migrated entry has no recorded side. Choose an exact location before saving.') }}</Message>
     </template>
     <div class="back-pain-field">
       <span class="p-float-label">
         <InputText id="note" v-model="vv.note.$model" maxlength="500" />
-        <label for="note">Note (optional)</label>
+        <label for="note">{{ $t('Note (optional)') }}</label>
       </span>
       <span class="error">{{ vv.note?.$errors[0]?.$message }}</span>
     </div>
     </SaveFields>
     <template #footer>
       <div class="back-pain-actions action-group">
-        <Button :label="saving ? 'Saving…' : 'Save'" icon="pi pi-check" :loading="saving" @click="save" :aria-busy="saving" :disabled="saving" />
-        <Button label="Cancel" :disabled="saving" icon="pi pi-times" @click="close_modal" class="p-button-secondary" />
+        <Button :label="saving ? $t('Saving…') : $t('Save')" icon="pi pi-check" :loading="saving" @click="save" :aria-busy="saving" :disabled="saving" />
+        <Button :label="$t('Cancel')" :disabled="saving" icon="pi pi-times" @click="close_modal" class="p-button-secondary" />
       </div>
     </template>
   </Dialog>
 </template>
 
 <script>
+import {t as i18nText} from '../i18n/language.js';
+
 import {reactive} from 'vue';
 import {useVuelidate} from '@vuelidate/core';
 import {maxLength, required, requiredIf} from '@vuelidate/validators';
@@ -175,7 +177,7 @@ export default {
       this.saving = true;
       await service.save(episode.toObject())
           .then(() => {
-            this.$toast.add({severity: 'success', summary: 'Back check-in saved', life: 3000});
+            this.$toast.add({severity: 'success', summary: i18nText('Back check-in saved'), life: 3000});
             this.$emit('onSave');
             this.close_modal();
           })
@@ -188,7 +190,7 @@ export default {
     },
     handle_error(e) {
       this.$log.error(e);
-      this.$toast.add({severity: 'error', summary: 'Failed', detail: e, life: 3000});
+      this.$toast.add({severity: 'error', summary: i18nText('Failed'), detail: e, life: 3000});
     }
   }
 };

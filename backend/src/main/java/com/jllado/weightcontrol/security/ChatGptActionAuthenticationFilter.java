@@ -1,6 +1,7 @@
 package com.jllado.weightcontrol.security;
 
 import com.jllado.weightcontrol.config.AppProperties;
+import com.jllado.weightcontrol.domain.AccessRole;
 import com.jllado.weightcontrol.domain.User;
 import com.jllado.weightcontrol.service.CoachAuthAlertService;
 import com.jllado.weightcontrol.service.CoachAuthAlertService.Reason;
@@ -52,7 +53,7 @@ public class ChatGptActionAuthenticationFilter extends OncePerRequestFilter {
             return;
         }
 
-        User user = userRepository.findByEmail(properties.chatGptActions().userEmail()).orElse(null);
+        User user = userRepository.findByEmailAndAccessRoleAndAccessRevokedFalse(properties.chatGptActions().userEmail(), AccessRole.OWNER).orElse(null);
         if (user == null) {
             alerts.record(request.getMethod(), request.getRequestURI(), request.getHeader("User-Agent"), Reason.USER_NOT_FOUND);
             response.sendError(HttpServletResponse.SC_UNAUTHORIZED);

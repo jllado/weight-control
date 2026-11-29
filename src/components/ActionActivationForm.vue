@@ -1,30 +1,30 @@
 <template>
   <section class="action-form" aria-labelledby="action-form-title">
-    <h2 id="action-form-title">{{ attempt ? restart ? 'Start again' : 'Edit action' : 'Activate action' }}</h2>
+    <h2 id="action-form-title">{{ attempt ? restart ? $t('Start again') : $t('Edit action') : $t('Activate action') }}</h2>
     <Message v-if="error" severity="error" :closable="false">{{ error }}</Message>
     <form @submit.prevent="save">
       <SaveFields :saving="saving">
         <div class="p-fluid p-formgrid p-grid">
           <div class="p-field p-col-12">
-            <label for="action-wording">Action</label>
+            <label for="action-wording">{{ $t('Action') }}</label>
             <InputText id="action-wording" ref="wording" v-model="draft.wording" required maxlength="255" />
           </div>
           <div class="p-field p-col-12 p-md-6">
-            <label for="action-start">Start date</label>
+            <label for="action-start">{{ $t('Start date') }}</label>
             <InputText id="action-start" v-model="draft.startDate" type="date" required :disabled="locked" />
           </div>
           <div class="p-field p-col-12 p-md-6">
-            <label for="action-target">Target consecutive days</label>
+            <label for="action-target">{{ $t('Target consecutive days') }}</label>
             <InputText id="action-target" v-model.number="draft.targetDays" type="number" min="1" step="1" required :disabled="locked" />
           </div>
         </div>
-        <p>Check off each successful day. A missed day resets your streak; the action stays active.</p>
-        <p v-if="locked">Start date and target are locked after the first check-in.</p>
-        <p v-if="sourceLabel" class="source-label">From {{ sourceLabel }}</p>
+        <p>{{ $t('Check off each successful day. A missed day resets your streak; the action stays active.') }}</p>
+        <p v-if="locked">{{ $t('Start date and target are locked after the first check-in.') }}</p>
+        <p v-if="sourceLabel" class="source-label">{{ $t('From') }} {{ sourceLabel }}</p>
       </SaveFields>
       <div class="action-group form-actions">
-        <Button type="submit" label="Save" :loading="saving" :disabled="saving" :aria-busy="saving" />
-        <Button label="Cancel" class="p-button-text" :disabled="saving" @click="$emit('cancel')" />
+        <Button type="submit" :label="$t('Save')" :loading="saving" :disabled="saving" :aria-busy="saving" />
+        <Button :label="$t('Cancel')" class="p-button-text" :disabled="saving" @click="$emit('cancel')" />
       </div>
     </form>
   </section>

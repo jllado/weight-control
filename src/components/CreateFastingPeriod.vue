@@ -1,5 +1,5 @@
 <template>
-  <Button icon="pi pi-plus" label="New" @click="create" />
+  <Button icon="pi pi-plus" :label="$t('New')" @click="create" />
   <FastingPeriodForm v-model:show="display_modal" @onSave="save" @onClose="close_modal" />
 </template>
 

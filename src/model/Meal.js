@@ -1,3 +1,5 @@
+
+import {t as i18nText} from '../i18n/language.js';
 import dayjs from 'dayjs';
 import {formatNutritionValue} from './Dish';
 
@@ -14,10 +16,10 @@ export const MealSource = {
 };
 
 export const mealTypeOptions = [
-    {label: 'Breakfast', value: MealType.BREAKFAST},
-    {label: 'Lunch', value: MealType.LUNCH},
-    {label: 'Dinner', value: MealType.DINNER},
-    {label: 'Snack', value: MealType.SNACK}
+    {get label() { return i18nText('Breakfast'); }, value: MealType.BREAKFAST},
+    {get label() { return i18nText('Lunch'); }, value: MealType.LUNCH},
+    {get label() { return i18nText('Dinner'); }, value: MealType.DINNER},
+    {get label() { return i18nText('Snack'); }, value: MealType.SNACK}
 ];
 
 export function formatMealType(mealType, mealSequence) {
@@ -72,7 +74,7 @@ export default class Meal {
     }
 
     sourceLabel() {
-        return this.source === MealSource.GPT_IMAGE_ESTIMATE ? 'GPT image estimate' : 'Manual';
+        return this.source === MealSource.GPT_IMAGE_ESTIMATE ? i18nText('GPT image estimate') : i18nText('Manual');
     }
 
     toObject() {

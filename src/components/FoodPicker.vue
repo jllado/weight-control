@@ -1,7 +1,7 @@
 <template>
   <div class="food-picker">
-    <label :for="inputId">{{ label }}</label>
-    <AutoComplete :inputId="inputId" v-model="selected" :suggestions="suggestions" field="label" dropdown forceSelection appendTo="body" emptySearchMessage="No matching foods" :panelStyle="{maxWidth: 'calc(100vw - 2rem)'}" @complete="search" @item-select="pick">
+    <label :for="inputId">{{ label ?? $t('Reuse a saved food') }}</label>
+    <AutoComplete :inputId="inputId" v-model="selected" :suggestions="suggestions" field="label" dropdown forceSelection appendTo="body" :emptySearchMessage="$t('No matching foods')" :panelStyle="{maxWidth: 'calc(100vw - 2rem)'}" @complete="search" @item-select="pick">
       <template #item="{item}"><span class="food-option">{{ item.label }}</span></template>
     </AutoComplete>
   </div>
@@ -10,7 +10,7 @@
 import AutoComplete from 'primevue/autocomplete';
 export default {
   components: {AutoComplete},
-  props: {foods: {type: Array, required: true}, inputId: {type: String, required: true}, label: {type: String, default: 'Reuse a saved food'}},
+  props: {foods: {type: Array, required: true}, inputId: {type: String, required: true}, label: String},
   emits: ['select'],
   data() { return {selected: null, suggestions: []}; },
   methods: {

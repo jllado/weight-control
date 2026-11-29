@@ -1,5 +1,6 @@
 package com.jllado.weightcontrol.service;
 
+import com.jllado.weightcontrol.domain.AccessRole;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -90,6 +91,7 @@ class OvernightHeartRateLimitPersistenceTest {
 
     private User user() {
         var user = new User();
+        user.setAccessRole(AccessRole.OWNER);
         user.setEmail(UUID.randomUUID() + "@example.com");
         return users.save(user);
     }

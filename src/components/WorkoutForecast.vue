@@ -1,10 +1,10 @@
 <template>
-  <section class="workout-forecast" :class="{'workout-forecast--start': before}" aria-label="Workout forecast">
-    <p v-if="before" class="forecast-caption">If you start now</p>
+  <section class="workout-forecast" :class="{'workout-forecast--start': before}" :aria-label="$t('Workout forecast')">
+    <p v-if="before" class="forecast-caption">{{ $t('If you start now') }}</p>
     <div class="forecast-body">
       <dl class="forecast-values">
-        <div><dt>{{ before ? 'Estimated total duration' : 'Time remaining' }}</dt><dd>{{ duration }}</dd></div>
-        <div><dt>{{ before ? 'Estimated finish time' : finished ? 'Finished at' : 'Estimated finish' }}</dt><dd>{{ clock }}</dd></div>
+        <div><dt>{{ before ? $t('Estimated total duration') : $t('Time remaining') }}</dt><dd>{{ duration }}</dd></div>
+        <div><dt>{{ before ? $t('Estimated finish time') : finished ? $t('Finished at') : $t('Estimated finish') }}</dt><dd>{{ clock }}</dd></div>
       </dl>
       <slot />
     </div>
