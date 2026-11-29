@@ -24,7 +24,7 @@
       <section v-if="session.guidedTimer && session.steps.length" class="guided-timer" aria-label="Guided workout timer">
         <div class="guided-timer-summary">
           <strong role="status" aria-live="polite">{{ session.currentStep ? session.phaseLabel : 'Workout' }} · {{ session.timerStatus }}</strong>
-          <Button v-if="session.currentStep" :label="session.guidedTimer.runningPhase ? 'Pause' : 'Resume'" :icon="session.guidedTimer.runningPhase ? 'pi pi-pause' : 'pi pi-play'" class="p-button-outlined" @click="session.toggleTimer" />
+          <Button v-if="session.currentStep" ref="phaseTimerButton" :label="session.guidedTimer.runningPhase ? 'Pause' : 'Resume'" :icon="session.guidedTimer.runningPhase ? 'pi pi-pause' : 'pi pi-play'" class="p-button-outlined" @click="session.toggleTimer" />
         </div>
         <div class="guided-status-row">
           <span v-if="!session.reviewing" class="guided-progress" role="status">{{ session.progressLabel }}</span>
@@ -84,6 +84,17 @@
     </template>
     <p v-else role="status">No guided workout draft. Start a workout from Workouts.</p>
   </section>
+  <Dialog :visible="session.visible && !session.lockError && session.preparationActive" header="Get ready" aria-describedby="guided-preparation-exercise guided-preparation-help" appendTo="body" modal :closable="false" :closeOnEscape="false" :dismissableMask="false" :draggable="false" :style="{width: 'min(360px, 94vw)'}" :pt="{mask: {class: 'guided-preparation-mask'}}" @after-hide="restorePreparationFocus">
+    <div class="guided-preparation">
+      <p id="guided-preparation-exercise" class="guided-preparation-name">{{ session.currentLine?.exerciseName }}</p>
+      <p id="guided-preparation-help">{{ preparationPaused ? 'Preparation paused. Resume the countdown or start now and keep the exercise paused.' : 'The exercise starts when the countdown ends.' }}</p>
+      <div class="guided-preparation-count"><strong role="timer" aria-live="off" aria-label="Preparation countdown">{{ session.preparationSecondsRemaining }}</strong> s</div>
+    </div>
+    <template #footer><div class="action-group">
+      <Button v-if="preparationPaused" label="Resume" class="p-button-outlined" @click="resumePreparation" />
+      <Button ref="startExerciseButton" label="Start now" icon="pi pi-play" autofocus @click="session.startExerciseNow" />
+    </div></template>
+  </Dialog>
   <Dialog v-if="movePrompt" :visible="true" :header="`${movePrompt.action} ${movePrompt.exerciseName}?`" class="guided-move-dialog" appendTo="body" :modal="true" :style="{width: 'min(420px, 96vw)'}" @update:visible="cancelMove">
     <p>{{ movePrompt.message }}</p>
     <template #footer><div class="action-group">
@@ -153,6 +164,7 @@ export default {
   components: {GuidedExerciseSummary, ExercisePicture, SaunaRoundsEditor, WorkoutEditor},
   computed: {
     session() { return this.guidedWorkout; },
+    preparationPaused() { return this.session.preparationActive && this.session.guidedWorkoutState.draft.preparation.endsAt == null; },
     moveActions() {
       return [
         {label: 'Skip', icon: 'pi pi-ban', command: () => this.requestMove('Skip')},
@@ -192,13 +204,21 @@ export default {
         this.$refs.reviewButton.$el.focus();
       }
     },
-    restoreFocus(name) { if (this.$refs[name]) this.$refs[name].$el.focus(); },
+    restoreFocus(name) { if (!this.session.preparationActive && this.$refs[name]) this.$refs[name].$el.focus(); },
+    async resumePreparation() {
+      this.session.toggleTimer();
+      await this.$nextTick();
+      if (this.session.preparationActive) this.$refs.startExerciseButton.$el.focus();
+    },
+    restorePreparationFocus() {
+      this.restoreFocus(this.session.guidedTimer && !this.session.guidedTimer.runningPhase ? 'phaseTimerButton' : 'restButton');
+    },
     async closeWorkoutEdit() {
       this.session.editWorkoutDialog = false;
       await this.$nextTick();
       this.restoreFocus('workoutEditButton');
     },
-    restoreRestFocus() { (this.$refs[this.restFocusTarget] || this.$refs.restButton || this.$refs.reviewButton).$el.focus(); },
+    restoreRestFocus() { if (!this.session.preparationActive) (this.$refs[this.restFocusTarget] || this.$refs.restButton || this.$refs.reviewButton).$el.focus(); },
     async applyEdit() {
       if (this.session.applyEdit()) return;
       await this.$nextTick();
@@ -223,6 +243,15 @@ export default {
 </script>
 <style scoped>
 .guided-workout-page { max-width: 42rem; margin: 0 auto; padding: 0 1rem 1rem; }
+.guided-preparation { text-align: center; overflow-wrap: anywhere; }
+.guided-preparation p { margin: 0 0 .5rem; }
+.guided-preparation-name { font-size: 1.25rem; font-weight: 600; }
+.guided-preparation-count { margin: .75rem 0 .25rem; font-variant-numeric: tabular-nums; }
+.guided-preparation-count strong { font-size: 3.5rem; line-height: 1; }
+@media (prefers-reduced-motion: reduce) {
+  :global(.guided-preparation-mask), :global(.guided-preparation-mask > .p-dialog) { animation: none; transition: none; }
+  :global(.guided-preparation-mask > .p-dialog) { transform: none; opacity: 1; }
+}
 .guided-move-dialog :deep(.p-dialog-title) { min-width: 0; overflow-wrap: anywhere; }
 .guided-page-header { display: flex; align-items: flex-start; justify-content: space-between; gap: .5rem; }
 .guided-page-header > div:first-child { min-width: 0; }

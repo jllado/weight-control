@@ -1,5 +1,7 @@
 # Weight Control lessons
 
+- Keep preparation separate from active exercise time. Persist its deadline and use that instant to start the next set when a backgrounded tab wakes. Check an early start, a reload spanning the deadline, and a switch between exercises after optional rest. Consecutive intervals of the same exercise should continue directly.
+
 - Set the first calendar column in the shared PrimeVue locale, preserving its default labels. Verify a known Monday in both a workout and a measurement picker, including the selected date after reopening. Check a saved planning period with a different starting weekday independently.
 
 - Verify weekly-report changes on the same saved week in the app and rendered email. Inspect each summary and expanded table cell for the current value, signed weekly change, and neutral or goal-aware color. Check a measured zero and an unavailable comparison separately. Dated follow-up readings use their own measurement evidence.

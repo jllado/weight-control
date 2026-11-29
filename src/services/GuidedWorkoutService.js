@@ -109,6 +109,51 @@ export function unfinishedGuidedSteps(draft, steps = guidedWorkoutSteps(draft.wo
     return steps.filter(step => !completed.has(draft.workout.lines[step.lineIndex].segments[step.segmentIndex].guidedSegmentKey));
 }
 
+export function sameGuidedExercise(first, second) {
+    if (first.exerciseId != null && second.exerciseId != null) return String(first.exerciseId) === String(second.exerciseId);
+    if (first.exerciseName && second.exerciseName) return first.exerciseName === second.exerciseName;
+    return first.guidedLineKey === second.guidedLineKey;
+}
+
+export function needsPreparationAfterRest(draft, currentLine) {
+    const rest = draft.preparedRest;
+    if (!rest || !currentLine) return false;
+    if (rest.lineKey) {
+        const owner = draft.workout.lines.find(line => line.guidedLineKey === rest.lineKey);
+        return !!owner && !sameGuidedExercise(owner, currentLine);
+    }
+    // Older rest choices kept the completed phase. Edits can reorder or remove completed sets.
+    if (rest.phase && rest.phase !== guidedPhaseKey(currentLine)) return true;
+    const previous = guidedWorkoutSteps(draft.workout)[draft.currentStep - 1];
+    if (!previous) return false;
+    const line = draft.workout.lines[previous.lineIndex];
+    return guidedPhaseKey(line) === rest.phase && line.segments[previous.segmentIndex].guidedSegmentKey === draft.completedSegmentKeys.at(-1)
+        && !sameGuidedExercise(line, currentLine);
+}
+
+export function preparationMilliseconds(preparation, now) {
+    return preparation.endsAt == null ? preparation.pausedRemainingMilliseconds : Math.max(0, preparation.endsAt - now);
+}
+
+export function setPreparationPaused(preparation, paused, now) {
+    const remaining = preparationMilliseconds(preparation, now);
+    preparation.endsAt = paused ? null : now + remaining;
+    preparation.pausedRemainingMilliseconds = paused ? remaining : null;
+}
+
+export function beginGuidedPreparation(draft, now) {
+    const paused = draft.timer && !draft.timer.runningPhase;
+    draft.exerciseTimer.startedAt = null;
+    draft.preparation = {endsAt: paused ? null : now + 5000, pausedRemainingMilliseconds: paused ? 5000 : null};
+}
+
+export function finishGuidedPreparation(draft, now, startNow = false) {
+    const preparation = draft.preparation;
+    if (!preparation || (!startNow && (preparation.endsAt == null || now < preparation.endsAt))) return;
+    if (draft.timer?.runningPhase) draft.exerciseTimer.startedAt = Math.min(now, preparation.endsAt ?? now);
+    draft.preparation = null;
+}
+
 export function guidedDefaultRestSeconds(email) {
     const stored = email ? localStorage.getItem(`guided-workout-rest-duration-v1:${email}`) : null;
     return Number(stored ?? 60);
@@ -156,7 +201,8 @@ export function remainingGuidedWorkoutSeconds(draft, now = Date.now()) {
     });
     const rest = draft.restTimer;
     if (rest) return work + Math.max(0, rest.paused ? rest.pausedRemainingMilliseconds : rest.endsAt - now) / 1000;
-    return work + (draft.preparedRest ? draft.preparedRest.durationSeconds ?? defaultRest : 0);
+    return work + (draft.preparedRest ? draft.preparedRest.durationSeconds ?? defaultRest : 0)
+        + (draft.preparation ? preparationMilliseconds(draft.preparation, now) / 1000 : 0);
 }
 
 export function guidedWorkoutProgressLabel(draft) {
@@ -210,6 +256,7 @@ export function createGuidedWorkoutDraft(workout, now = Date.now()) {
         timer,
         exerciseTimer: {lineIndex: workout.lines.length ? 0 : null, segmentIndex: workout.lines.length ? 0 : null, pendingMilliseconds: 0, startedAt: workout.lines.length && timer.runningPhase ? now : null},
         restTimer: null,
+        preparation: null,
         recordingKey: crypto.randomUUID()
     };
     ensureGuidedDraftIdentity(guidedWorkoutState.draft);
@@ -285,6 +332,7 @@ function keepFinalRestOpen(draft, now) {
 
 function reconcileGuidedEdit(draft, form, now) {
     ensureGuidedDraftIdentity(draft);
+    finishGuidedPreparation(draft, now);
     const oldSteps = guidedWorkoutSteps(draft.workout);
     const oldExecutionKeys = oldSteps.map(step => draft.workout.lines[step.lineIndex].segments[step.segmentIndex].guidedSegmentKey);
     const oldCurrent = oldSteps[draft.currentStep] || null;
@@ -387,6 +435,13 @@ function reconcileGuidedEdit(draft, form, now) {
         pendingMilliseconds: current ? nextDraft.workout.lines[current.lineIndex].exerciseElapsedBySegment[current.segmentIndex] || 0 : 0,
         startedAt: !reviewEdit && current && draft.timer?.runningPhase && !nextDraft.restTimer ? now : null
     };
+    if (reviewEdit || !current) nextDraft.preparation = null;
+    else {
+        const currentLine = nextDraft.workout.lines[current.lineIndex];
+        if (!draft.restTimer && !draft.preparedRest && !sameGuidedExercise(draft.workout.lines[oldCurrent.lineIndex], currentLine)) {
+            beginGuidedPreparation(nextDraft, now);
+        } else if (nextDraft.preparation || needsPreparationAfterRest(nextDraft, currentLine)) nextDraft.exerciseTimer.startedAt = null;
+    }
     if (!current && (nextDraft.restTimer || nextDraft.preparedRest)) {
         keepFinalRestOpen(nextDraft, now);
     } else if (!current && (draft.restTimer || draft.preparedRest)) {
@@ -404,6 +459,8 @@ export function saveGuidedWorkoutDraft() { persist(); }
 export function prepareManualWorkoutTransfer(source, now = Date.now()) {
     const draft = JSON.parse(JSON.stringify(source));
     ensureGuidedDraftIdentity(draft);
+    finishGuidedPreparation(draft, now);
+    if (draft.preparation) setPreparationPaused(draft.preparation, true, now);
     const runningPhase = draft.timer?.runningPhase;
     const exerciseTimer = draft.exerciseTimer;
     if (exerciseTimer.lineIndex != null && exerciseTimer.segmentIndex != null) {
@@ -489,7 +546,10 @@ function restoredGuidedDraft(manual, form, timing, now) {
     if (!current && (draft.restTimer || draft.preparedRest)) keepFinalRestOpen(draft, now);
     draft.exerciseTimer = {lineIndex: current?.lineIndex ?? null, segmentIndex: current?.segmentIndex ?? null,
         pendingMilliseconds: current ? draft.workout.lines[current.lineIndex].exerciseElapsedBySegment[current.segmentIndex] : 0,
-        startedAt: current && !draft.reviewing && !draft.restTimer && draft.timer?.runningPhase ? now : null};
+        startedAt: current && !draft.reviewing && !draft.restTimer && !draft.preparation
+            && !needsPreparationAfterRest(draft, draft.workout.lines[current.lineIndex]) && draft.timer?.runningPhase ? now : null};
+    if (!current) draft.preparation = null;
+    else if (draft.preparation) setPreparationPaused(draft.preparation, !!draft.timer && !draft.timer.runningPhase, now);
     return draft;
 }
 
