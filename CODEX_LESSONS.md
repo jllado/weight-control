@@ -1,5 +1,7 @@
 # Weight Control lessons
 
+- Prefer short button labels. Use a single verb when the dialog makes its meaning clear. For example, **Apply** saves a set edit and **Restart** saves it and restarts the preparation countdown. Check that both actions are easy to distinguish on a phone.
+
 - Keep preparation separate from active exercise time. Persist its deadline and use that instant to start the next set when a backgrounded tab wakes. Check an early start, a reload spanning the deadline, and a switch between exercises after optional rest. Consecutive intervals of the same exercise should continue directly.
 
 - Set the first calendar column in the shared PrimeVue locale, preserving its default labels. Verify a known Monday in both a workout and a measurement picker, including the selected date after reopening. Check a saved planning period with a different starting weekday independently.
