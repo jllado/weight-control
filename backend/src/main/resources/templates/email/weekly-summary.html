@@ -15,19 +15,19 @@ a { color:#317db6; }
 </style></head>
 <body bgcolor="#dce7ef" style="margin:0;background:#dce7ef;color:#19364a;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.5;">
 <table role="presentation" width="100%" bgcolor="#dce7ef" style="background:#dce7ef;"><tr><td align="center">
-<table role="presentation" width="100%" bgcolor="#f0f5f9" style="max-width:720px;background:#f0f5f9;table-layout:fixed;" th:with="v=${summary.visualSummary}">
+<table role="presentation" width="100%" bgcolor="#ffffff" style="max-width:720px;background:#ffffff;table-layout:fixed;" th:with="v=${summary.visualSummary}">
 <tr><td class="email-cell" bgcolor="#183d58" style="padding:28px;background:#183d58;color:#ffffff;">
 <img src="cid:weight-control-logo" alt="Weight Control" width="64" height="64" style="display:block;border:0;">
 <font color="#ffffff">
 <h1 style="margin:16px 0 6px;font-size:26px;line-height:1.25;">Your weekly summary</h1>
 <p style="margin:0;color:#dce7ef;" th:text="${summary.dateRange}">Reporting week</p>
+<p style="margin:8px 0 0;color:#dce7ef;font-size:14px;" th:text="|Changes in parentheses are relative to last week, ${v.periods.previous}.|">Comparison period</p>
 </font>
 </td></tr>
 <tr><td class="email-cell" style="padding:28px;">
 <h2 style="font-size:20px;margin:0 0 8px;">Routine completion</h2>
-<strong class="hero-value" style="font-size:48px;line-height:1.1;color:#183d58;" th:text="${v.routines.value}">75%</strong>
+<strong class="hero-value" style="font-size:48px;line-height:1.1;color:#183d58;" th:text="${v.routines.value}">75%</strong> <span style="font-size:14px;font-weight:bold;" th:style="|font-size:14px;font-weight:bold;color:${v.routines.previous.color}|" th:text="${v.routines.previous.inlineText()}">Weekly change</span><span th:if="${v.routines.previous.goalMovement != null}" style="font-size:12px;" th:text="| · ${v.routines.previous.goalMovement}|">Goal movement</span>
 <p style="margin:8px 0;color:#486277;" th:text="|${v.routines.completed} of ${v.routines.opportunities} daily routine opportunities completed|">Daily routine opportunities</p>
-<p style="margin:8px 0 16px;">Last week: <strong th:style="|color:${v.routines.previous.color}|" th:text="${v.routines.previous.text}">Change</strong><br>52 weeks ago: <strong th:style="|color:${v.routines.yearAgo.color}|" th:text="${v.routines.yearAgo.text}">Change</strong></p>
 <table role="presentation" width="100%" style="table-layout:fixed;"><tr>
 <td th:each="day : ${v.routines.days}" style="text-align:center;padding:0 3px;vertical-align:top;font-size:13px;">
 <span th:text="${day.label}">Sat</span>
@@ -50,12 +50,11 @@ a { color:#317db6; }
 <table role="presentation" width="100%" style="table-layout:fixed;">
 <tr th:each="index : ${#numbers.sequence(0,4,2)}">
 <td th:each="column : ${#numbers.sequence(0,1)}" th:with="card=${v.overview[index+column]}" class="metric-column" width="50%" style="padding:5px;vertical-align:top;">
-<table role="presentation" width="100%" bgcolor="#e2edf6" style="background:#e2edf6;border:1px solid #becfde;"><tr><td style="padding:16px;overflow-wrap:anywhere;">
+<table role="presentation" width="100%" bgcolor="#ffffff" style="background:#ffffff;border:1px solid #becfde;"><tr><td style="padding:16px;overflow-wrap:anywhere;">
 <h3 style="margin:0;font-size:15px;" th:text="${card.label}">Metric</h3>
-<strong style="display:block;margin:8px 0;font-size:27px;line-height:1.2;" th:text="${card.value}">Value</strong>
+<p style="margin:8px 0;line-height:1.3;"><strong style="font-size:26px;" th:text="${card.value}">Value</strong> <span style="font-size:14px;font-weight:bold;" th:style="|font-size:14px;font-weight:bold;color:${card.previous.color}|" th:text="${card.previous.inlineText()}">Weekly change</span><span th:if="${card.previous.goalMovement != null}" style="font-size:12px;" th:text="| · ${card.previous.goalMovement}|">Goal movement</span></p>
 <strong th:if="${card.showStatus()}" style="font-size:14px;" th:style="|font-size:14px;color:${card.status.color}|" th:text="${card.status.label}">Status</strong>
 <p style="margin:8px 0;color:#486277;font-size:14px;" th:text="${card.detail}">Evidence</p>
-<p th:if="${card.key != 'weekendWeight' and card.key != 'bloodPressure'}" style="margin:10px 0 0;font-size:13px;">vs last week: <span th:style="|color:${card.previous.color}|" th:text="${card.previous.text}">Change</span><br>vs 52 weeks ago: <span th:style="|color:${card.yearAgo.color}|" th:text="${card.yearAgo.text}">Change</span></p>
 </td></tr></table>
 </td></tr></table>
 </td></tr>
@@ -65,39 +64,34 @@ a { color:#317db6; }
 <p style="margin:0 0 12px;color:#486277;font-size:14px;">A mixed workout counts in each category it includes; categories do not add up to total sessions.</p>
 <table width="100%" style="table-layout:fixed;font-size:14px;">
 <thead><tr bgcolor="#e2edf6" style="background:#e2edf6;text-align:left;vertical-align:top;">
-<th scope="col" class="data-cell" width="28%" style="padding:12px 8px;">Activity</th>
-<th scope="col" class="data-cell" width="24%" style="padding:12px 8px;">This week<br><span style="font-size:12px;font-weight:normal;" th:text="${v.periods.current}">Dates</span></th>
-<th scope="col" class="data-cell" width="24%" style="padding:12px 8px;">Last week<br><span style="font-size:12px;font-weight:normal;" th:text="${v.periods.previous}">Dates</span></th>
-<th scope="col" class="data-cell" width="24%" style="padding:12px 8px;">52 weeks ago<br><span style="font-size:12px;font-weight:normal;" th:text="${v.periods.yearAgo}">Dates</span></th>
+<th scope="col" class="data-cell" width="42%" style="padding:10px 8px;">Activity</th>
+<th scope="col" class="data-cell" style="padding:10px 8px;">This week</th>
 </tr></thead><tbody><tr th:each="row : ${v.workouts}" style="border-bottom:1px solid #becfde;vertical-align:top;overflow-wrap:anywhere;">
-<th scope="row" class="data-cell" style="text-align:left;padding:12px 8px;font-weight:normal;" th:text="${row.label}">Activity</th>
-<td class="data-cell" style="padding:12px 8px;"><strong th:style="|color:${row.status.color}|" th:text="${row.current}">Value</strong><br><span th:if="${row.target != 'Plan unavailable'}" style="font-size:12px;" th:style="|font-size:12px;color:${row.status.color}|" th:text="${row.status.label}">Status</span><div th:if="${row.target != 'Plan unavailable'}" style="font-size:12px;color:#486277;" th:text="|Target: ${row.target}|">Saved target</div></td>
-<td class="data-cell" style="padding:12px 8px;"><strong th:style="|color:${row.previousStatus.color}|" th:text="${row.previous}">Value</strong><br><span th:if="${row.previousTarget != 'Plan unavailable'}" style="font-size:12px;" th:style="|font-size:12px;color:${row.previousStatus.color}|" th:text="${row.previousStatus.label}">Status</span><div th:if="${row.previousTarget != 'Plan unavailable'}" style="font-size:12px;color:#486277;" th:text="|Target: ${row.previousTarget}|">Saved target</div><div style="margin-top:4px;"><strong th:style="|color:${row.previousDelta.color}|" th:text="${row.previousDelta.text}">Change</strong></div></td>
-<td class="data-cell" style="padding:12px 8px;"><strong th:style="|color:${row.yearAgoStatus.color}|" th:text="${row.yearAgo}">Value</strong><br><span th:if="${row.yearAgoTarget != 'Plan unavailable'}" style="font-size:12px;" th:style="|font-size:12px;color:${row.yearAgoStatus.color}|" th:text="${row.yearAgoStatus.label}">Status</span><div th:if="${row.yearAgoTarget != 'Plan unavailable'}" style="font-size:12px;color:#486277;" th:text="|Target: ${row.yearAgoTarget}|">Saved target</div><div style="margin-top:4px;"><strong th:style="|color:${row.yearAgoDelta.color}|" th:text="${row.yearAgoDelta.text}">Change</strong></div></td>
+<th scope="row" class="data-cell" style="text-align:left;padding:10px 8px;font-weight:normal;" th:text="${row.label}">Activity</th>
+<td class="data-cell" style="padding:10px 8px;"><strong th:style="|color:${row.status.color}|" th:text="${row.current}">Value</strong> <span style="font-size:14px;font-weight:bold;" th:style="|font-size:14px;font-weight:bold;color:${row.previousDelta.color}|" th:text="${row.previousDelta.inlineText()}">Weekly change</span><span th:if="${row.previousDelta.goalMovement != null}" style="font-size:12px;" th:text="| · ${row.previousDelta.goalMovement}|">Goal movement</span>
+<div th:if="${row.target != 'Plan unavailable'}" style="font-size:13px;"><span th:style="|color:${row.status.color}|" th:text="${row.status.label}">Status</span> · <span th:text="|Target: ${row.target}|">Saved target</span></div></td>
 </tr></tbody></table>
-<p th:each="note : ${summary.workoutTargetNotes}" style="margin:8px 0 0;font-size:13px;color:#486277;" th:text="${note}">Plan evidence</p>
-<p style="margin:8px 0 0;font-size:13px;color:#486277;">Changes show this week minus the comparison week.</p>
+<p th:each="note : ${v.workoutTargetNotes}" style="margin:8px 0 0;font-size:13px;color:#486277;" th:text="${note}">Plan evidence</p>
+
 </td></tr>
 <tr><td class="email-cell" style="padding:0 28px 28px;">
 <h2 style="font-size:20px;margin:0 0 8px;">Nutrition · daily averages</h2>
 <p style="margin:0 0 12px;font-size:14px;color:#486277;">Available targets come from saved evidence. ≈ marks estimated values; partial coverage is shown beside the nutrient.</p>
 <table width="100%" style="table-layout:fixed;font-size:14px;">
 <thead><tr bgcolor="#e2edf6" style="background:#e2edf6;text-align:left;vertical-align:top;">
-<th scope="col" class="data-cell" width="28%" style="padding:12px 8px;">Nutrient</th>
-<th scope="col" class="data-cell" width="25%" style="padding:12px 8px;">This week</th>
-<th scope="col" class="data-cell" width="21%" style="padding:12px 8px;">Saved target</th>
-<th scope="col" class="data-cell" width="26%" style="padding:12px 8px;">Last week</th>
-</tr></thead><tbody th:each="row : ${v.nutrition.rows}" th:with="formTargets=${row.key == 'omega3' and (row.target != 'Target unavailable' or row.previousTarget != 'Target unavailable')}"><tr style="border-bottom:1px solid #becfde;vertical-align:top;overflow-wrap:anywhere;">
-<th scope="row" th:id="|nutrient-${row.key}|" class="data-cell" style="text-align:left;padding:12px 8px;font-weight:normal;"><strong th:text="${row.label}">Nutrient</strong><br><span style="font-size:12px;color:#486277;" th:text="${row.coverage}">Coverage</span></th>
-<td class="data-cell" style="padding:12px 8px;"><strong th:style="|color:${row.status.color}|" th:text="${row.current}">Value</strong><th:block th:if="${row.current != row.status.label}"><br><span style="font-size:12px;" th:style="|font-size:12px;color:${row.status.color}|" th:text="${row.status.label}">Status</span></th:block></td>
-<td class="data-cell" style="padding:12px 8px;" th:text="${formTargets ? 'By form (below)' : row.target}">Target</td>
-<td class="data-cell" style="padding:12px 8px;"><span th:text="${row.previous}">Baseline</span><br><strong th:text="|Change: ${row.previousDelta.text}|">Change</strong><th:block th:unless="${formTargets}"><br><span style="font-size:12px;color:#486277;" th:text="|Target: ${row.previousTarget}|">Prior target</span></th:block></td>
-</tr><tr th:if="${formTargets}"><td colspan="4" headers="nutrient-omega3" class="data-cell" style="padding:8px 8px 12px;border-bottom:1px solid #becfde;">
-<p style="margin:0;"><strong th:text="|This week · ${v.periods.current}|">This week</strong><br><span th:text="${row.target}">Current omega-3 targets</span></p>
-<p style="margin:8px 0 0;"><strong th:text="|Last week · ${v.periods.previous}|">Last week</strong> · <span th:style="|color:${row.previousStatus.color}|" th:text="${row.previousStatus.label}">Status</span><br><span th:text="${row.previousTarget}">Previous omega-3 targets</span></p>
+<th scope="col" class="data-cell" width="31%" style="padding:10px 8px;">Nutrient</th>
+<th scope="col" class="data-cell" width="42%" style="padding:10px 8px;">Daily average</th>
+<th scope="col" class="data-cell" width="27%" style="padding:10px 8px;">Saved target</th>
+</tr></thead><tbody th:each="row : ${v.nutrition.rows}" th:with="formTargets=${row.key == 'omega3' and row.target != 'Target unavailable'}"><tr style="border-bottom:1px solid #becfde;vertical-align:top;overflow-wrap:anywhere;">
+<th scope="row" th:id="|nutrient-${row.key}|" class="data-cell" style="text-align:left;padding:10px 8px;font-weight:normal;"><strong th:text="${row.label}">Nutrient</strong><br><span style="font-size:12px;color:#486277;" th:text="${row.coverage}">Coverage</span></th>
+<td class="data-cell" style="padding:10px 8px;"><strong th:style="|color:${row.status.color}|" th:text="${row.current}">Value</strong> <span style="font-size:14px;font-weight:bold;" th:style="|font-size:14px;font-weight:bold;color:${row.previousDelta.color}|" th:text="${row.previousDelta.inlineText()}">Weekly change</span><span th:if="${row.previousDelta.goalMovement != null}" style="font-size:12px;" th:text="| · ${row.previousDelta.goalMovement}|">Goal movement</span>
+<div th:if="${row.current != row.status.label}" style="font-size:13px;" th:style="|font-size:13px;color:${row.status.color}|" th:text="${row.status.label}">Status</div></td>
+<td class="data-cell" style="padding:10px 8px;" th:text="${formTargets ? 'By form (below)' : row.target}">Target</td>
+</tr><tr th:if="${formTargets}"><td colspan="3" headers="nutrient-omega3" class="data-cell" style="padding:8px 8px 12px;border-bottom:1px solid #becfde;">
+<strong th:text="|This week · ${v.periods.current}|">This week</strong><br><span th:text="${row.target}">Current omega-3 targets</span>
 </td></tr></tbody></table>
 <p style="margin:8px 0 0;font-size:13px;color:#486277;" th:text="${v.nutrition.note}">Comparison availability</p>
-<p th:if="${v.nutrition.hasYearAgo}" style="margin:8px 0 0;font-size:14px;"><a th:href="${summary.appUrl}" style="color:#317db6;">See the available 52-week nutrient comparison in the full report ↗</a></p>
+<p style="margin:10px 0 0;font-size:14px;"><a th:href="${summary.appUrl}" style="color:#317db6;">View prior targets, coverage and 52-week comparisons ↗</a></p>
 </td></tr>
 <tr th:if="${v.reflection != null}"><td class="email-cell" bgcolor="#e2edf6" style="padding:24px 28px;background:#e2edf6;">
 <h2 style="font-size:20px;margin:0 0 8px;">Weekly reflection</h2>

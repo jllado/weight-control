@@ -1,4 +1,5 @@
-const neutral = '#63717b';
+const neutral = '#486277';
+export const weeklyReading = value => value == null ? 'Not recorded' : value.replace(/^(Not available|Unavailable)(?=$| · )/, 'Not recorded');
 const format = (value, places = 1) => value == null ? 'Not recorded' : Number(value).toLocaleString('en-GB', {maximumFractionDigits: places, minimumFractionDigits: places});
 const delta = (current, previous, unit, places) => {
     if (current == null || previous == null) return null;
@@ -24,7 +25,7 @@ export function weeklyMeasurementGroups(snapshot) {
         const values = periods.map(read);
         return {label, cells: periods.map((period, index) => ({value: format(values[index], places), unit: values[index] == null ? '' : unit,
             status: weeklyClassification(values[index], type, rules, snapshot.emailGoals), detail: coverage && values[index] != null ? coverage(period) : null,
-            delta: index ? delta(values[0], values[index], unit, places) : null}))};
+            delta: index ? delta(values[0], values[index], unit === '%' ? 'pp' : unit, places) : null}))};
     };
     const body = [
         row('Average weight', p => p.weight?.weightKg, 'kg', 1, null, p => `${p.weight.measurementCount} readings`),
@@ -32,6 +33,16 @@ export function weeklyMeasurementGroups(snapshot) {
         row('Fat mass', p => p.weight?.fatKg, 'kg'), row('Muscle mass', p => p.weight?.muscleKg, 'kg'), row('Muscle percentage', p => p.weight?.musclePercentage, '%'),
         {label: 'Average blood pressure', cells: periods.map(p => ({value: p.bloodPressure ? `${Math.round(p.bloodPressure.systolic)} / ${Math.round(p.bloodPressure.diastolic)}` : 'Not recorded', unit: p.bloodPressure ? 'mmHg' : '', status: weeklyClassification(p.bloodPressure, 'pressure', rules), detail: p.bloodPressure ? `${p.bloodPressure.measurementCount} readings` : null}))}
     ];
+    const pressure = periods[0].bloodPressure;
+    const pressureRow = body.at(-1);
+    periods.slice(1).forEach((period, index) => {
+        if (!pressure || !period.bloodPressure) return;
+        const difference = key => {
+            const change = Math.round(pressure[key]) - Math.round(period.bloodPressure[key]);
+            return `${change > 0 ? '+' : ''}${change}`;
+        };
+        pressureRow.cells[index + 1].delta = {text: `${difference('systolic')} / ${difference('diastolic')} mmHg`, color: neutral};
+    });
     const sleep = [row('Total sleep', p => p.sleep?.totalSleepSeconds == null ? null : p.sleep.totalSleepSeconds / 3600, 'h', 1, null, p => `${p.sleep.nightCount} nights`)];
     sleep[0].cells.forEach((cell, index) => { cell.status = weeklyClassification(periods[index].sleep?.totalSleepSeconds, 'sleep', rules, snapshot.emailGoals, periods[index].sleep?.statusScore); });
     for (const [label, key] of [['Deep sleep', 'deepSleepSeconds'], ['REM sleep', 'remSleepSeconds'], ['Light sleep', 'lightSleepSeconds'], ['Awake', 'awakeSeconds']]) sleep.push(row(label, p => p.sleep?.[key] == null ? null : p.sleep[key] / 3600, 'h'));
@@ -39,17 +50,48 @@ export function weeklyMeasurementGroups(snapshot) {
     const training = [row('Distance', p => p.workouts.distanceReadingCount ? p.workouts.totalDistanceKm : null, 'km'), row('Workout energy', p => p.workouts.calorieReadingCount ? p.workouts.totalCalories : null, 'kcal', 0), row('Strength volume', p => p.workouts.strengthSetCount ? p.workouts.strengthVolumeKg : null, 'kg')];
     const nutrition = [['Protein', 'averageProteinGrams', 'proteinDayCount'], ['Carbohydrates', 'averageCarbohydrateGrams', 'carbohydrateDayCount'], ['Fat', 'averageFatGrams', 'fatDayCount']].map(([label, key, count]) => row(label, p => p.calories[key], 'g/day', 1, null, p => `${p.calories[count]} days`));
     const calories = row('Calories', p => p.calories.averageCalories, 'kcal/day', 0, null, p => `${p.calories.entryCount} days`);
-    return {body, sleep, training, nutrition, calories};
+    const sicknessCounts = counts => Object.entries(counts || {}).map(([key, count]) => `${key}: ${count}`).join(', ');
+    const sickness = {label: 'Sickness', categorical: true, cells: periods.map(period => {
+        const types = sicknessCounts(period.sicknessesByType);
+        const severity = sicknessCounts(period.sicknessesBySeverity);
+        return {value: types ? 'Types ' + types : 'No sicknesses recorded', detail: severity ? 'Severity ' + severity : null};
+    })};
+    const other = [sickness, row('Wins and misses', p => p.decisions.winRate, '%', 0, null, p => `${p.decisions.wins} wins · ${p.decisions.misses} misses`)];
+    for (const [label, key] of [['Routines', 'routinesPercentage'], ['Weight', 'weightPercentage'], ['Blood pressure', 'bloodPressurePercentage'], ['Flexibility', 'flexibilityPercentage'], ['Mind', 'mindPercentage']]) {
+        other.push(row(`Daily status completion · ${label}`, p => p.dashboard?.[key], '%', 0));
+    }
+    return {body, sleep, training, nutrition, calories, other};
 }
+// Older presentations combined numeric intake, coverage and target in a single saved string.
+export function legacyNutritionRows(rows) {
+    return rows.map(row => {
+        const cells = [row.current, row.previous, row.yearAgo].map(text => {
+            const [intake, ...evidence] = weeklyReading(text).split(' · ');
+            const target = evidence.find(part => /^(Current target |Target unavailable$)/.test(part));
+            const amount = intake.match(/^([\d.]+) (\S+)$/);
+            return {value: amount ? amount[1] : intake, unit: amount?.[2], target: target?.replace(/^Current target /, ''),
+                detail: evidence.filter(part => part !== target).join(' · ')};
+        });
+        for (const cell of cells.slice(1)) {
+            if (cell.unit && cell.unit === cells[0].unit) {
+                const difference = Number((Number(cells[0].value) - Number(cell.value)).toFixed(2));
+                cell.delta = {text: `${difference > 0 ? '+' : ''}${difference} ${cell.unit}`, color: neutral};
+            }
+        }
+        return {label: row.label, cells};
+    });
+}
+
 export function visualTableRows(rows) {
-    return rows.map(row => ({label: row.label, key: row.key, cells: ['current', 'previous', 'yearAgo'].map((key, index) => {
-        const text = row[key];
-        const match = text.match(/^([≈≥]?\s*[\d,.]+)\s+(g|mg|µg|kcal|kg|min)(.*)$/);
-        const missing = ['Not available', 'Not recorded', 'Unavailable'].includes(text);
+    return rows.map(row => ({label: row.label, key: row.key, note: row.coverage, cells: ['current', 'previous', 'yearAgo'].map((key, index) => {
+        const [amount, ...details] = (row[key] || 'Not recorded').split(' · ');
+        const text = weeklyReading(amount);
+        const match = text.match(/^([≈≥]?\s*[\d,.]+)\s+(\S+)$/);
+        const missing = text === 'Not recorded';
         const status = row[index === 0 ? 'status' : `${key}Status`];
         const target = row[index === 0 ? 'target' : `${key}Target`];
         const change = index ? row[`${key}Delta`] : null;
-        return {value: match ? match[1] : text, unit: match ? match[2] : row.label.endsWith('sessions') && /^\d+$/.test(text) ? Number(text) === 1 ? 'session' : 'sessions' : '', detail: match?.[3].replace(/^ · /, ''),
+        return {value: match ? match[1] : text, unit: match ? match[2] : row.label.endsWith('sessions') && /^\d+$/.test(text) ? Number(text) === 1 ? 'session' : 'sessions' : '', detail: details.join(' · '),
             status: missing && ['Not available', 'Unavailable', 'Target unavailable', 'Goal unavailable', 'Rule unavailable'].includes(status?.label) ? null : status,
             target: row.key === 'omega3' || ['Not available', 'Unavailable', 'Target unavailable', 'No saved target'].includes(target) ? null : target,
             delta: missing || change?.text === 'Not available' ? null : change};

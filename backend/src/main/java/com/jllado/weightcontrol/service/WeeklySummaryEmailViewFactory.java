@@ -96,7 +96,7 @@ public class WeeklySummaryEmailViewFactory {
             appUrl,
             null,
             visualSummary(legacySnapshot(progress, measurements), null),
-            workoutTargetNotes(null, progress), null
+            null
         );
     }
 
@@ -158,7 +158,7 @@ public class WeeklySummaryEmailViewFactory {
                 reflection == null ? null : com.jllado.weightcontrol.api.dto.WeeklyReflectionDtos.WeeklyReflectionResponse.from(reflection),
                 reflection == null ? null : "weekly:" + reflection.getId()),
             visualSummary(snapshot, reflection == null ? null : com.jllado.weightcontrol.api.dto.WeeklyReflectionDtos.WeeklyReflectionResponse.from(reflection)),
-            workoutTargetNotes(snapshot.workoutTargets(), progress), reviewDue == null ? null : reviewDue.format(RANGE_END_DATE)
+            reviewDue == null ? null : reviewDue.format(RANGE_END_DATE)
         );
     }
 
@@ -208,11 +208,11 @@ public class WeeklySummaryEmailViewFactory {
         var cards = List.of(
             new OverviewCard("sleep", "Average sleep", sleep == null ? UNAVAILABLE : duration(sleep), sleepDetail,
                 sleepStatus(current.sleep(), rules),
-                visualDelta(minutes(sleep), minutes(sleepSeconds(previous)), "min", 0, false), visualDelta(minutes(sleep), minutes(sleepSeconds(year)), "min", 0, false)),
+                sleepDelta(current, previous, rules), sleepDelta(current, year, rules)),
             new OverviewCard("calories", "Calories/day", amount(calorie, "kcal", 0), current.calories().entryCount() + "/" + dayCount + " days · "
                 + (goals == null ? "Target unavailable" : "Goal ≤ " + amount(goals.weeklyAverageCalorieMaximum(), "kcal/day", 0)),
                 calorie == null ? neutral(UNAVAILABLE) : goals == null ? neutral("Target unavailable") : goalStatus(calorie, goals.weeklyAverageCalorieMaximum(), true, "Within calorie ceiling", "Above calorie ceiling"),
-                visualDelta(calorie, previous.calories().averageCalories(), "kcal/day", 0, false), visualDelta(calorie, year.calories().averageCalories(), "kcal/day", 0, false)),
+                calorieDelta(current, previous, goals), calorieDelta(current, year, goals)),
             new OverviewCard("weight", "Average weight", amount(weight, "kg", 1), bodyFatDetail(fat, goals)
                 + (current.weight() == null ? "" : " · " + readingCount(current.weight().measurementCount())), bodyFatStatus(fat, goals),
                 visualDelta(weight, previous.weight() == null ? null : previous.weight().weightKg(), "kg", 1, false),
@@ -236,7 +236,8 @@ public class WeeklySummaryEmailViewFactory {
         var weekly = snapshot.weeklyRoutines() == null ? List.<WeeklyRoutineView>of() : snapshot.weeklyRoutines().stream()
             .map(routine -> new WeeklyRoutineView(routine.name(), routine.completedWeeks() + "/" + routine.eligibleWeeks() + " weeks",
                 routine.checkinDates().isEmpty() ? "No check-ins" : routine.checkinDates().stream().map(date -> date.format(SUBJECT_DATE)).collect(java.util.stream.Collectors.joining(", ")))).toList();
-        return new VisualSummary(new PeriodHeaders(periodLabel(current), periodLabel(previous), periodLabel(year)), hero, cards, workouts, nutritionTable(snapshot.nutrition()), weekly,
+        return new VisualSummary(new PeriodHeaders(periodLabel(current), periodLabel(previous), periodLabel(year)), hero, cards, workouts,
+            workoutTargetNotes(snapshot.workoutTargets(), snapshot.progress()), nutritionTable(snapshot.nutrition()), weekly,
             reflection == null ? null : new ReflectionTeaser(reflection.title(), reflection.summary()),
             goals == null ? "Personal targets unavailable for this report" : "Goals saved with report · " + goals.capturedAt().atZone(DateTimes.USER_ZONE).toLocalDate().format(RANGE_END_DATE));
     }
@@ -313,12 +314,39 @@ public class WeeklySummaryEmailViewFactory {
                 || (stage.diastolicAbove() != null && value.diastolic() > stage.diastolicAbove())).findFirst().orElseThrow();
         return new Status(rule.label(), rule.color());
     }
-    private Delta unavailableDelta() { return new Delta(UNAVAILABLE, NEUTRAL_COLOR); }
+    private Delta unavailableDelta() { return new Delta(UNAVAILABLE, NEUTRAL_COLOR, null); }
     private Delta visualDelta(BigDecimal current, BigDecimal previous, String unit, int scale, boolean higherBetter) {
         if (current == null || previous == null) return unavailableDelta();
         var difference = current.subtract(previous).setScale(scale, RoundingMode.HALF_UP);
         String change = unit.equals("min") ? (difference.signum() > 0 ? "+" : "") + difference.stripTrailingZeros().toPlainString() : signed(difference, scale);
-        return new Delta(change + (unit.isEmpty() ? "" : " " + unit), !higherBetter || difference.signum() == 0 ? NEUTRAL_COLOR : difference.signum() > 0 ? MET_COLOR : MISSED_COLOR);
+        return movementDelta(change + (unit.isEmpty() ? "" : " " + unit), higherBetter ? difference.signum() : 0);
+    }
+    private Delta sleepDelta(Summary current, Summary baseline, WeeklySummarySnapshot.FixedRules rules) {
+        BigDecimal currentSleep = minutes(sleepSeconds(current)), baselineSleep = minutes(sleepSeconds(baseline));
+        boolean covered = current.sleep() != null && baseline.sleep() != null
+            && current.sleep().nightCount() == current.dayCount() && baseline.sleep().nightCount() == baseline.dayCount();
+        return overviewGoalDelta(currentSleep, baselineSleep, "min", rules == null ? null : minutes(BigDecimal.valueOf(rules.sleepMinimumSeconds())), true, covered);
+    }
+
+    private Delta calorieDelta(Summary current, Summary baseline, WeeklySummarySnapshot.EmailGoals goals) {
+        boolean covered = current.calories().entryCount() == current.dayCount() && baseline.calories().entryCount() == baseline.dayCount();
+        return overviewGoalDelta(current.calories().averageCalories(), baseline.calories().averageCalories(), "kcal/day",
+            goals == null ? null : goals.weeklyAverageCalorieMaximum(), false, covered);
+    }
+
+    private Delta overviewGoalDelta(BigDecimal current, BigDecimal baseline, String unit, BigDecimal target, boolean minimum, boolean covered) {
+        Delta delta = visualDelta(current, baseline, unit, 0, false);
+        if (!covered || target == null || current == null || baseline == null) return delta;
+        int direction = minimum ? 1 : -1;
+        if (direction * current.compareTo(target) >= 0 && direction * baseline.compareTo(target) >= 0) return delta;
+        int change = current.subtract(baseline).setScale(0, RoundingMode.HALF_UP).signum();
+        return movementDelta(delta.text(), direction * change);
+    }
+
+    private Delta movementDelta(String text, int direction) {
+        if (direction > 0) return new Delta(text, MET_COLOR, "Toward goal");
+        if (direction < 0) return new Delta(text, MISSED_COLOR, "Away from goal");
+        return new Delta(text, NEUTRAL_COLOR, null);
     }
     private List<String> workoutTargetNotes(WeeklyWorkoutTargets targets, Progress progress) {
         var notes = new ArrayList<String>();
@@ -390,18 +418,22 @@ public class WeeklySummaryEmailViewFactory {
     }
     private NutrientRow nutrientRow(WeeklyNutritionSnapshot nutrition, String key, String label, String unit) {
         String measureKey = key.equals("legacyOmega3") ? "omega3" : key;
-        var current = nutrition == null ? null : nutrientMeasure(nutrition.current(), measureKey);
-        var previous = nutrition == null ? null : nutrientMeasure(nutrition.previous(), measureKey);
-        var year = nutrition == null ? null : nutrientMeasure(nutrition.yearAgo(), measureKey);
-        return new NutrientRow(key, label, nutrientAmount(current), nutrientTarget(nutrition, nutrition == null ? null : nutrition.current(), current, key),
-            nutrientStatus(nutrition, nutrition == null ? null : nutrition.current(), current, key),
-            baselineNutrientAmount(previous, nutrition == null ? null : nutrition.previous()), nutrientTarget(nutrition, nutrition == null ? null : nutrition.previous(), previous, key), nutrientDelta(current, previous, unit),
-            baselineNutrientAmount(year, nutrition == null ? null : nutrition.yearAgo()), nutrientTarget(nutrition, nutrition == null ? null : nutrition.yearAgo(), year, key), nutrientDelta(current, year, unit),
-            current == null ? "No captured nutrient evidence" : (current.eligibleDays() < nutrition.current().dayCount() ? "Partial coverage · " : "") + current.eligibleDays() + "/" + nutrition.current().dayCount() + " complete days"
+        var currentPeriod = nutrition == null ? null : nutrition.current();
+        var previousPeriod = nutrition == null ? null : nutrition.previous();
+        var yearPeriod = nutrition == null ? null : nutrition.yearAgo();
+        var current = nutrientMeasure(currentPeriod, measureKey);
+        var previous = nutrientMeasure(previousPeriod, measureKey);
+        var year = nutrientMeasure(yearPeriod, measureKey);
+        return new NutrientRow(key, label, nutrientAmount(current), nutrientTarget(nutrition, currentPeriod, current, key),
+            nutrientStatus(nutrition, currentPeriod, current, key),
+            baselineNutrientAmount(previous, previousPeriod), nutrientTarget(nutrition, previousPeriod, previous, key),
+            nutrientDelta(nutrition, current, previous, previousPeriod, unit, key),
+            baselineNutrientAmount(year, yearPeriod), nutrientTarget(nutrition, yearPeriod, year, key),
+            nutrientDelta(nutrition, current, year, yearPeriod, unit, key),
+            current == null ? "No captured nutrient evidence" : (current.eligibleDays() < currentPeriod.dayCount() ? "Partial coverage · " : "") + current.eligibleDays() + "/" + currentPeriod.dayCount() + " complete days"
                 + (current.totalFoods() == 0 ? "" : " · " + current.coveredFoods() + "/" + current.totalFoods() + " foods")
                 + (current.estimatedFoods() == 0 ? "" : " · estimates"),
-            nutrientStatus(nutrition, nutrition == null ? null : nutrition.previous(), previous, key),
-            nutrientStatus(nutrition, nutrition == null ? null : nutrition.yearAgo(), year, key));
+            nutrientStatus(nutrition, previousPeriod, previous, key), nutrientStatus(nutrition, yearPeriod, year, key));
     }
     private WeeklyNutritionSnapshot.Measure nutrientMeasure(WeeklyNutritionSnapshot.Period period, String key) {
         return period == null ? null : period.measures().stream().filter(measure -> measure.key().equals(key)).findFirst().orElse(null);
@@ -453,8 +485,25 @@ public class WeeklySummaryEmailViewFactory {
         if (measure.unavailableReason() != null) return neutral("Target unavailable");
         return assessmentStatus(NutrientAssessment.compare(measure.valueForAssessment(), measure.targetForAssessment(), measure.comparison(), true));
     }
-    private Delta nutrientDelta(WeeklyNutritionSnapshot.Measure current, WeeklyNutritionSnapshot.Measure baseline, String unit) {
-        return visualDelta(current == null ? null : current.average(), baseline == null ? null : baseline.average(), unit, 2, false);
+    private Delta nutrientDelta(WeeklyNutritionSnapshot nutrition, WeeklyNutritionSnapshot.Measure current,
+        WeeklyNutritionSnapshot.Measure baseline, WeeklyNutritionSnapshot.Period baselinePeriod, String unit, String key) {
+        var delta = visualDelta(current == null ? null : current.average(), baseline == null ? null : baseline.average(), unit, 2, false);
+        if (current == null || baseline == null || current.average() == null || baseline.average() == null
+            || current.eligibleDays() < nutrition.current().dayCount() || baseline.eligibleDays() < baselinePeriod.dayCount()
+            || current.coveredFoods() < current.totalFoods() || baseline.coveredFoods() < baseline.totalFoods()
+            || current.comparison() == null || current.comparison() != baseline.comparison()
+            || current.targetForAssessment() == null || baseline.targetForAssessment() == null
+            || current.targetForAssessment().compareTo(baseline.targetForAssessment()) != 0
+            || current.unavailableReason() != null || baseline.unavailableReason() != null
+            || key.equals("omega3") || key.equals("legacyOmega3")) return delta;
+        if (key.equals("vitaminD") && (nutrition.targets() == null || nutrition.targets().vitaminD().source()
+            != com.jllado.weightcontrol.api.dto.NutritionDtos.NutrientTargetSource.PERSONAL)) return delta;
+        int change = current.average().subtract(baseline.average()).setScale(2, RoundingMode.HALF_UP).signum();
+        if (change == 0) return delta;
+        boolean bothMet = NutrientAssessment.compare(current.valueForAssessment(), current.targetForAssessment(), current.comparison(), true).code().equals("GOAL_MET")
+            && NutrientAssessment.compare(baseline.valueForAssessment(), baseline.targetForAssessment(), baseline.comparison(), true).code().equals("GOAL_MET");
+        if (bothMet) return delta;
+        return movementDelta(delta.text(), current.comparison() == MacroTargetComparison.MINIMUM ? change : -change);
     }
 
     private List<CardRow> withWeeklyRoutines(List<CardRow> rows, WeeklySummarySnapshot snapshot) {
