@@ -100,6 +100,12 @@ The proposal must include every recorded set or interval, exact seconds, explici
 
 Candidate acceptance should cover a sauna-only create with actual and planned rounds differing, a full mixed-session edit preserving segments and siblings, exact same-key replay, divergent key conflict, a normal-app edit staling a Coach token, owner/range bounds, and assessment invalidation. After deployment and private GPT publication, use fresh read-only intent-routing conversations; confirmed production writes follow the [live acceptance policy](#live-acceptance-policy).
 
+## Meal preview and retry behavior
+
+For a new meal, fetch the calculator with the first targeted FOODS search. The bundled Python module works on the corrected food roster and matching catalog references. Keep its request and preview together. Show the date, local time, foods, portions, estimated calories, significant assumptions and any catalog additions. After confirmation, send the prepared request and verify the returned meal ID on its date. If the response ID is lost, look up the original request key on the proposed date. Retry an absent entry using that same key and body, then verify the returned ID on its current date. A deleted meal stays deleted. Existing meal edits still use the full replacement workflow.
+
+Verify the private GPT and installed Chat plugin with the corrected 23:30 dinner. Compare the complete confirmed Action and the saved foods in an isolated fixture, including a retry after a lost response. Run the calculator and transport checks before publication. Follow the [live acceptance policy](#live-acceptance-policy) when reviewing published behavior.
+
 ## Source-backed meal nutrient proposals
 
 For each meal draft or estimate, Coach reads DISHES and targeted FOODS before claiming saved references; report failed reads honestly. Preserve known matching values and research missing fields with at most one external query per food. Prefer matching labels and cited comparable composition, then use reasonable food-specific model estimates from known food, ingredients, preparation and edible portion when bounded research does not establish every value. An exact-label or separate isomer verification requirement must not block an explicitly labeled approximation. This policy supersedes the earlier mandatory reported-zero and separate-isomer-evidence gates for new or changed proposed foods; historical verification records below retain their original findings.
@@ -169,7 +175,7 @@ The existing production warning has two above-goal windows (2,517 then 2,598.57 
 "Start my coaching session"→"What would you like to work on today?";no Actions
 Meals:DISHES+FOODS(query/food)→refs;fail→say;hasMore→refine;preview≠absence;templates≠intake;recipe→DISH_RECIPE;log→meal;edit:full GET+marker4
 addToCatalog:uncertain=false;true iff proven absent+reusable(short English name)
-Pre-proposal:Code Interpreter:validate prepared-meal.json:12 nutrients (incl. sat fat)/refs/sources/flags per MealWrite,not totals only. File→summary/JSON/save. Keep refs;nulls:ONE search/food→estimate,no opt-in. ω3:NEVER copy/apportion total→ALA/EPA+DHA. Show foods/qty,time,totals,assumptions/catalog;confirm→write→GET. Material change→reconfirm. Ask only identity/qty/conflict/indefensible basis. Metadata-only:null OK.
+New meal:first FOODS includeMealPreparation=true. Apply corrections;run mealPreparation.python in Code Interpreter;repair until complete. Show only date/time,foods/portions,kcal,assumptions/catalog. Save meal? Confirm→frozen body/key→getMeals;lost→GET by key;absent→same keyed retry. Material change→reconfirm. Keep refs;one search/food→estimate;never derive ω3 subtypes from total. Edits:MealWrite;unchanged null OK.
 Fruit:new/changed clear=true even catalog=false;same omit→inherit;else false
 Recipes:qty×servings÷yield HALF_UP3;sum kcal int/macros2dp;catalog round/no convert;est/reset refs;confirm expanded;recipe-only MANUAL;keep repeats/catalog
 Meal:exact local start;default30m duration;no image inference;fast:end→next start≥8h,complete/ordered/nonoverlap/past. Foods needed;MANUAL text/GPT_IMAGE_ESTIMATE image;no image data/refs/dedup/forced totals

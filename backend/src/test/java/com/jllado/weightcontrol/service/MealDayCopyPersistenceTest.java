@@ -1,6 +1,9 @@
 package com.jllado.weightcontrol.service;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jllado.weightcontrol.api.dto.MealDtos.*;
@@ -22,7 +25,8 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.containers.MariaDBContainer;
 
-@SpringBootTest(properties = {"app.auth.google-client-id=test-client-id", "app.chat-gpt-actions.public-base-url=https://test.example", "app.chat-gpt-actions.file-signing-secret=test-file-signing-secret-32-bytes-long"})
+@SpringBootTest(properties = {"app.auth.google-client-id=test-client-id", "app.chat-gpt-actions.public-base-url=https://test.example", "app.chat-gpt-actions.file-signing-secret=test-file-signing-secret-32-bytes-long",
+    "app.chat-gpt-actions.token=test-meal-create-token", "app.chat-gpt-actions.user-email=copy-day-corrected-dinner@example.com"})
 @org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc
 class MealDayCopyPersistenceTest {
     @TestConfiguration(proxyBeanMethods = false)
@@ -325,6 +329,173 @@ class MealDayCopyPersistenceTest {
         assertEquals(570, java.time.Duration.between(completed.getFirst().getStartTime(), completed.getFirst().getEndTime()).toMinutes());
         assertEquals(1, jdbc.queryForObject("select count(*) from routine_automatic_evidence where routine_id = ?", Integer.class, routine.getId()));
         assertEquals(new BigDecimal("965.00"), jdbc.queryForObject("select value from personal_record_snapshots where user_id = ? and metric = 'DAILY_CALORIES_MAXIMUM'", BigDecimal.class, owner.getId()));
+    }
+
+    @Test void correctedDinnerIsSavedOnceAndReadBackAfterAnUncertainResponse() throws Exception {
+        var owner = user("corrected-dinner");
+        var endpoint = "/api/chatgpt-actions/coach/meals";
+        var authorization = "Bearer test-meal-create-token";
+        var approved = new org.springframework.core.io.ClassPathResource("coach/corrected-dinner.json").getContentAsByteArray();
+        var key = mapper.readTree(approved).get("requestKey").asText();
+        mvc.perform(post(endpoint).header("Authorization", authorization).contentType("application/json").content(approved))
+            .andExpect(status().isOk()); // The client did not receive this response body.
+        var replay = mvc.perform(post(endpoint).header("Authorization", authorization).contentType("application/json").content(approved))
+            .andExpect(status().isOk()).andReturn().getResponse();
+        mvc.perform(get(endpoint).param("from", "2026-11-27").param("to", "2026-11-27").param("requestKey", key))
+            .andExpect(status().isUnauthorized());
+        mvc.perform(get(endpoint).header("Authorization", authorization).param("from", "2026-11-27").param("to", "2026-11-27").param("requestKey", ""))
+            .andExpect(status().isBadRequest());
+        mvc.perform(get(endpoint).header("Authorization", authorization).param("from", "2026-11-27").param("to", "2026-11-26").param("requestKey", key))
+            .andExpect(status().isBadRequest());
+        var readback = mvc.perform(get(endpoint).header("Authorization", authorization).param("from", "2026-11-27").param("to", "2026-11-27").param("requestKey", key))
+            .andExpect(status().isOk()).andReturn().getResponse();
+
+        var saved = mapper.readTree(readback.getContentAsByteArray());
+        assertEquals(1, saved.size());
+        var dinner = saved.get(0);
+        assertEquals(mapper.readTree(replay.getContentAsByteArray()).get("id"), dinner.get("id"));
+        assertEquals("2026-11-27", dinner.get("date").asText());
+        assertEquals("DINNER", dinner.get("mealType").asText());
+        assertEquals(LocalTime.of(23, 30), LocalTime.parse(dinner.get("mealTime").asText()));
+        var dishes = dinner.get("dishes");
+        var names = List.of("California roll", "Miso soup", "Chicken yakisoba", "Protein milk", "Cereal");
+        var quantities = List.of(4, 1, 240, 2, 60);
+        var units = List.of("UNIT", "SERVING", "GRAM", "SERVING", "GRAM");
+        assertEquals(names.size(), dishes.size());
+        for (int i = 0; i < names.size(); i++) {
+            assertEquals(names.get(i), dishes.get(i).get("name").asText());
+            assertEquals(quantities.get(i).intValue(), dishes.get(i).get("quantity").decimalValue().intValueExact());
+            assertEquals(units.get(i), dishes.get(i).get("unit").asText());
+        }
+        assertEquals(360, dishes.get(2).get("reference").get("quantity").decimalValue().intValueExact());
+        assertEquals(1, repository.countByUser(owner));
+        assertEquals(1, coachNotifications(owner));
+    }
+
+    @Test void lostMealResponseReplaysTheConfirmedIdentityWithoutRepeatingAnyMutation() throws Exception {
+        var owner = user("lost-coach-response");
+        var key = java.util.UUID.randomUUID();
+        var approved = confirmedSnack(key, LocalTime.of(23, 30), true, BigDecimal.ZERO);
+        var withoutConsent = confirmedSnack(key, approved.mealTime(), false, BigDecimal.ZERO);
+        assertThrows(BadRequestException.class, () -> submitAs(owner, withoutConsent));
+        var saved = submitAs(owner, approved);
+        assertEquals(LocalTime.of(23, 30), saved.mealTime());
+        assertEquals(saved.id(), meals.findBetween(owner, approved.date(), approved.date()).getFirst().getId());
+
+        var replay = submitAs(owner, confirmedSnack(key, approved.mealTime(), true, new BigDecimal("0.00")));
+        assertEquals(saved.id(), replay.id());
+        assertThrows(BadRequestException.class, () -> submitAs(owner, withoutConsent));
+        var conflict = assertThrows(org.springframework.web.server.ResponseStatusException.class,
+            () -> submitAs(owner, confirmedSnack(key, LocalTime.of(23, 0), true, BigDecimal.ZERO)));
+        assertEquals(409, conflict.getStatusCode().value());
+        assertEquals(1, repository.countByUser(owner));
+        assertEquals(1, coachNotifications(owner));
+        org.mockito.Mockito.verify(mutations).createConfirmedMeal(org.mockito.ArgumentMatchers.any(User.class), org.mockito.ArgumentMatchers.any());
+
+        var other = submitAs(owner, confirmedSnack(java.util.UUID.randomUUID(), approved.mealTime(), true, BigDecimal.ZERO));
+        assertNotEquals(saved.id(), other.id());
+        assertEquals(2, other.mealSequence());
+        var secondOwner = user("reused-coach-key");
+        assertNotEquals(saved.id(), submitAs(secondOwner, approved).id());
+    }
+
+    @Test void delayedReplayReturnsCurrentMealAfterEditAndNeverResurrectsADeletedMeal() throws Exception {
+        var owner = user("changed-coach-meal");
+        var approved = confirmedSnack(java.util.UUID.randomUUID(), LocalTime.of(23, 30), true, BigDecimal.ZERO);
+        var saved = submitAs(owner, approved);
+        meals.updateConfirmed(owner, saved.id(), confirmedSnack(null, LocalTime.of(22, 30), true, BigDecimal.ZERO));
+        var replay = submitAs(owner, approved);
+        assertEquals(saved.id(), replay.id());
+        assertEquals(LocalTime.of(22, 30), replay.mealTime());
+        meals.delete(owner, saved.id());
+        var gone = assertThrows(org.springframework.web.server.ResponseStatusException.class, () -> submitAs(owner, approved));
+        assertEquals(410, gone.getStatusCode().value());
+        assertEquals(0, repository.countByUser(owner));
+        assertEquals(1, coachNotifications(owner));
+    }
+
+    @Test void receiptReadIdentifiesOnlyTheRequestedOwnersMealAndRespectsItsCurrentDate() throws Exception {
+        var owner = user("receipt-read");
+        var other = user("receipt-read-other");
+        var key = java.util.UUID.randomUUID();
+        var approved = confirmedSnack(key, LocalTime.of(23, 30), true, BigDecimal.ZERO);
+        var date = approved.date();
+        var unrelated = submitAs(owner, confirmedSnack(java.util.UUID.randomUUID(), approved.mealTime(), true, BigDecimal.ZERO));
+        var otherMeal = submitAs(other, approved);
+        assertEquals(List.of(unrelated.id()), asUser(owner, () -> coachController.getMeals(date, date)).stream().map(MealResponse::id).toList());
+        assertTrue(asUser(owner, () -> coachController.getMeals(date, date, key)).isEmpty());
+        assertEquals(otherMeal.id(), asUser(other, () -> coachController.getMeals(date, date, key)).getFirst().id());
+
+        var correct = submitAs(owner, approved);
+        var recovered = asUser(owner, () -> coachController.getMeals(date, date, key));
+        assertEquals(List.of(correct.id()), recovered.stream().map(MealResponse::id).toList());
+        assertEquals(2, coachNotifications(owner));
+        var movedDate = date.minusDays(1);
+        var moved = new CoachMealRequest(movedDate, approved.mealType(), approved.calories(), approved.proteinGrams(), approved.carbohydrateGrams(),
+            approved.fatGrams(), approved.mealTime(), approved.notes(), approved.source(), true, approved.dishes(), approved.durationMinutes(),
+            approved.rating(), approved.nutrientSchemaVersion());
+        meals.updateConfirmed(owner, correct.id(), moved);
+        assertTrue(asUser(owner, () -> coachController.getMeals(date, date, key)).isEmpty());
+        assertEquals(correct.id(), asUser(owner, () -> coachController.getMeals(movedDate, date, key)).getFirst().id());
+        meals.delete(owner, correct.id());
+        var gone = assertThrows(org.springframework.web.server.ResponseStatusException.class,
+            () -> asUser(owner, () -> coachController.getMeals(date, date, key)));
+        assertEquals(410, gone.getStatusCode().value());
+        assertEquals(1, repository.countByUser(owner));
+        assertEquals(2, coachNotifications(owner));
+    }
+
+    @Test void overlappingIdenticalConfirmationsCommitOneSnackAndOneCoachNotification() throws Exception {
+        var owner = user("concurrent-coach-retry");
+        var approved = confirmedSnack(java.util.UUID.randomUUID(), LocalTime.of(23, 30), true, BigDecimal.ZERO);
+        var start = new CyclicBarrier(2);
+        Callable<MealResponse> call = () -> { start.await(5, TimeUnit.SECONDS); return submitAs(owner, approved); };
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var first = pool.submit(call);
+            var second = pool.submit(call);
+            assertEquals(first.get(20, TimeUnit.SECONDS).id(), second.get(20, TimeUnit.SECONDS).id());
+        }
+        assertEquals(1, repository.countByUser(owner));
+        assertEquals(1, coachNotifications(owner));
+        org.mockito.Mockito.verify(mutations).createConfirmedMeal(org.mockito.ArgumentMatchers.any(User.class), org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test void rolledBackConfirmationLeavesTheSameKeyUsable() throws Exception {
+        var owner = user("rolled-back-coach-save");
+        var approved = confirmedSnack(java.util.UUID.randomUUID(), LocalTime.of(23, 30), true, BigDecimal.ZERO);
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            submitAs(owner, approved);
+            status.setRollbackOnly();
+        });
+        assertEquals(0, repository.countByUser(owner));
+        assertEquals(0, coachNotifications(owner));
+        assertEquals(0, jdbc.queryForObject("select count(*) from coach_meal_create_receipts where user_id = ?", Integer.class, owner.getId()));
+        assertNotNull(submitAs(owner, approved).id());
+        assertEquals(1, repository.countByUser(owner));
+        assertEquals(1, coachNotifications(owner));
+    }
+
+    private CoachMealRequest confirmedSnack(java.util.UUID key, LocalTime time, boolean confirmed, BigDecimal protein) throws Exception {
+        var draft = completeCoachLunch();
+        return new CoachMealRequest(LocalDate.of(2026, 11, 27), MealType.SNACK, draft.calories(), protein, draft.carbohydrateGrams(),
+            draft.fatGrams(), time, "Confirmed evening snack", draft.source(), confirmed, draft.dishes(), 30, null, draft.nutrientSchemaVersion(), key);
+    }
+
+    private MealResponse submitAs(User owner, CoachMealRequest meal) {
+        return asUser(owner, () -> coachController.createMeal(meal));
+    }
+
+    private <T> T asUser(User owner, java.util.function.Supplier<T> request) {
+        var context = org.springframework.security.core.context.SecurityContextHolder.createEmptyContext();
+        context.setAuthentication(new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
+            new com.jllado.weightcontrol.security.AuthenticatedUser(owner.getId(), owner.getEmail()), null, List.of()));
+        org.springframework.security.core.context.SecurityContextHolder.setContext(context);
+        try { return request.get(); }
+        finally { org.springframework.security.core.context.SecurityContextHolder.clearContext(); }
+    }
+
+    private int coachNotifications(User owner) {
+        return jdbc.queryForObject("select count(*) from in_app_notifications where user_id = ? and type = 'GPT_ACTION'", Integer.class, owner.getId());
     }
 
     private CoachMealRequest completeCoachLunch() throws Exception {

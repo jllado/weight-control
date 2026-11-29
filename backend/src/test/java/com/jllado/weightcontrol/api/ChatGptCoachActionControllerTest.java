@@ -113,6 +113,8 @@ class ChatGptCoachActionControllerTest {
     private CoachingPlanService coachingPlanService;
     @Mock
     private MealService mealService;
+    @Mock private com.jllado.weightcontrol.repository.UserRepository receiptUsers;
+    @Mock private com.jllado.weightcontrol.repository.CoachMealCreateReceiptRepository mealReceipts;
     @Mock
     private DishRecipeService dishRecipeService;
     @Mock
@@ -189,6 +191,7 @@ class ChatGptCoachActionControllerTest {
             objectMapper,
             currentUserService,
             actionNotifications,
+            new com.jllado.weightcontrol.service.CoachMealCreateService(receiptUsers, mealReceipts, personalRecordMutationService),
             Validation.buildDefaultValidatorFactory().getValidator(),
             routineService
         );
@@ -670,7 +673,8 @@ class ChatGptCoachActionControllerTest {
             Set.of(first, second),
             0,
             25,
-            null
+            null,
+            false
         )).thenReturn(response);
 
         mockMvc.perform(get("/api/chatgpt-actions/coach/context")
@@ -687,26 +691,29 @@ class ChatGptCoachActionControllerTest {
             Set.of(first, second),
             0,
             25,
-            null
+            null,
+            false
         );
     }
 
-    @Test
-    void contextForwardsFoodQueryToScopedHealthContext() throws Exception {
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+    void contextForwardsFoodQueryAndMealPreparationSelection(boolean includeMealPreparation) throws Exception {
         LocalDate date = LocalDate.of(2026, 8, 16);
         when(currentUserService.requireUser()).thenReturn(user);
         CoachContextResponse response = new CoachContextResponse(
             "Europe/Madrid", OffsetDateTime.parse("2026-08-16T10:15:00+02:00"), date, date,
             null, false, new CoachDataSemantics(true, true, true, true), new LinkedHashMap<>()
         );
-        when(healthDataContextService.getHealthContext(user, date, date, Set.of(CoachDomain.FOODS), 0, 25, "Rice"))
+        when(healthDataContextService.getHealthContext(user, date, date, Set.of(CoachDomain.FOODS), 0, 25, "Rice", includeMealPreparation))
             .thenReturn(response);
 
         mockMvc.perform(get("/api/chatgpt-actions/coach/context")
                 .param("from", "2026-08-16")
                 .param("to", "2026-08-16")
                 .param("domains", "FOODS")
-                .param("foodQuery", "Rice"))
+                .param("foodQuery", "Rice")
+                .param("includeMealPreparation", Boolean.toString(includeMealPreparation)))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.timezone").value("Europe/Madrid"));
     }
@@ -716,7 +723,7 @@ class ChatGptCoachActionControllerTest {
     void contextRejectsInvalidFoodQuery(String foodQuery) throws Exception {
         LocalDate date = LocalDate.of(2026, 8, 16);
         when(currentUserService.requireUser()).thenReturn(user);
-        when(healthDataContextService.getHealthContext(user, date, date, Set.of(CoachDomain.FOODS), 0, 25, foodQuery))
+        when(healthDataContextService.getHealthContext(user, date, date, Set.of(CoachDomain.FOODS), 0, 25, foodQuery, false))
             .thenThrow(new com.jllado.weightcontrol.service.BadRequestException("Food query must be between 2 and 80 characters"));
 
         mockMvc.perform(get("/api/chatgpt-actions/coach/context")
@@ -743,7 +750,7 @@ class ChatGptCoachActionControllerTest {
         LocalDate from = LocalDate.of(2026, 8, 1);
         LocalDate to = LocalDate.of(2026, 8, 16);
         when(currentUserService.requireUser()).thenReturn(user);
-        when(healthDataContextService.getHealthContext(user, from, to, Set.of(), 0, 25, null))
+        when(healthDataContextService.getHealthContext(user, from, to, Set.of(), 0, 25, null, false))
             .thenThrow(new com.jllado.weightcontrol.service.BadRequestException("At least one Coach domain is required"));
         mockMvc.perform(get("/api/chatgpt-actions/coach/context")
                 .param("from", "2026-08-01")
@@ -767,7 +774,7 @@ class ChatGptCoachActionControllerTest {
             new CoachDataSemantics(true, true, true, true),
             new LinkedHashMap<>()
         );
-        when(healthDataContextService.getHealthContext(user, from, to, Set.of(CoachDomain.RECORDS), 2, 10, null))
+        when(healthDataContextService.getHealthContext(user, from, to, Set.of(CoachDomain.RECORDS), 2, 10, null, false))
             .thenReturn(response);
 
         mockMvc.perform(get("/api/chatgpt-actions/coach/context")
@@ -778,7 +785,7 @@ class ChatGptCoachActionControllerTest {
                 .param("recordsPageSize", "10"))
             .andExpect(status().isOk());
 
-        verify(healthDataContextService).getHealthContext(user, from, to, Set.of(CoachDomain.RECORDS), 2, 10, null);
+        verify(healthDataContextService).getHealthContext(user, from, to, Set.of(CoachDomain.RECORDS), 2, 10, null, false);
     }
 
     @Test
@@ -974,6 +981,21 @@ class ChatGptCoachActionControllerTest {
             mockMvc.perform(post("/api/chatgpt-actions/coach/meals").contentType("application/json").content(body)).andExpect(status().isOk());
             verify(personalRecordMutationService).createConfirmedMeal(org.mockito.ArgumentMatchers.eq(user), org.mockito.ArgumentMatchers.argThat(request -> request.dishes().getFirst().addToCatalog() == add));
         }
+    }
+
+    @Test
+    void createMealBindsTheProposalKeyAndRejectsAMalformedKeyBeforeWriting() throws Exception {
+        var key = java.util.UUID.randomUUID();
+        when(currentUserService.requireUser()).thenReturn(user);
+        when(receiptUsers.findByIdForUpdate(user.getId())).thenReturn(java.util.Optional.of(user));
+        when(personalRecordMutationService.createConfirmedMeal(eq(user), any())).thenReturn(meal());
+        String json = mealJson(true).replace("\"confirmed\": true", "\"confirmed\": true, \"requestKey\": \"" + key + "\"");
+        mockMvc.perform(post("/api/chatgpt-actions/coach/meals").contentType("application/json").content(json.replace(key.toString(), "invalid")))
+            .andExpect(status().isBadRequest());
+        mockMvc.perform(post("/api/chatgpt-actions/coach/meals").contentType("application/json").content(json))
+            .andExpect(status().isOk());
+        verify(personalRecordMutationService).createConfirmedMeal(eq(user), org.mockito.ArgumentMatchers.argThat(request -> key.equals(request.requestKey())));
+        verify(notifications).recordGptAction(user, "Dinner saved", "/?tab=calories&date=2026-08-20");
     }
 
     @Test

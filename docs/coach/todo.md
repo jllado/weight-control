@@ -943,3 +943,7 @@ Verify meal and workout saves and edits across the app and Coach, including lega
 ## Private Coach migration to ordinary Chat
 
 Use the [plugin cutover checklist](../../plugin/README.md#acceptance-before-switching-the-app) for the owner-only ChatGPT Sites connector. Record fixture save/readback, installed-plugin behavior, production read and app-link verification as separate evidence. Keep the original private GPT available through the switch.
+
+### Meal-save acceptance
+
+Replay the 23:30 dinner with four California rolls, miso soup, two-thirds of a plate of chicken yakisoba, and two servings of protein milk with 60 g of cereal overall. Check the corrected quantities and time in the ordinary preview, then verify one matching stored meal after confirmation and a lost-response replay in an isolated account. Check both published coaching interfaces against the same scenario. Keep synthetic writes in the fixture.

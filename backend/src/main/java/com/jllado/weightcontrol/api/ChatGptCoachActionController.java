@@ -48,6 +48,7 @@ import com.jllado.weightcontrol.domain.MealType;
 import com.jllado.weightcontrol.domain.ProgressPhotoSide;
 import com.jllado.weightcontrol.security.CurrentUserService;
 import com.jllado.weightcontrol.service.GptActionNotificationService;
+import com.jllado.weightcontrol.service.CoachMealCreateService;
 import com.jllado.weightcontrol.service.CoachingPlanService;
 import com.jllado.weightcontrol.service.CoachNoteService;
 import com.jllado.weightcontrol.service.CoachActionTiming;
@@ -79,6 +80,7 @@ import jakarta.validation.Validator;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -115,6 +117,7 @@ public class ChatGptCoachActionController {
     private final ObjectMapper objectMapper;
     private final CurrentUserService currentUserService;
     private final GptActionNotificationService actionNotifications;
+    private final CoachMealCreateService mealCreates;
     private final Validator validator;
     private final com.jllado.weightcontrol.service.RoutineService routineService;
 
@@ -140,6 +143,7 @@ public class ChatGptCoachActionController {
         ObjectMapper objectMapper,
         CurrentUserService currentUserService,
         GptActionNotificationService actionNotifications,
+        CoachMealCreateService mealCreates,
         Validator validator,
         com.jllado.weightcontrol.service.RoutineService routineService
     ) {
@@ -164,6 +168,7 @@ public class ChatGptCoachActionController {
         this.objectMapper = objectMapper;
         this.currentUserService = currentUserService;
         this.actionNotifications = actionNotifications;
+        this.mealCreates = mealCreates;
         this.validator = validator;
         this.routineService = routineService;
     }
@@ -180,7 +185,8 @@ public class ChatGptCoachActionController {
         @RequestParam Set<CoachDomain> domains,
         @RequestParam(defaultValue = "0") int recordsPage,
         @RequestParam(defaultValue = "25") int recordsPageSize,
-        @RequestParam(required = false) String foodQuery
+        @RequestParam(required = false) String foodQuery,
+        @RequestParam(defaultValue = "false") boolean includeMealPreparation
     ) {
         return healthDataContextService.getHealthContext(
             currentUserService.requireUser(),
@@ -189,7 +195,8 @@ public class ChatGptCoachActionController {
             domains,
             recordsPage,
             recordsPageSize,
-            foodQuery
+            foodQuery,
+            includeMealPreparation
         );
     }
 
@@ -242,7 +249,7 @@ public class ChatGptCoachActionController {
         );
     }
 
-    @GetMapping("/meals")
+    @GetMapping(value = "/meals", params = "!requestKey")
     public List<MealResponse> getMeals(
         @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
         @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to
@@ -253,12 +260,22 @@ public class ChatGptCoachActionController {
             .toList();
     }
 
+    @GetMapping(value = "/meals", params = "requestKey")
+    public List<MealResponse> getMeals(
+        @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+        @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+        @RequestParam UUID requestKey
+    ) {
+        healthDataContextService.validateCoachDateRange(from, to);
+        return mealCreates.findByRequestKey(currentUserService.requireUser(), from, to, requestKey);
+    }
+
     @PostMapping("/meals")
     public MealResponse createMeal(@Valid @RequestBody CoachMealRequest request) {
         var user = currentUserService.requireUser();
-        return CoachActionTiming.time("createMeal", "request", () -> actionNotifications.execute(
+        return CoachActionTiming.time("createMeal", "request", () -> actionNotifications.executeIfCreated(
             user, mealLabel(request.mealType()) + " saved", dashboardUrl("calories", request.date()),
-            () -> MealResponse.from(personalRecordMutationService.createConfirmedMeal(user, request))
+            () -> mealCreates.create(user, request)
         ));
     }
 

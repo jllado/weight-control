@@ -65,13 +65,13 @@ const warning = {
 // Keep explicit examples independent of the OpenAPI-to-MCP compiler. The last column is precisely the JSON body.
 const operations = [
     ['getCoachCatalog', 'GET', '/coach/catalog'],
-    ['getHealthContext', 'GET', '/coach/context' + rangeQuery + '&domains=RECORDS%2CFOODS&recordsPage=0&foodQuery=tea+%26+milk&recordsPageSize=5',
-        { ...range, domains: ['RECORDS', 'FOODS'], recordsPage: 0, foodQuery: 'tea & milk', recordsPageSize: 5 }],
+    ['getHealthContext', 'GET', '/coach/context' + rangeQuery + '&domains=RECORDS%2CFOODS&recordsPage=0&foodQuery=tea+%26+milk&includeMealPreparation=true&recordsPageSize=5',
+        { ...range, domains: ['RECORDS', 'FOODS'], recordsPage: 0, foodQuery: 'tea & milk', includeMealPreparation: true, recordsPageSize: 5 }],
     ['listProgressPhotos', 'GET', '/coach/progress-photos'],
     ['getProgressPhotoFiles', 'GET', '/coach/progress-photos/29/files?sides=FRONT%2CLEFT', { photoSetId: 29, sides: ['FRONT', 'LEFT'] }],
     ['createCoachNote', 'POST', '/coach/coach-notes', {}, note],
-    ['getMeals', 'GET', '/coach/meals' + rangeQuery, range],
-    ['createMeal', 'POST', '/coach/meals', {}, meal],
+    ['getMeals', 'GET', '/coach/meals' + rangeQuery + '&requestKey=9ec35980-90f8-4124-bd81-ad0e5ef65605', { ...range, requestKey: '9ec35980-90f8-4124-bd81-ad0e5ef65605' }],
+    ['createMeal', 'POST', '/coach/meals', {}, { ...meal, requestKey: '9ec35980-90f8-4124-bd81-ad0e5ef65605' }],
     ['updateMeal', 'PUT', '/coach/meals/11', { id: 11 }, meal],
     ['deleteMeal', 'POST', '/coach/meals/11/delete', { id: 11 }, { confirmed: true }],
     ['getFastingPeriods', 'GET', '/coach/fasting-periods' + rangeQuery, range],

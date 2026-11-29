@@ -74,6 +74,7 @@ import com.jllado.weightcontrol.repository.WeightRepository;
 import com.jllado.weightcontrol.repository.WorkoutRepository;
 import com.jllado.weightcontrol.util.DateTimes;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.OffsetDateTime;
@@ -243,6 +244,29 @@ class HealthDataContextServiceTest {
             Set.of(CoachDomain.BEHAVIOR), OffsetDateTime.parse("2026-08-16T10:00:00+02:00")).data().get(CoachDomain.BEHAVIOR);
         assertEquals(List.of(), context.routines());
         assertEquals(List.of(result.evidence()), context.weeklyRoutines());
+    }
+
+    @Test
+    void foodsExposeTheExactBundledMealPreparationProgramOnlyWhenRequested() throws Exception {
+        User user = user();
+        var date = LocalDate.now(DateTimes.USER_ZONE);
+        var domains = Set.of(CoachDomain.FOODS, CoachDomain.DISHES);
+        when(catalogFoodService.searchForCoach(user, "Rice")).thenReturn(new CatalogFoodService.CoachFoodSearch("rice", List.of(), false, false));
+
+        var mapper = new ObjectMapper().findAndRegisterModules();
+        var ordinary = mapper.valueToTree(service.getHealthContext(user, date, date, domains, 0, 25, "Rice"));
+        assertTrue(ordinary.findValues("mealPreparation").isEmpty());
+        var requested = mapper.valueToTree(service.getHealthContext(user, date, date, domains, 0, 25, "Rice", true));
+        var foods = requested.at("/data/FOODS");
+        assertEquals("rice", foods.get("query").asText());
+        try (var program = getClass().getResourceAsStream("/coach/prepare_meal.py")) {
+            var expected = new String(program.readAllBytes(), StandardCharsets.UTF_8);
+            assertFalse(expected.isBlank());
+            assertEquals(expected, foods.at("/mealPreparation/python").textValue());
+        }
+        assertEquals(1, requested.findValues("mealPreparation").size());
+        var dishesOnly = mapper.valueToTree(service.getHealthContext(user, date, date, Set.of(CoachDomain.DISHES), 0, 25, null, true));
+        assertTrue(dishesOnly.findValues("mealPreparation").isEmpty());
     }
 
     @Test

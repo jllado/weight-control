@@ -781,3 +781,7 @@ See the [meal rating rules](meal-rating-rules.md) and [workout rating rules](wor
 ## Saturated fat and meal quality
 
 Meal, catalog and reusable-dish writes include saturated-fat grams for consumed and reference portions with provenance and estimate status. Version 4 guards replacement of known values. Coach uses the shared automatic score and explanation. Dated meal preferences govern usual main meals, portion size, saturated fat, spacing and bedtime. See [meal rating rules](meal-rating-rules.md) and [saturated-fat enrichment](../food-nutrients.md#saturated-fat).
+
+## Preparing and confirming a meal in Chat
+
+The private GPT and the installed plugin use the same portion calculator from the first targeted FOODS read. They apply the latest time and portions, fill defensible gaps using the existing source policy, and run the full ingredient calculation before offering a save. The preview lists the foods, portions, estimated calories and significant assumptions. One confirmation submits the prepared meal and reads it back on its date. An owner-scoped request key lets the coach read that exact creation after a lost response and safely retry if needed. An intentional second meal gets a fresh key.
