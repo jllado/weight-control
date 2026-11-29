@@ -44,6 +44,9 @@ public class WorkoutAssessment {
     @Column(name = "weekly_alignment", nullable = false)
     private boolean weeklyAlignment;
 
+    @Column(name = "alignment_version", nullable = false)
+    private int alignmentVersion;
+
     @Column(name = "generated_goal", nullable = false)
     private boolean generatedGoal;
 

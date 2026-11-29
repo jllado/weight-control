@@ -6,23 +6,19 @@ import com.jllado.weightcontrol.domain.ExerciseTrackingMode;
 import com.jllado.weightcontrol.domain.ExerciseType;
 import com.jllado.weightcontrol.domain.Workout;
 import com.jllado.weightcontrol.domain.Exercise;
-import com.jllado.weightcontrol.domain.WorkoutPlanDay;
 import com.jllado.weightcontrol.domain.WorkoutPlanTargetSnapshot;
-import com.jllado.weightcontrol.domain.WorkoutSegment;
 import java.math.BigInteger;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
-import java.util.stream.DoubleStream;
 
 /** Rules for a single training day, shared by app and Coach saves. */
 public final class WorkoutRatingRules {
     public static final String DESCRIPTION = """
-        Alignment: score recorded execution against an outstanding planned session in the recording's configured planning week. The day of the week costs no points. Each planned occurrence earns credit once; match its saved snapshot or a uniquely identifiable manual exercise/sauna roster. Compare positive targets by set or sauna round in order, using the lowest recorded/planned ratio per set, capped at 100%; skipped/missing work gives zero. Score 1 + 9 × mean completion, then average matched recordings and round half up. Extra and outstanding sessions do not dilute a proven match. Uncertain or missing targets score 5. Without a match on a planned rest day, recovery scores 10 and unplanned training scores 3. Recording snapshots can document execution when dated plan evidence is unavailable. Weekly reflections address schedule timing.
+        Alignment: score recorded execution against an outstanding planned session in the recording's configured planning week. The day of the week costs no points. Each planned occurrence earns credit once; match its saved snapshot or a uniquely identifiable manual exercise/sauna roster. Credit recorded reps, time or breaths up to the prescribed amount. Continuous cardio can cover consecutive intervals of the same exercise. Where intensity is prescribed, half of the completed amount earns credit for volume and half depends on recorded intensity. Missing load or pace earns no intensity credit. Skipped or omitted work earns zero. Each planned set, interval and sauna round counts once. Score 1 + 9 × mean completion, then average matched recordings and round half up. Extra and outstanding sessions do not dilute a proven match. Uncertain or missing targets score 5. Without a match on a planned rest day, recovery scores 10 and unplanned training scores 3. Recording snapshots can document execution when dated plan evidence is unavailable. Weekly reflections address schedule timing.
         Demand: count completed TRAINING strength sets plus cardio seconds divided by 300. Zero units scores 1. Otherwise start at 2 + floor(units / 3), capped at 9. Ignore warm-ups, stretching, sauna, skips, rest and overall session time. For the latest three matching days in the previous 90 days, compare daily totals per shared exercise and loading basis: reps or seconds, multiplied by recorded positive kg on loaded sets. Average current/prior ratios equally across shared exercises and then days. At or below 75% subtract 1; at or above 125% add 1. No comparable evidence means no adjustment. Clamp to 1–10.""";
 
     private WorkoutRatingRules() {}
@@ -80,18 +76,21 @@ public final class WorkoutRatingRules {
                     "Review the training targets for the week.");
         }
         if (!matched.isEmpty()) {
-            String detail = null;
-            if (matched.size() <= 2 && matched.stream().allMatch(m -> m.completion() != null)) {
-                var named = "Target completion was " + matched.stream().map(m -> Math.round(100 * m.completion()) + "% for " + m.displayName())
-                    .collect(Collectors.joining(" and ")) + ".";
-                if (named.length() <= 160 && named.split("\\s+").length <= 25) detail = named;
-            }
-            return execution(matched.stream().map(WorkoutWeekAllocation.Match::completion).toList(), "Weekly workout targets", "weekly plan", detail);
+            var completions = matched.stream().map(WorkoutWeekAllocation.Match::completion).toList();
+            var evidence = matched.stream().flatMap(match -> match.execution().exercises().stream()).toList();
+            String headline = matched.stream().allMatch(match -> match.completion() != null) && matched.size() <= 2
+                ? matched.stream().map(m -> Math.round(100 * m.completion()) + "% for " + m.displayName()).collect(Collectors.joining(" and ")) + "."
+                : "";
+            return execution(completions, "Weekly workout targets", "weekly plan", WorkoutAlignmentExplanation.describe(headline, evidence));
         }
         if (weekly.day() == null) {
             var recorded = sessions.stream().filter(workout -> snapshotKey(workout) != null)
-                .map(workout -> completion(workout, targets(workout), plannedRounds(workout))).toList();
-            if (!recorded.isEmpty()) return execution(recorded, "Recorded session targets", "saved recording", null);
+                .map(workout -> WorkoutTargetCompletion.evaluate(workout, targets(workout), plannedRounds(workout))).toList();
+            if (!recorded.isEmpty()) {
+                var evidence = recorded.stream().flatMap(result -> result.exercises().stream()).toList();
+                return execution(recorded.stream().map(WorkoutTargetCompletion.Result::completion).toList(), "Recorded session targets", "saved recording",
+                    WorkoutAlignmentExplanation.describe("", evidence));
+            }
         }
         return new Alignment(5, "No matched workout targets", "No outstanding weekly session could be matched confidently. Alignment is neutral.",
             "Check the planned exercises and record completed sets.");
@@ -125,34 +124,6 @@ public final class WorkoutRatingRules {
         boolean sameExercise = target.exerciseId() != null ? target.exerciseId().equals(exercise.getId())
             : target.exerciseName().equals(exercise.getName());
         return sameExercise && exercise.getTrackingMode() == target.trackingMode() && exercise.getExerciseType() == target.exerciseType();
-    }
-
-    static Double completion(Workout workout, List<WorkoutPlanTargetSnapshot> targets, List<Integer> rounds) {
-        var credits = new ArrayList<Double>();
-        for (var target : targets) {
-            var segments = workout.getLines().stream().filter(line -> matches(line.getExercise(), target))
-                .findFirst().map(line -> line.getSegments()).orElse(List.of());
-            for (int i = 0; i < target.segments().size(); i++) {
-                credits.add(i >= segments.size() || segments.get(i).isSkipped() ? 0.0 : completion(segments.get(i), target.segments().get(i)));
-            }
-        }
-        for (int i = 0; i < rounds.size(); i++) {
-            var actual = workout.getSaunaRoundsMinutes();
-            credits.add(actual == null || i >= actual.size() ? 0.0 : fraction(actual.get(i), rounds.get(i)));
-        }
-        return credits.isEmpty() ? null : credits.stream().mapToDouble(Double::doubleValue).average().orElseThrow();
-    }
-
-    private static double completion(WorkoutSegment actual, WorkoutPlanDay.Segment target) {
-        return DoubleStream.of(fraction(actual.getRepetitions(), target.repetitions()), fraction(actual.getDurationSeconds(), target.durationSeconds()),
-            fraction(actual.getBreaths(), target.breaths()), fraction(actual.getWeight(), target.weight()), fraction(actual.getSpeedKph(), target.speedKph()),
-            fraction(actual.getCadenceRpm(), target.cadenceRpm()), fraction(actual.getDistanceKm(), target.distanceKm()),
-            fraction(actual.getInclinePercent(), target.inclinePercent()), fraction(actual.getResistanceLevel(), target.resistanceLevel())).min().orElseThrow();
-    }
-
-    private static double fraction(Number actual, Number target) {
-        if (target == null || target.doubleValue() == 0) return 1;
-        return actual == null ? 0 : Math.min(1, actual.doubleValue() / target.doubleValue());
     }
 
     static Load load(List<Workout> sessions) {
