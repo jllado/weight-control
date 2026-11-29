@@ -33,7 +33,7 @@ class PersonalRecordMutationServiceTest {
         WorkoutRequest request = new WorkoutRequest(LocalDate.of(2026, 8, 20), "Sauna", List.of(), null, 12,
             null, null, null, null, null, null, "f04f3d14-c6a7-4e8a-a896-1fd1f1f812f1", true, List.of(12), null);
         Workout existing = new Workout();
-        when(workoutService.createCoach(user, request)).thenReturn(new WorkoutService.CoachCreateResult(existing, false));
+        when(workoutService.createCoach(user, request)).thenReturn(new WorkoutService.CreateResult(existing, false));
 
         var result = service.createCoachWorkout(user, request);
 
@@ -42,6 +42,23 @@ class PersonalRecordMutationServiceTest {
         verify(personalRecordService, never()).rebuildAndFindAchievements(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
             org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyBoolean());
         verify(inAppNotificationService, never()).recordPersonalRecords(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test
+    void exactAppWorkoutReplaySkipsPersonalRecordSideEffects() {
+        User user = user(null);
+        var request = new WorkoutRequest(LocalDate.of(2026, 8, 20), "Sauna", List.of(), null, 12,
+            null, null, null, null, null, null, "f04f3d14-c6a7-4e8a-a896-1fd1f1f812f1", true, List.of(12), null);
+        var existing = new Workout();
+        when(workoutService.createApp(user, request)).thenReturn(new WorkoutService.CreateResult(existing, false));
+
+        var result = service.createWorkout(user, request);
+
+        assertEquals(existing, result.result());
+        assertEquals(List.of(), result.achievements());
+        verify(personalRecordService).captureCurrentValues(user);
+        org.mockito.Mockito.verifyNoMoreInteractions(personalRecordService);
+        org.mockito.Mockito.verifyNoInteractions(inAppNotificationService);
     }
 
     @Mock

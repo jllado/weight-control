@@ -48,8 +48,11 @@ class WorkoutTimingPersistenceTest {
         assertEquals(HttpStatus.CONFLICT, conflict.getStatusCode());
         assertEquals(List.of(12, 8), service.requireOwned(user, created.workout().getId()).getSaunaRoundsMinutes());
         var appKey = UUID.randomUUID().toString();
-        service.create(user, new WorkoutRequest(date, "App recording", List.of(), null, 8,
-            null, null, null, null, null, null, appKey, true, List.of(8), null));
+        var appRequest = new WorkoutRequest(date, "App recording", List.of(), null, 8,
+            null, null, null, null, null, null, appKey, true, List.of(8), null);
+        var appWorkout = service.create(user, appRequest);
+        assertEquals(appWorkout.getId(), service.create(user, appRequest).getId());
+        assertEquals(1, jdbc.queryForObject("select count(*) from workouts where user_id = ? and recording_key = ?", Integer.class, user.getId(), appKey));
         var appKeyConflict = assertThrows(ResponseStatusException.class, () -> service.createCoach(user,
             new WorkoutRequest(date, "App recording", List.of(), null, 8,
                 null, null, null, null, null, null, appKey, true, List.of(8), null)));
@@ -57,6 +60,75 @@ class WorkoutTimingPersistenceTest {
         assertThrows(BadRequestException.class, () -> service.createCoach(user,
             new WorkoutRequest(date, "No key", List.of(), null, 8,
                 null, null, null, null, null, null, null, true, List.of(8), null)));
+    }
+
+    @Test
+    void appRecordingRetryAfterLostResponseRejectsEditedDraftAndCoachKey() {
+        var user = assessmentOwner();
+        var key = UUID.randomUUID().toString();
+        var request = keyedAppSauna(key, "Original", 12);
+        var saved = service.create(user, request);
+
+        assertEquals(saved.getId(), service.create(user, request).getId());
+        for (var changed : List.of(keyedAppSauna(key, "Edited in manual mode", 12), keyedAppSauna(key, "Original", 14))) {
+            var conflict = assertThrows(ResponseStatusException.class, () -> service.create(user, changed));
+            assertEquals(HttpStatus.CONFLICT, conflict.getStatusCode());
+            assertEquals("This workout was already saved. Open it in the workout diary to apply your changes.", conflict.getReason());
+        }
+        var stored = service.requireOwned(user, saved.getId());
+        assertEquals("Original", stored.getNote());
+        assertEquals(List.of(12), stored.getSaunaRoundsMinutes());
+        assertEquals(0, stored.getRevision());
+        assertEquals(1, jdbc.queryForObject("select count(*) from workouts where user_id = ?", Integer.class, user.getId()));
+
+        var coachRequest = keyedAppSauna(UUID.randomUUID().toString(), "Coach", 8);
+        service.createCoach(user, coachRequest);
+        assertEquals(HttpStatus.CONFLICT, assertThrows(ResponseStatusException.class, () -> service.create(user, coachRequest)).getStatusCode());
+    }
+
+    @Test
+    void oldAppRecordingComparesSavedValuesWithoutChangingItsOriginalEvidence() {
+        var user = assessmentOwner();
+        var key = UUID.randomUUID().toString();
+        var request = keyedAppSauna(key, "Legacy", 10);
+        var saved = service.create(user, request);
+        jdbc.update("update workouts set app_request_fingerprint = null where id = ?", saved.getId());
+
+        assertEquals(saved.getId(), service.create(user, request).getId());
+        assertEquals(HttpStatus.CONFLICT, assertThrows(ResponseStatusException.class,
+            () -> service.create(user, keyedAppSauna(key, "Legacy", 11))).getStatusCode());
+        assertNull(jdbc.queryForObject("select app_request_fingerprint from workouts where id = ?", String.class, saved.getId()));
+
+        service.update(user, saved.getId(), keyedAppSauna(key, "Edited after initial save", 10));
+        assertEquals(HttpStatus.CONFLICT, assertThrows(ResponseStatusException.class, () -> service.create(user, request)).getStatusCode());
+        assertEquals("Edited after initial save", service.requireOwned(user, saved.getId()).getNote());
+    }
+
+    @Test
+    void appRecordingFromBeforeSaunaFieldsMatchesItsOrderedStrengthSets() {
+        var user = assessmentOwner();
+        var exercise = exercises.create(new ExerciseRequest("Legacy strength " + UUID.randomUUID(), "Reps",
+            ExerciseTrackingMode.REPS, ExerciseType.TRAINING, PrimaryMuscleGroup.CORE));
+        var first = new WorkoutSegmentRequest(10, null, BigDecimal.valueOf(20), null, null, null, null, null, null);
+        var second = new WorkoutSegmentRequest(8, null, BigDecimal.valueOf(25), null, null, null, null, null, null);
+        var date = LocalDate.of(2026, 8, 20);
+        var key = UUID.randomUUID().toString();
+        var request = new WorkoutRequest(date, null, List.of(new WorkoutLineRequest(exercise.getId(), null, null,
+            List.of(first, second), null)), null, 12, null, null, null, null, null, null, key);
+        var saved = service.create(user, request);
+        jdbc.update("update workouts set app_request_fingerprint = null, sauna_rounds_json = null where id = ?", saved.getId());
+
+        assertEquals(saved.getId(), service.create(user, request).getId());
+        var reordered = new WorkoutRequest(date, null, List.of(new WorkoutLineRequest(exercise.getId(), null, null,
+            List.of(second, first), null)), null, 12, null, null, null, null, null, null, key);
+        assertEquals(HttpStatus.CONFLICT, assertThrows(ResponseStatusException.class, () -> service.create(user, reordered)).getStatusCode());
+        assertEquals(List.of(10, 8), service.requireOwned(user, saved.getId()).getLines().getFirst().getSegments()
+            .stream().map(WorkoutSegment::getRepetitions).toList());
+    }
+
+    private WorkoutRequest keyedAppSauna(String key, String note, int minutes) {
+        return new WorkoutRequest(LocalDate.of(2026, 8, 20), note, List.of(), LocalTime.of(18, 0), minutes,
+            null, null, null, null, null, null, key, true, List.of(minutes), List.of(10));
     }
 
     @Test

@@ -8,9 +8,9 @@
     </div>
     <Button label="Reopen workout" icon="pi pi-window-maximize" class="p-button-outlined" @click="open()" />
   </section>
-  <Dialog header="Discard guided workout?" v-model:visible="discardPrompt" appendTo="body" :modal="true" :style="{width: 'min(420px, 96vw)'}">
+  <Dialog header="Discard guided workout?" :visible="!!discardPrompt" @update:visible="discardPrompt = null" appendTo="body" :modal="true" :style="{width: 'min(420px, 96vw)'}">
     <p>This removes the local draft. No workout has been saved.</p>
-    <template #footer><div class="action-group"><Button label="Discard" class="p-button-danger" @click="discard" /><Button label="Keep draft" class="p-button-secondary" @click="discardPrompt = false" /></div></template>
+    <template #footer><div class="action-group"><Button label="Discard" class="p-button-danger" @click="discard" /><Button label="Keep draft" class="p-button-secondary" @click="discardPrompt = null" /></div></template>
   </Dialog>
 </template>
 
@@ -19,7 +19,7 @@ import {defaultsToNoRest} from '@/model/WorkoutExercise';
 import WorkoutEditor from './WorkoutEditor.vue';
 import {userState} from '@/state';
 import workoutService from '@/services/WorkoutService';
-import {guidedWorkoutState, guidedPhaseKey, guidedWorkoutSteps, guidedWorkoutProgressLabel, guidedWorkoutExerciseProgress, selectGuidedWorkoutAccount, openGuidedWorkoutEditor, closeGuidedWorkoutEditor, createGuidedWorkoutDraft, estimateGuidedWorkout, ensureGuidedDraftIdentity, applyGuidedWorkoutEdit, prepareManualWorkoutTransfer, saveGuidedWorkoutDraft, discardGuidedWorkoutDraft, discardSavedGuidedWorkoutDraft} from '@/services/GuidedWorkoutService';
+import {guidedWorkoutState, guidedPhaseKey, guidedWorkoutSteps, unfinishedGuidedSteps, guidedWorkoutProgressLabel, guidedWorkoutExerciseProgress, selectGuidedWorkoutAccount, openGuidedWorkoutEditor, closeGuidedWorkoutEditor, createGuidedWorkoutDraft, estimateGuidedWorkout, ensureGuidedDraftIdentity, applyGuidedWorkoutEdit, prepareManualWorkoutTransfer, exerciseDurationMilliseconds, saveGuidedWorkoutDraft, discardGuidedWorkoutDraft, discardSavedGuidedWorkoutDraft} from '@/services/GuidedWorkoutService';
 import {workoutPhases, phaseMilliseconds, formatElapsed as formatElapsedValue, pausePhaseTimer, switchPhaseTimer, roundedPhaseMinutes} from '@/services/WorkoutTimerService';
 import {createScreenWakeLockController} from '@/services/ScreenWakeLockService';
 import {loadWorkoutRecordContext, metricRecords, loadMetricRecords, segmentMetricRecords, formatRecordValue} from '@/services/WorkoutRecordContext';
@@ -28,14 +28,16 @@ export default {
   name: 'GuidedWorkout',
   components: {WorkoutEditor},
   provide() { return {guidedWorkout: this}; },
-  data() { return {state: userState(), guidedWorkoutState, editor: Symbol('guided-workout'), visible: false, minimized: false, opening: false, openGeneration: 0, editDialog: false, editWorkoutDialog: false, restDialog: false, editSegment: null, editLine: null, editError: '', saving: false, manualTransfer: null, handingOff: false, transferError: '', saveError: '', lockError: '', discardPrompt: false, keepScreenOn: false, keepScreenOnStorageKey: null, defaultRestDuration: 60, restDurationStorageKey: null, wakeLockStatus: 'off', wakeLockController: null, exerciseRecords: {}, phases: workoutPhases, now: Date.now(), tick: null, cardioFields: [{key: 'speedKph', label: 'Speed (km/h)', metric: 'CARDIO_SPEED'}, {key: 'cadenceRpm', label: 'Cadence (rpm)', metric: 'CARDIO_CADENCE'}, {key: 'distanceKm', label: 'Distance (km)', metric: 'CARDIO_DISTANCE'}, {key: 'inclinePercent', label: 'Incline (%)', metric: 'CARDIO_INCLINE'}, {key: 'resistanceLevel', label: 'Resistance', metric: 'CARDIO_RESISTANCE'}]}; },
+  data() { return {state: userState(), guidedWorkoutState, editor: Symbol('guided-workout'), visible: false, minimized: false, opening: false, openGeneration: 0, editDialog: false, editWorkoutDialog: false, restDialog: false, editSegment: null, editLine: null, editError: '', saving: false, manualTransfer: null, handingOff: false, transferError: '', saveError: '', lockError: '', discardPrompt: null, keepScreenOn: false, keepScreenOnStorageKey: null, defaultRestDuration: 60, restDurationStorageKey: null, wakeLockStatus: 'off', wakeLockController: null, exerciseRecords: {}, phases: workoutPhases, now: Date.now(), tick: null, cardioFields: [{key: 'speedKph', label: 'Speed (km/h)', metric: 'CARDIO_SPEED'}, {key: 'cadenceRpm', label: 'Cadence (rpm)', metric: 'CARDIO_CADENCE'}, {key: 'distanceKm', label: 'Distance (km)', metric: 'CARDIO_DISTANCE'}, {key: 'inclinePercent', label: 'Incline (%)', metric: 'CARDIO_INCLINE'}, {key: 'resistanceLevel', label: 'Resistance', metric: 'CARDIO_RESISTANCE'}]}; },
   computed: {
     steps() {
       return this.guidedWorkoutState.draft ? guidedWorkoutSteps(this.guidedWorkoutState.draft.workout) : [];
     },
     reviewing() { return this.guidedWorkoutState.draft ? (this.guidedWorkoutState.draft.reviewing ?? this.steps.length === 0) : false; },
     currentStep() { return this.steps[this.guidedWorkoutState.draft?.currentStep ?? 0] || null; },
-    nextStep() { return this.currentStep ? this.steps[this.guidedWorkoutState.draft.currentStep + 1] || null : null; },
+    unfinishedSteps() { return this.guidedWorkoutState.draft ? unfinishedGuidedSteps(this.guidedWorkoutState.draft, this.steps) : []; },
+    unfinishedLineSteps() { return this.unfinishedSteps.filter(step => step.lineIndex === this.currentStep?.lineIndex); },
+    nextStep() { return this.currentStep ? this.unfinishedSteps.find(step => step !== this.currentStep) || null : null; },
     currentLine() { return this.currentStep ? this.guidedWorkoutState.draft.workout.lines[this.currentStep.lineIndex] : null; },
     nextLine() { return this.nextStep ? this.guidedWorkoutState.draft.workout.lines[this.nextStep.lineIndex] : null; },
     currentSegment() { return this.currentStep ? this.currentLine.segments[this.currentStep.segmentIndex] : null; },
@@ -138,7 +140,7 @@ export default {
     opening() { this.updateWakeLock(); },
     minimized() { this.updateWakeLock(); },
     'guidedWorkoutState.resumeRequest'() { this.open(); },
-    'guidedWorkoutState.discardRequest'() { this.discardPrompt = true; },
+    'guidedWorkoutState.discardRequest'() { this.discardPrompt = JSON.stringify(guidedWorkoutState.draft); },
     'guidedWorkoutState.startRequest'() { this.open(guidedWorkoutState.startSource); },
     guidedWorkoutState: {deep: true, handler() { if (guidedWorkoutState.editor === this.editor && guidedWorkoutState.draft) saveGuidedWorkoutDraft(); }}
   },
@@ -150,6 +152,7 @@ export default {
   beforeUnmount() { this.openGeneration += 1; clearInterval(this.tick); this.wakeLockController.dispose(); closeGuidedWorkoutEditor(this.editor); selectGuidedWorkoutAccount(null); },
   methods: {
     selectAccount(email) {
+      this.discardPrompt = null;
       this.manualTransfer = null;
       this.handingOff = false;
       this.transferError = '';
@@ -228,11 +231,13 @@ export default {
       if (this.saving || this.manualTransfer || guidedWorkoutState.editor !== this.editor) return;
       this.transferError = '';
       this.handingOff = true;
-      this.manualTransfer = prepareManualWorkoutTransfer(guidedWorkoutState.draft);
+      const draft = guidedWorkoutState.draft;
+      this.manualTransfer = {...prepareManualWorkoutTransfer(draft),
+        isCurrent: () => this.handingOff && guidedWorkoutState.editor === this.editor && guidedWorkoutState.draft === draft};
     },
     finishManualTransfer() {
       this.handingOff = false;
-      discardGuidedWorkoutDraft();
+      guidedWorkoutState.draft = null;
       this.close();
     },
     manualTransferFailed(message) { this.transferError = message; },
@@ -419,29 +424,28 @@ export default {
       this.saveError = '';
       const draft = this.guidedWorkoutState.draft;
       const now = Date.now();
-      const timerWasRunning = !!draft.timer?.runningPhase;
       const exerciseTimer = draft.exerciseTimer;
       const elapsed = exerciseTimer.pendingMilliseconds + (exerciseTimer.startedAt == null ? 0 : Math.max(0, now - exerciseTimer.startedAt));
       this.currentLine.exerciseElapsedBySegment[this.currentStep.segmentIndex] = elapsed;
-      this.currentLine.exerciseDurationMilliseconds = this.currentLine.exerciseElapsedBySegment.reduce((sum, milliseconds) => sum + (milliseconds || 0), 0);
+      this.currentLine.exerciseDurationMilliseconds = exerciseDurationMilliseconds(this.currentLine);
       draft.completedSegmentKeys ||= [];
       if (!draft.completedSegmentKeys.includes(segment.guidedSegmentKey)) draft.completedSegmentKeys.push(segment.guidedSegmentKey);
-      const completed = new Set(draft.completedSegmentKeys);
-      draft.currentStep = this.steps.findIndex(step => !completed.has(draft.workout.lines[step.lineIndex].segments[step.segmentIndex].guidedSegmentKey));
-      if (draft.currentStep < 0) draft.currentStep = this.steps.length;
-      const nextStep = this.steps[draft.currentStep];
-      if (draft.timer) {
-        if (!nextStep && timerWasRunning) {
-          pausePhaseTimer(draft.timer, now);
-        }
-        else if (nextStep && timerWasRunning) switchPhaseTimer(draft.timer, guidedPhaseKey(draft.workout.lines[nextStep.lineIndex]), now);
+      this.advanceToUnfinishedSet(now);
+      if (!this.currentStep) this.wakeLockController.setActive(false);
+      return true;
+    },
+    advanceToUnfinishedSet(now) {
+      const draft = this.guidedWorkoutState.draft;
+      const nextStep = this.unfinishedSteps[0];
+      draft.currentStep = nextStep ? this.steps.indexOf(nextStep) : this.steps.length;
+      if (draft.timer?.runningPhase) {
+        if (nextStep) switchPhaseTimer(draft.timer, guidedPhaseKey(draft.workout.lines[nextStep.lineIndex]), now);
+        else pausePhaseTimer(draft.timer, now);
       }
       this.startExerciseTimer(nextStep, now);
       if (!nextStep && !draft.workout.saunaSession) draft.workout.endTime = new Date(now).toISOString();
       this.now = now;
       saveGuidedWorkoutDraft();
-      if (!this.currentStep) this.wakeLockController.setActive(false);
-      return true;
     },
     backToLastSet() {
       this.guidedWorkoutState.draft.reviewing = false;
@@ -487,33 +491,29 @@ export default {
     },
     movePastExercise(markSkipped) {
       const draft = this.guidedWorkoutState.draft;
-      const before = this.steps;
-      const position = draft.currentStep;
-      const step = before[position];
-      const line = draft.workout.lines[step.lineIndex];
+      const lineIndex = this.currentStep.lineIndex;
+      const line = this.currentLine;
+      const affected = new Set(this.unfinishedLineSteps.map(step => line.segments[step.segmentIndex].guidedSegmentKey));
       const now = Date.now();
       draft.restTimer = null;
+      draft.preparedRest = null;
       this.discardPendingExerciseTime();
       if (markSkipped) {
-        for (let index = step.segmentIndex; index < line.segments.length; index += 1) line.segments[index] = {skipped: true};
-        line.omitFromActual = false;
+        line.segments.forEach((segment, index) => {
+          if (affected.has(segment.guidedSegmentKey)) {
+            line.segments[index] = {guidedSegmentKey: segment.guidedSegmentKey, skipped: true};
+            line.exerciseElapsedBySegment[index] = 0;
+          }
+        });
       } else {
-        line.segments.splice(step.segmentIndex);
-        line.omitFromActual = line.segments.length === 0;
+        const retained = line.segments.map((segment, index) => index).filter(index => !affected.has(line.segments[index].guidedSegmentKey));
+        line.exerciseElapsedBySegment = retained.map(index => line.exerciseElapsedBySegment[index] || 0);
+        draft.estimatedSecondsByLine[lineIndex] = retained.map(index => draft.estimatedSecondsByLine[lineIndex][index]);
+        line.segments = retained.map(index => line.segments[index]);
+        line.omitFromActual = !line.segments.length;
       }
-      const nextSteps = this.steps;
-      const target = before.slice(position + 1).find(candidate => candidate.lineIndex !== step.lineIndex && nextSteps.some(next => next.lineIndex === candidate.lineIndex && next.segmentIndex === candidate.segmentIndex));
-      const nextIndex = target ? nextSteps.findIndex(candidate => candidate.lineIndex === target.lineIndex && candidate.segmentIndex === target.segmentIndex) : -1;
-      draft.currentStep = nextIndex < 0 ? nextSteps.length : nextIndex;
-      const nextStep = this.steps[draft.currentStep];
-      if (draft.timer) {
-        if (!nextStep) pausePhaseTimer(draft.timer, now);
-        else if (draft.timer.runningPhase) switchPhaseTimer(draft.timer, guidedPhaseKey(draft.workout.lines[nextStep.lineIndex]), now);
-      }
-      this.startExerciseTimer(nextStep, now);
-      if (!nextStep && !draft.workout.saunaSession) draft.workout.endTime = new Date(now).toISOString();
-      this.now = now;
-      saveGuidedWorkoutDraft();
+      line.exerciseDurationMilliseconds = exerciseDurationMilliseconds(line);
+      this.advanceToUnfinishedSet(now);
     },
     markExerciseSkipped() { this.movePastExercise(true); },
     moveOnWithoutLogging() { this.movePastExercise(false); },
@@ -561,13 +561,20 @@ export default {
       this.visible = false;
     },
     minimize() { this.leavePage(); this.$router.push('/workouts'); },
-    close() { if (this.handingOff) { this.manualTransfer = null; this.handingOff = false; } this.openGeneration += 1; this.opening = false; if (guidedWorkoutState.editor === this.editor) saveGuidedWorkoutDraft(); closeGuidedWorkoutEditor(this.editor); this.minimized = false; this.visible = false; this.editDialog = false; this.editWorkoutDialog = false; this.restDialog = false; this.$router.push('/workouts'); },
+    close() { if (this.handingOff) { this.manualTransfer = null; this.handingOff = false; } this.openGeneration += 1; this.opening = false; if (guidedWorkoutState.editor === this.editor && guidedWorkoutState.draft) saveGuidedWorkoutDraft(); closeGuidedWorkoutEditor(this.editor); this.minimized = false; this.visible = false; this.editDialog = false; this.editWorkoutDialog = false; this.restDialog = false; this.$router.push('/workouts'); },
     async discard() {
-      this.discardPrompt = false;
+      const expected = this.discardPrompt;
+      this.discardPrompt = null;
       const generation = ++this.openGeneration;
+      const alreadyOwned = guidedWorkoutState.editor === this.editor;
       const acquired = await openGuidedWorkoutEditor(this.editor);
       if (generation !== this.openGeneration) return;
       if (!acquired) { this.lockError = 'This guided workout is open in another tab. Close it there first.'; this.visible = true; await this.$router.push('/workouts/guided'); return; }
+      if (JSON.stringify(guidedWorkoutState.draft) !== expected) {
+        if (!alreadyOwned) closeGuidedWorkoutEditor(this.editor);
+        this.$toast.add({severity: 'info', summary: 'The workout draft changed. Review it before discarding it.', life: 6000});
+        return;
+      }
       discardGuidedWorkoutDraft();
       this.close();
     }

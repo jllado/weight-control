@@ -288,9 +288,10 @@
     </Dialog>
     </SaveFields>
     <template #footer>
-      <div class="action-group workout-editor-actions" :class="{'workout-editor-actions--guided': !planning && !guided_edit && !is_editing && (workout_form.lines.length || workout_form.saunaSession)}"><Button v-if="guided_edit" label="Apply" icon="pi pi-check" :disabled="saving" @click="applyGuidedEdit" /><Button v-else :label="saving ? 'Saving…' : 'Save'" icon="pi pi-check" :loading="saving" :disabled="saving || timerRunning" :aria-busy="saving" @click="saveWorkout" />
-      <Button v-if="!guided_edit && !planning && !is_editing && (workout_form.lines.length || workout_form.saunaSession)" label="Start guided workout" icon="pi pi-play" class="p-button-outlined workout-editor-start-guided" :disabled="saving || !!timerDraft || !!guidedWorkoutState.draft" @click="startGuided" />
-      <Button :label="timerDraft ? 'Close' : 'Cancel'" :disabled="saving" icon="pi pi-times" @click="close_modal" class="p-button-secondary" />
+      <div class="action-group workout-editor-actions" :class="{'workout-editor-actions--guided': !planning && !guided_edit && !is_editing && (workout_form.lines.length || workout_form.saunaSession)}"><Button v-if="guided_edit" label="Apply" icon="pi pi-check" :disabled="saving" @click="applyGuidedEdit" /><Button v-else :label="saving ? 'Saving…' : 'Save'" icon="pi pi-check" :loading="saving" :disabled="saving || returningToGuided || timerRunning" :aria-busy="saving" @click="saveWorkout" />
+      <Button v-if="timerDraft?.form.recordingKey" label="Return to guided mode" icon="pi pi-play" class="p-button-outlined workout-editor-start-guided" :disabled="saving || returningToGuided" :loading="returningToGuided" @click="returnToGuided" />
+      <Button v-else-if="!guided_edit && !planning && !is_editing && (workout_form.lines.length || workout_form.saunaSession)" label="Start guided workout" icon="pi pi-play" class="p-button-outlined workout-editor-start-guided" :disabled="saving || !!timerDraft || !!guidedWorkoutState.draft" @click="startGuided" />
+      <Button :label="timerDraft ? 'Close' : 'Cancel'" :disabled="saving || returningToGuided" icon="pi pi-times" @click="close_modal" class="p-button-secondary" />
     </div></template>
   </Dialog>
 </template>
@@ -301,7 +302,7 @@ import WorkoutSourcePicker from './WorkoutSourcePicker.vue';
 import {copyPlan} from '@/model/WorkoutPlan';
 import {dayLabel, planningWeek, weekdaysFrom} from '@/model/PlanningWeek';
 import SaunaRoundsEditor from './SaunaRoundsEditor.vue';
-import {timerState, workoutPhases, openTimerEditor, closeTimerEditor, createTimerDraft, createTransferredTimerDraft, saveTimerForm, startPhase, stopPhase, setPhaseMinutes, discardTimer, resumeTimer} from '@/services/WorkoutTimerService';
+import {timerState, workoutPhases, openTimerEditor, closeTimerEditor, createTimerDraft, createTransferredTimerDraft, saveTimerForm, startPhase, stopPhase, setPhaseMinutes, onTimerSaved, resumeTimer} from '@/services/WorkoutTimerService';
 import ExercisePicture from './ExercisePicture.vue';
 import stretchingSetService from '../services/StretchingSetService';
 import dayjs from 'dayjs';
@@ -311,7 +312,7 @@ import exerciseService from '../services/WorkoutExerciseService';
 import Workout from "@/model/Workout";
 import {ExerciseTrackingMode, ExerciseType, defaultsToNoRest, exerciseTypeLabel, trackingModeLabel, stretchingUnitOptions} from "@/model/WorkoutExercise";
 import {loadWorkoutRecordContext, recordsForLine, metricRecords, loadMetricRecords, segmentMetricRecords, formatRecordValue} from "@/services/WorkoutRecordContext";
-import {guidedWorkoutState, startGuidedWorkout} from '@/services/GuidedWorkoutService';
+import {guidedWorkoutState, startGuidedWorkout, returnManualWorkoutToGuided, resumeGuidedWorkout} from '@/services/GuidedWorkoutService';
 import {madridInstant, madridWallDate} from '@/model/WorkoutTiming';
 
 let nextLocalId = 1;
@@ -319,7 +320,7 @@ let nextLocalId = 1;
 export default {
   name: "WorkoutEditor",
   components: {ExercisePicture, WorkoutPhaseTimers, SaunaRoundsEditor, WorkoutSourcePicker},
-  emits: ["onSave", "onClose", "onApply"],
+  emits: ["onSave", "onClose", "onApply", "onTransfer", "onTransferFailed"],
   props: {
     show: Boolean,
     initial_date: Date,
@@ -392,6 +393,7 @@ export default {
       planLoading: false,
       planError: '',
       saving: false,
+      returningToGuided: false,
       selected_preload_workout_id: null,
       preload_workouts: [],
       active_plan: null,
@@ -586,7 +588,25 @@ export default {
   },
     methods: {
     defaultsToNoRest,
+    async returnToGuided() {
+      if (this.returningToGuided || this.saving || !this.timerDraft?.form.recordingKey) return;
+      this.returningToGuided = true;
+      this.timerError = '';
+      try {
+        if (await returnManualWorkoutToGuided(this.timerEditor, this.workout_form, this.buildWorkoutTiming())) {
+          this.close_modal();
+          resumeGuidedWorkout();
+        }
+      } catch (error) {
+        this.timerError = error instanceof DOMException
+          ? 'Your browser could not save the guided draft. Check your browser storage and try again. Your manual changes are still here.'
+          : error.message;
+      } finally {
+        this.returningToGuided = false;
+      }
+    },
     startGuided() {
+      if (this.timerDraft || this.guidedWorkoutState.draft) return;
       if (!this.validateWorkoutForm('Workout not started')) return;
       const source = this.buildWorkoutPayload();
       source.lines = source.lines.map((line, index) => ({...line,
@@ -688,10 +708,11 @@ export default {
           this.close_modal();
           return;
         }
-        const {workout, timer} = this.guided_transfer;
+        const {workout, timer, guidedResume, isCurrent} = this.guided_transfer;
+        if (!isCurrent()) { this.close_modal(); return; }
         this.includeWorkoutExercises(workout);
         this.workout_form = this.formFromWorkout(workout, workout.workoutDate, workout.note || '', null);
-        try { createTransferredTimerDraft(this.workout_form, timer); }
+        try { createTransferredTimerDraft(this.workout_form, timer, guidedResume); }
         catch (error) {
           closeTimerEditor(this.timerEditor);
           this.$emit('onTransferFailed', 'The manual draft could not be stored. Your guided workout is unchanged.');
@@ -960,6 +981,8 @@ export default {
     },
     async onExerciseChanged(line) {
       const exercise = this.exercises.find(item => item.id === line.exerciseId);
+      line.guidedLineKey = undefined;
+      line.exerciseDurationSeconds = null;
       line.stretchingUnit = exercise?.exerciseType === ExerciseType.STRETCHING ? 'BREATHS' : 'SECONDS';
       line.exerciseName = exercise?.name || '';
       line.trackingMode = exercise?.trackingMode || null;
@@ -1010,6 +1033,7 @@ export default {
       const previous = line.segments[line.segments.length - 1];
       line.segments.push({
         localId: nextId(),
+        pendingGuided: !!this.timerDraft?.form.recordingKey,
         repetitions: previous?.repetitions ?? null,
         breaths: previous?.breaths ?? null,
         durationMinutes: previous?.durationMinutes ?? 0,
@@ -1290,7 +1314,7 @@ export default {
       return {...workout.toObject(), recordingKey: this.workout_form.recordingKey};
     },
     async saveWorkout() {
-      if (this.saving || this.timerRunning) return;
+      if (this.saving || this.returningToGuided || this.timerRunning) return;
       this.saving = true;
       try {
         if (!this.validateWorkoutForm()) {
@@ -1303,9 +1327,12 @@ export default {
           this.close_modal();
           return;
         }
+        const retireSavedTimer = onTimerSaved(this.timerEditor);
+        const generation = this.formGeneration;
         await workoutService.save(this.buildWorkoutPayload())
             .then(() => {
-              if (this.timerDraft) discardTimer();
+              retireSavedTimer();
+              if (generation !== this.formGeneration) return;
               this.$toast.add({severity:'success', summary: 'Workout saved', life: 3000});
               this.close_modal();
               this.$emit('onSave');

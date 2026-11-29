@@ -1,4 +1,5 @@
 import {reactive} from 'vue';
+import {readWorkoutDraft, loadLockedWorkoutDraft, moveWorkoutDraft, touchesWorkoutDraft} from './WorkoutDraftHandoff';
 
 export const workoutPhases = [
     {key: 'warmUpMinutes', label: 'Warm-up'},
@@ -21,12 +22,29 @@ export function selectTimerAccount(email) {
     accountGeneration += 1;
     closeTimerEditor();
     storageKey = email ? `workout-timer-v1:${email}` : null;
-    timerState.draft = storageKey ? JSON.parse(localStorage.getItem(storageKey) || 'null') : null;
+    timerState.draft = storageKey ? readWorkoutDraft(storageKey) : null;
 }
 
 window.addEventListener('storage', event => {
-    if (storageKey && event.key === storageKey && !timerState.editor) timerState.draft = JSON.parse(event.newValue || 'null');
+    if (storageKey && !timerState.editor && touchesWorkoutDraft(storageKey, event.key)) timerState.draft = readWorkoutDraft(storageKey);
 });
+
+export function prepareTimerDiscard() {
+    const generation = accountGeneration;
+    const expected = JSON.stringify(timerState.draft);
+    return async () => {
+        if (generation !== accountGeneration) return 'changed';
+        const editor = Symbol('discard-timer');
+        if (!await openTimerEditor(editor)) return 'busy';
+        try {
+            if (generation !== accountGeneration || timerState.editor !== editor || JSON.stringify(timerState.draft) !== expected) return 'changed';
+            discardTimer();
+            return 'discarded';
+        } finally {
+            closeTimerEditor(editor);
+        }
+    };
+}
 
 export async function openTimerEditor(editor) {
     if (timerState.editor === editor) return true;
@@ -39,7 +57,9 @@ export async function openTimerEditor(editor) {
         editorReleased = navigator.locks.request(`${key}:editor`, {ifAvailable: true}, async lock => {
             if (!lock || generation !== accountGeneration) { resolve(false); return; }
             // Read after acquiring the lock: another tab may have just updated the draft.
-            timerState.draft = JSON.parse(localStorage.getItem(key) || 'null');
+            const loaded = await loadLockedWorkoutDraft(key);
+            if (loaded.busy || generation !== accountGeneration) { resolve(false); return; }
+            timerState.draft = loaded.draft;
             timerState.editor = editor;
             await new Promise(release => { releaseEditor = release; resolve(true); });
         }).catch(reject);
@@ -66,10 +86,10 @@ export function saveTimerForm(form) {
     persist();
 }
 
-export function createTransferredTimerDraft(form, timer) {
-    const draft = {form: JSON.parse(JSON.stringify(form)), ...(timer || createPhaseTimer({}))};
+export function createTransferredTimerDraft(form, timer, guidedResume) {
+    const draft = {form: JSON.parse(JSON.stringify(form)), guidedResume, ...(timer || createPhaseTimer({}))};
     // Publish only after durable storage succeeds; a failed handoff keeps both prior drafts.
-    localStorage.setItem(storageKey, JSON.stringify(draft));
+    moveWorkoutDraft(storageKey, draft);
     timerState.draft = draft;
 }
 
@@ -98,11 +118,13 @@ export function roundedPhaseMinutes(draft) {
 }
 
 export function stopPhase(now = Date.now()) {
+    if (timerState.draft.guidedResume) timerState.draft.guidedResume.phaseChanged = true;
     pausePhaseTimer(timerState.draft, now);
     persist();
 }
 
 export function startPhase(key, now = Date.now()) {
+    if (timerState.draft.guidedResume) timerState.draft.guidedResume.phaseChanged = true;
     switchPhaseTimer(timerState.draft, key, now);
     persist();
 }
@@ -113,8 +135,22 @@ export function setPhaseMinutes(key, minutes) {
 }
 
 export function discardTimer() {
+    localStorage.removeItem(storageKey);
     timerState.draft = null;
-    persist();
+}
+
+// Capture the owner and recording before sending the asynchronous save request.
+export function onTimerSaved(editor) {
+    const draft = timerState.editor === editor ? timerState.draft : null;
+    const key = storageKey;
+    return () => {
+        if (!draft) return;
+        if (draft.form.recordingKey) {
+            const saved = JSON.parse(localStorage.getItem(key));
+            if (saved?.form.recordingKey === draft.form.recordingKey) localStorage.removeItem(key);
+            if (key === storageKey && timerState.draft?.form.recordingKey === draft.form.recordingKey) timerState.draft = null;
+        } else if (timerState.draft === draft && timerState.editor === editor) discardTimer();
+    };
 }
 
 export function resumeTimer() { timerState.resumeRequest += 1; }

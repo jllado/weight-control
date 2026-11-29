@@ -40,6 +40,9 @@ public class Workout {
     @Column(name = "coach_request_fingerprint", length = 64)
     private String coachRequestFingerprint;
 
+    @Column(name = "app_request_fingerprint", length = 64, updatable = false)
+    private String appRequestFingerprint;
+
     private LocalTime startTime;
 
     private Instant endTime;

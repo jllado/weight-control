@@ -91,9 +91,10 @@ public class PersonalRecordMutationService {
 
     public MutationResult<Workout> createWorkout(User user, WorkoutRequest request) {
         var previous = personalRecordService.captureCurrentValues(user);
-        Workout result = workoutService.create(user, request);
-        var achievements = personalRecordService.rebuildAndFindAchievements(user, previous, PersonalRecordSourceType.WORKOUT, result.getId(), true);
-        return achieved(user, result, achievements);
+        var outcome = workoutService.createApp(user, request);
+        if (!outcome.created()) return new MutationResult<>(outcome.workout(), List.of());
+        var achievements = personalRecordService.rebuildAndFindAchievements(user, previous, PersonalRecordSourceType.WORKOUT, outcome.workout().getId(), true);
+        return achieved(user, outcome.workout(), achievements);
     }
 
     public record CoachWorkoutCreateResult(Workout workout, boolean created) {}

@@ -131,36 +131,67 @@ public class WorkoutService {
     }
 
     public Workout create(User user, WorkoutRequest request) {
-        return createWorkout(user, request, null, false).workout();
+        return createApp(user, request).workout();
     }
 
-    public CoachCreateResult createCoach(User user, WorkoutRequest request) {
+    public CreateResult createApp(User user, WorkoutRequest request) {
+        return createWorkout(user, request, request.recordingKey() == null ? null : fingerprint(request), false);
+    }
+
+    public CreateResult createCoach(User user, WorkoutRequest request) {
         if (request.recordingKey() == null) throw new BadRequestException("A recording key is required for Coach workout creation");
         return createWorkout(user, request, fingerprint(request), true);
     }
 
-    public record CoachCreateResult(Workout workout, boolean created) {}
+    public record CreateResult(Workout workout, boolean created) {}
 
-    private CoachCreateResult createWorkout(User user, WorkoutRequest request, String fingerprint, boolean coach) {
+    private CreateResult createWorkout(User user, WorkoutRequest request, String fingerprint, boolean coach) {
         userRepository.findByIdForUpdate(user.getId()).orElseThrow();
         if (request.recordingKey() != null) {
             var existing = repository.findByUserAndRecordingKey(user, request.recordingKey());
             if (existing.isPresent()) {
-                if (coach && !fingerprint.equals(existing.get().getCoachRequestFingerprint()))
+                Workout saved = existing.get();
+                if (coach && !fingerprint.equals(saved.getCoachRequestFingerprint()))
                     throw new ResponseStatusException(HttpStatus.CONFLICT, "This recording key belongs to a different workout");
-                return new CoachCreateResult(existing.get(), false);
+                if (!coach && !matchesAppRecording(saved, request, fingerprint))
+                    throw new ResponseStatusException(HttpStatus.CONFLICT, "This workout was already saved. Open it in the workout diary to apply your changes.");
+                return new CreateResult(saved, false);
             }
         }
         validateRequest(request);
         Workout workout = new Workout();
         workout.setUser(user);
         workout.setRecordingKey(request.recordingKey());
-        workout.setCoachRequestFingerprint(fingerprint);
+        if (coach) workout.setCoachRequestFingerprint(fingerprint);
+        else workout.setAppRequestFingerprint(fingerprint);
         apply(workout, request);
         Workout saved = repository.save(workout);
         routineAutomationService.reconcile(user);
         assessments.refresh(user, request.workoutDate());
-        return new CoachCreateResult(saved, true);
+        return new CreateResult(saved, true);
+    }
+
+    private boolean matchesAppRecording(Workout saved, WorkoutRequest request, String fingerprint) {
+        if (saved.getCoachRequestFingerprint() != null) return false;
+        if (saved.getAppRequestFingerprint() != null) return fingerprint.equals(saved.getAppRequestFingerprint());
+
+        // Before app fingerprints, only the original, unedited recording can verify a retry.
+        // Compare its stored values using the same normalization as creation, without saving.
+        if (saved.getRevision() != 0) return false;
+        var savedExercises = saved.getLines().stream().map(line -> line.getExercise().getId()).toList();
+        if (!savedExercises.equals(request.lines().stream().map(WorkoutLineRequest::exerciseId).toList())) return false;
+        try {
+            validateRequest(request);
+        } catch (BadRequestException invalid) {
+            return false;
+        }
+        var candidate = new Workout();
+        candidate.setId(saved.getId());
+        candidate.setSessionReference(saved.getSessionReference());
+        apply(candidate, request);
+        // V88–V90 recordings predate the sauna fields and used NULL for no rounds.
+        if (!candidate.isSaunaSession() && saved.getSaunaRoundsMinutes() == null) candidate.setSaunaRoundsMinutes(null);
+        return WorkoutResponse.from(saved).equals(WorkoutResponse.from(candidate));
     }
 
     public Workout update(User user, Long id, WorkoutRequest request) {

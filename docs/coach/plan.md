@@ -704,9 +704,9 @@ Verify [fresh published scenarios](coach-gpt.md#improving-trends-with-unmet-goal
 
 Guided review reuses the manual timing controls for all four phase totals and start/end clocks, deriving session minutes from phases plus sauna rounds. Apply updates the authoritative paused phase timer and saved timing; Cancel, Escape and Close discard the buffer. Unchanged phases retain measured seconds, and exercise/set measurements, content and planned targets remain separate. Corrections survive reload and final Save with the existing Europe/Madrid end-time contract. This is app-only: Coach receives the saved timing through existing TRAINING/assessment fields; Actions, GPT instructions, privacy and reflection contracts are unchanged, so no private GPT publication is required.
 
-## Guided-to-manual continuation
+## Switching workout recording modes
 
-Continue manually transfers the same guided recording into the existing account-scoped manual draft, capturing elapsed phase and active-exercise time and retaining skipped sets, remaining planned entries, notes and immutable targets. Unfinished entries remain labeled for review; transfer itself writes no workout. The destination editor lock and durable draft must succeed before guided ownership is released. Close/reload resumes the paused manual draft, and its original recording key makes Save retries idempotent. Pending navigation/account changes retire the handoff; an existing manual draft or a storage/load failure leaves both prior drafts intact. Saved TRAINING and assessment fields use the existing contract, so Actions, GPT instructions, reflection schemas and privacy remain unchanged; application deployment is sufficient.
+**Continue manually** carries the active recording into the manual editor. **Return to guided mode** applies manual edits and opens the next unfinished set. A completed workout returns to its saved review. Both editors use the same recording key, exercise and phase times, planned targets, and completed or skipped sets across reloads. During a transfer, the destination editor acquires ownership and stores the draft before the source is retired. The final save uses the existing workout and Coach TRAINING contracts.
 
 
 ## Selected-date dashboard evidence

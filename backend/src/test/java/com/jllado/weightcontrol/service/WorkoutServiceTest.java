@@ -57,6 +57,9 @@ class WorkoutServiceTest {
         org.mockito.Mockito.lenient().when(userRepository.findByIdForUpdate(org.mockito.ArgumentMatchers.any())).thenReturn(Optional.of(new User()));
     }
 
+    @org.mockito.Spy
+    private com.fasterxml.jackson.databind.ObjectMapper objectMapper = new com.fasterxml.jackson.databind.ObjectMapper().findAndRegisterModules();
+
     @InjectMocks
     private WorkoutService service;
 
@@ -142,31 +145,31 @@ class WorkoutServiceTest {
     }
 
     @Test
-    void repeatedGuidedRecordingReturnsTheWorkoutAlreadySavedForItsKey() {
+    void legacyEditedRecordingReturnsConflictWithoutWriting() {
         User user = new User(); user.setId(7L);
-        Workout existing = new Workout();
+        Workout existing = new Workout(); existing.setRevision(1);
         String recordingKey = "f04f3d14-c6a7-4e8a-a896-1fd1f1f812f1";
         when(repository.findByUserAndRecordingKey(user, recordingKey)).thenReturn(Optional.of(existing));
 
-        Workout result = service.create(user, new WorkoutRequest(LocalDate.now(DateTimes.USER_ZONE), null, List.of(), null, null, null, null, null, null, null, null, recordingKey));
+        var conflict = assertThrows(org.springframework.web.server.ResponseStatusException.class, () -> service.create(user,
+            new WorkoutRequest(LocalDate.now(DateTimes.USER_ZONE), null, List.of(), null, null, null, null, null, null, null, null, recordingKey)));
 
-        org.junit.jupiter.api.Assertions.assertSame(existing, result);
+        assertEquals(org.springframework.http.HttpStatus.CONFLICT, conflict.getStatusCode());
         org.mockito.Mockito.verify(repository, org.mockito.Mockito.never()).save(any(Workout.class));
     }
-
 
     @Test
     void savingSaunaReconcilesRoutinesAndRatesOnceAcrossRecordingKeyRetry() {
         User user = new User(); user.setId(7L);
         LocalDate date = LocalDate.of(2026, 8, 20);
         String key = "f04f3d14-c6a7-4e8a-a896-1fd1f1f812f1";
-        Workout saved = new Workout(); saved.setId(8L);
         var request = new WorkoutRequest(date, null, List.of(), null, 15,
             null, null, null, null, null, null, key, true, List.of(15), null);
-        when(repository.findByUserAndRecordingKey(user, key)).thenReturn(Optional.empty(), Optional.of(saved));
-        when(repository.save(any(Workout.class))).thenReturn(saved);
+        when(repository.findByUserAndRecordingKey(user, key)).thenReturn(Optional.empty());
+        when(repository.save(any(Workout.class))).thenAnswer(call -> call.getArgument(0));
 
-        org.junit.jupiter.api.Assertions.assertSame(saved, service.create(user, request));
+        var saved = service.create(user, request);
+        when(repository.findByUserAndRecordingKey(user, key)).thenReturn(Optional.of(saved));
         org.junit.jupiter.api.Assertions.assertSame(saved, service.create(user, request));
 
         verify(repository).save(any(Workout.class));
