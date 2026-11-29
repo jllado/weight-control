@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.jllado.weightcontrol.api.dto.MealPreparationDtos.*;
 import com.jllado.weightcontrol.domain.*;
 import com.jllado.weightcontrol.repository.*;
@@ -21,7 +22,8 @@ class CoachMealPreparationTest {
     static final ObjectMapper json = new ObjectMapper();
     final DishRecipeRepository recipes = mock(DishRecipeRepository.class);
     final CatalogFoodRepository catalog = mock(CatalogFoodRepository.class);
-    final CoachMealPreparation service = new CoachMealPreparation(recipes, catalog, validation.getValidator(), json);
+    final MealRepository meals = mock(MealRepository.class);
+    final CoachMealPreparation service = new CoachMealPreparation(recipes, catalog, meals, validation.getValidator(), json);
     final User owner = new User();
     final UUID key = UUID.randomUUID();
 
@@ -119,6 +121,86 @@ class CoachMealPreparationTest {
         assertThat(dish.saltEstimated()).isFalse();
     }
 
+    @Test void fullIngredientPatchesFillOnlyMissingCerealSubtypesAndPreserveAllSavedEvidence() {
+        var milk = ingredient("Protein milk", "250", DishUnit.MILLILITRE);
+        var cereal = ingredient("Whole-wheat cereal", "30", DishUnit.GRAM);
+        cereal.setReferenceEpaDhaMilligrams(null); cereal.setEpaDhaSource(null); cereal.setEpaDhaEstimated(null);
+        cereal.setReferenceAlaMilligrams(null); // A leftover label without a value is not evidence for the new estimate.
+        var recipe = new DishRecipe();
+        recipe.setServings(BigDecimal.ONE);
+        recipe.setIngredients(List.of(milk, cereal));
+        when(recipes.findByUserAndNormalizedName(owner, "cereal with milk")).thenReturn(Optional.of(recipe));
+
+        ObjectNode milkPatch = json.valueToTree(Food.from(milk));
+        milkPatch.put("quantity", 500).put("name", "protein milk").put("catalogName", "Protein milk")
+            .put("nutrientSource", "Milk package").put("saltSource", "Milk package sodium");
+        ObjectNode cerealPatch = json.valueToTree(Food.from(cereal));
+        cerealPatch.put("quantity", 60).put("nutrientSource", "Package reference").put("fiberSource", "Package fiber")
+            .put("saltSource", "Package salt").put("saturatedFatSource", "Package saturated fat")
+            .put("epaDhaSource", "Cereal ingredient estimate").put("epaDhaEstimated", true)
+            .put("alaSource", "Comparable grain").put("alaEstimated", true);
+        ((ObjectNode) cerealPatch.get("reference")).put("epaDhaMilligrams", 0).put("alaMilligrams", new BigDecimal("12.50"));
+        var selection = new Recipe("Cereal with milk", BigDecimal.valueOf(2), List.of(
+            new IngredientTotal("Protein milk", null, json.convertValue(milkPatch, Food.class)),
+            new IngredientTotal("Whole-wheat cereal", BigDecimal.valueOf(60), json.convertValue(cerealPatch, Food.class))));
+
+        var dishes = service.prepare(owner, draft(List.of(), List.of(selection)), key).dishes();
+        assertThat(dishes).extracting(d -> d.name()).containsExactly("Protein milk", "Whole-wheat cereal");
+        assertThat(dishes.getFirst().quantity()).isEqualByComparingTo("500");
+        assertThat(dishes.getFirst().nutrientSource()).isEqualTo("Fixture label");
+        assertThat(dishes.getFirst().saltSource()).isEqualTo("Fixture salt");
+        var flakes = dishes.getLast();
+        assertThat(flakes.quantity()).isEqualByComparingTo("60");
+        assertThat(flakes.nutrientSource()).isEqualTo("Fixture label");
+        assertThat(flakes.fiberSource()).isEqualTo("Fixture fiber");
+        assertThat(flakes.saltSource()).isEqualTo("Fixture salt");
+        assertThat(flakes.saturatedFatSource()).isEqualTo("Fixture saturated fat");
+        assertThat(flakes.nutrientsEstimated()).isFalse();
+        assertThat(flakes.epaDhaMilligrams()).isEqualByComparingTo("0");
+        assertThat(flakes.epaDhaSource()).isEqualTo("Cereal ingredient estimate");
+        assertThat(flakes.epaDhaEstimated()).isTrue();
+        assertThat(flakes.alaMilligrams()).isEqualByComparingTo("7.50");
+        assertThat(flakes.alaSource()).isEqualTo("Comparable grain");
+        assertThat(cereal.getReferenceAlaMilligrams()).isNull();
+        assertThat(milk.getQuantity()).isEqualByComparingTo("250");
+    }
+
+    @Test void ingredientPatchesRejectChangedIdentityPortionClassificationFlagsAndReference() {
+        var cereal = ingredient("Flakes", "30", DishUnit.GRAM);
+        var recipe = new DishRecipe();
+        recipe.setIngredients(List.of(cereal));
+        recipe.setServings(BigDecimal.ONE);
+        when(recipes.findByUserAndNormalizedName(owner, "breakfast")).thenReturn(Optional.of(recipe));
+        for (var fields : List.of(
+            java.util.Map.of("name", "Rice"), java.util.Map.of("catalogName", "Rice"), java.util.Map.of("quantity", 30),
+            java.util.Map.of("unit", "SERVING"), java.util.Map.of("fruit", true), java.util.Map.of("addToCatalog", true),
+            java.util.Map.of("saltEstimated", true), java.util.Map.of("reference", java.util.Map.of("quantity", 60)),
+            java.util.Map.of("reference", java.util.Map.of("fiberGrams", 3)))) {
+            var patch = json.convertValue(fields, Food.class);
+            var selection = new Recipe("Breakfast", BigDecimal.ONE, List.of(new IngredientTotal("Flakes", BigDecimal.valueOf(60), patch)));
+            assertThatThrownBy(() -> service.prepare(owner, draft(List.of(), List.of(selection)), key))
+                .as("conflicting %s", fields).isInstanceOf(BadRequestException.class).hasMessageContaining("Flakes");
+        }
+    }
+
+    @Test void fillMissingProvenanceWithoutReplacingItsKnownCounterpart() {
+        var cereal = ingredient("Flakes", "30", DishUnit.GRAM);
+        cereal.setSaltEstimated(null);
+        cereal.setFiberSource(null);
+        var recipe = new DishRecipe();
+        recipe.setServings(BigDecimal.ONE);
+        recipe.setIngredients(List.of(cereal));
+        when(recipes.findByUserAndNormalizedName(owner, "breakfast")).thenReturn(Optional.of(recipe));
+        var patch = json.convertValue(java.util.Map.of("saltSource", "Paraphrased salt label", "saltEstimated", false,
+            "fiberSource", "Original package scan", "fiberEstimated", false), Food.class);
+        var selection = new Recipe("Breakfast", BigDecimal.ONE, List.of(new IngredientTotal("Flakes", null, patch)));
+        var dish = service.prepare(owner, draft(List.of(), List.of(selection)), key).dishes().getFirst();
+        assertThat(dish.saltSource()).isEqualTo("Fixture salt");
+        assertThat(dish.saltEstimated()).isFalse();
+        assertThat(dish.fiberSource()).isEqualTo("Original package scan");
+        assertThat(dish.fiberEstimated()).isFalse();
+    }
+
     @Test void refusesCatalogAttributionWhenCatalogLacksTheValue() {
         var recipe = new DishRecipe();
         var ingredient = ingredient("Flakes", "100", DishUnit.GRAM);
@@ -133,6 +215,126 @@ class CoachMealPreparationTest {
         var selection = new Recipe("Cereal", BigDecimal.ONE, List.of());
         assertThatThrownBy(() -> service.prepare(owner, draft(List.of(), List.of(selection)), key))
             .isInstanceOf(BadRequestException.class).hasMessageContaining("saltSource");
+    }
+
+    @Test void usesAnAlignedLoggedIngredientToCompleteAnOlderRecipe() {
+        var flakes = ingredient("Flakes", "20", DishUnit.GRAM);
+        flakes.setReferenceEpaDhaMilligrams(null);
+        flakes.setEpaDhaSource(null);
+        flakes.setEpaDhaEstimated(null);
+        var recipe = new DishRecipe();
+        recipe.setServings(BigDecimal.ONE);
+        recipe.setIngredients(List.of(flakes));
+        when(recipes.findByUserAndNormalizedName(owner, "breakfast")).thenReturn(Optional.of(recipe));
+
+        var different = new MealDish();
+        setFood(different, "Flakes", "40", DishUnit.GRAM);
+        different.setReferenceProteinGrams(new BigDecimal("8"));
+        var matching = new MealDish();
+        setFood(matching, "Flakes", "30", DishUnit.GRAM);
+        matching.setReferenceEpaDhaMilligrams(new BigDecimal("5"));
+        matching.setEpaDhaSource("Recorded manufacturer estimate");
+        matching.setEpaDhaEstimated(true);
+        when(meals.findDishEvidence(owner, "flakes", DishUnit.GRAM)).thenReturn(List.of(different, matching));
+        var selection = new Recipe("Breakfast", new BigDecimal("2"),
+            List.of(new IngredientTotal("Flakes", new BigDecimal("60"), null)));
+        var input = draft(List.of(), List.of(selection));
+
+        var result = service.prepare(owner, input, key).dishes().getFirst();
+        assertThat(result.quantity()).isEqualByComparingTo("60");
+        assertThat(result.epaDhaMilligrams()).isEqualByComparingTo("3");
+        assertThat(result.epaDhaSource()).isEqualTo("Recorded manufacturer estimate");
+        assertThat(result.epaDhaEstimated()).isTrue();
+        assertThat(result.nutrientSource()).isEqualTo(flakes.getNutrientSource());
+        assertThat(flakes.getReferenceEpaDhaMilligrams()).isNull();
+        when(meals.findDishEvidence(owner, "flakes", DishUnit.GRAM)).thenReturn(List.of(different));
+        assertThatThrownBy(() -> service.prepare(owner, input, key))
+            .isInstanceOf(BadRequestException.class).hasMessageContaining("epaDhaMilligrams");
+    }
+
+    @Test void fillsEachGapFromTheFirstQualifiedSourceAndIgnoresRedundantEstimates() {
+        var flakes = ingredient("Flakes", "50", DishUnit.GRAM);
+        flakes.setReferenceAlaMilligrams(null);
+        flakes.setReferenceEpaDhaMilligrams(null);
+        flakes.setReferenceSaltGrams(null);
+        flakes.setFiberSource(null);
+        var recipe = new DishRecipe();
+        recipe.setServings(BigDecimal.ONE);
+        recipe.setIngredients(List.of(flakes));
+        when(recipes.findByUserAndNormalizedName(owner, "breakfast")).thenReturn(Optional.of(recipe));
+
+        var label = new CatalogFood();
+        setFood(label, "Flakes", "100", DishUnit.GRAM);
+        label.setReferenceAlaMilligrams(new BigDecimal("12"));
+        label.setAlaSource("Manufacturer ALA label");
+        label.setReferenceEpaDhaMilligrams(null);
+        label.setSaltEstimated(null);
+        label.setReferenceFiberGrams(null);
+        when(catalog.findByUserAndNormalizedName(owner, "flakes")).thenReturn(Optional.of(label));
+
+        var logged = new MealDish();
+        setFood(logged, "Flakes", "30", DishUnit.GRAM);
+        logged.setReferenceAlaMilligrams(new BigDecimal("9"));
+        logged.setAlaEstimated(true);
+        logged.setReferenceEpaDhaMilligrams(new BigDecimal("3"));
+        logged.setEpaDhaSource("Logged EPA estimate");
+        logged.setEpaDhaEstimated(true);
+        logged.setFiberSource("Recorded fiber label");
+        logged.setSaltSource(" ");
+        when(meals.findDishEvidence(owner, "flakes", DishUnit.GRAM)).thenReturn(List.of(logged));
+
+        var patch = json.convertValue(java.util.Map.of(
+            "reference", java.util.Map.of("alaMilligrams", 15, "epaDhaMilligrams", 5, "saltGrams", 0.4),
+            "alaSource", "Generic ALA", "alaEstimated", true, "epaDhaSource", "Generic EPA", "epaDhaEstimated", true,
+            "saltSource", "Comparable salt", "saltEstimated", true, "fiberSource", "Generic fiber", "fiberEstimated", false), Food.class);
+        var selection = new Recipe("Breakfast", BigDecimal.ONE, List.of(new IngredientTotal("Flakes", null, patch)));
+        var dish = service.prepare(owner, draft(List.of(), List.of(selection)), key).dishes().getFirst();
+
+        assertThat(dish.reference().alaMilligrams()).isEqualByComparingTo("12");
+        assertThat(dish.alaMilligrams()).isEqualByComparingTo("6");
+        assertThat(dish.alaSource()).isEqualTo("Manufacturer ALA label");
+        assertThat(dish.alaEstimated()).isFalse();
+        assertThat(dish.reference().epaDhaMilligrams()).isEqualByComparingTo("3");
+        assertThat(dish.epaDhaSource()).isEqualTo("Logged EPA estimate");
+        assertThat(dish.epaDhaEstimated()).isTrue();
+        assertThat(dish.reference().saltGrams()).isEqualByComparingTo("0.4");
+        assertThat(dish.saltSource()).isEqualTo("Comparable salt");
+        assertThat(dish.saltEstimated()).isTrue();
+        assertThat(dish.fiberSource()).isEqualTo("Recorded fiber label");
+        assertThat(dish.fiberEstimated()).isFalse();
+    }
+
+    @Test void combinesOnlyContributingSourcesWithinTheSharedNutrientGroup() {
+        var flakes = ingredient("Flakes", "50", DishUnit.GRAM);
+        flakes.setReferenceMagnesiumMilligrams(null);
+        flakes.setReferenceOmega3Milligrams(null);
+        var recipe = new DishRecipe();
+        recipe.setServings(BigDecimal.ONE);
+        recipe.setIngredients(List.of(flakes));
+        when(recipes.findByUserAndNormalizedName(owner, "breakfast")).thenReturn(Optional.of(recipe));
+
+        var label = new CatalogFood();
+        setFood(label, "Flakes", "100", DishUnit.GRAM);
+        label.setReferenceMagnesiumMilligrams(null);
+        label.setReferenceOmega3Milligrams(new BigDecimal("6"));
+        label.setNutrientSource("Catalog omega-3 label");
+        when(catalog.findByUserAndNormalizedName(owner, "flakes")).thenReturn(Optional.of(label));
+        var logged = new MealDish();
+        setFood(logged, "Flakes", "30", DishUnit.GRAM);
+        logged.setReferenceMagnesiumMilligrams(new BigDecimal("7"));
+        logged.setNutrientSource("Logged magnesium estimate");
+        logged.setNutrientsEstimated(true);
+        when(meals.findDishEvidence(owner, "flakes", DishUnit.GRAM)).thenReturn(List.of(logged));
+
+        var patch = json.convertValue(java.util.Map.of(
+            "reference", java.util.Map.of("omega3Milligrams", 8, "magnesiumMilligrams", 9),
+            "nutrientSource", "Unneeded generic estimate", "nutrientsEstimated", true), Food.class);
+        var selection = new Recipe("Breakfast", BigDecimal.ONE, List.of(new IngredientTotal("Flakes", null, patch)));
+        var dish = service.prepare(owner, draft(List.of(), List.of(selection)), key).dishes().getFirst();
+        assertThat(dish.reference().omega3Milligrams()).isEqualByComparingTo("6");
+        assertThat(dish.reference().magnesiumMilligrams()).isEqualByComparingTo("7");
+        assertThat(dish.nutrientSource().split("; ")).containsExactlyInAnyOrder("Fixture label", "Catalog omega-3 label", "Logged magnesium estimate");
+        assertThat(dish.nutrientsEstimated()).isTrue();
     }
 
     static Draft draft(List<Food> foods, List<Recipe> recipes) {

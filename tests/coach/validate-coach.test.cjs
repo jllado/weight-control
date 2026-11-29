@@ -194,6 +194,10 @@ test('Coach meal review prepares the corrected foods and confirmation takes only
     assert.equal(draft.properties.durationMinutes.default, 30);
     const totals = draft.properties.recipes.items.properties.ingredientTotals.items;
     assert.match(totals.properties.quantity.description, /across ALL selected servings/i);
+    const nutrition = totals.properties.nutrition;
+    assert.deepEqual(nutrition.allOf, [{ $ref: '#/components/schemas/MealDraftFood' }]);
+    assert.deepEqual(nutrition.properties.addToCatalog, { type: 'boolean', const: false });
+    assert.equal(value.components.schemas.MealDraftFood.additionalProperties, false);
     assert.deepEqual(value.components.schemas.MealPreview.required, ['previewId', 'date', 'mealType', 'mealTime', 'durationMinutes', 'foods', 'estimatedCalories', 'assumptions', 'catalogAdditions']);
     const save = value.paths['/coach/meals'].post;
     assert.equal(save.operationId, 'createMeal');

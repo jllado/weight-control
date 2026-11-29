@@ -8,6 +8,7 @@ import com.jllado.weightcontrol.api.dto.MealPreparationDtos.*;
 import com.jllado.weightcontrol.domain.*;
 import com.jllado.weightcontrol.repository.CatalogFoodRepository;
 import com.jllado.weightcontrol.repository.DishRecipeRepository;
+import com.jllado.weightcontrol.repository.MealRepository;
 import com.jllado.weightcontrol.util.DateTimes;
 import jakarta.validation.Validator;
 import java.math.BigDecimal;
@@ -34,12 +35,15 @@ public class CoachMealPreparation {
 
     private final DishRecipeRepository recipes;
     private final CatalogFoodRepository catalog;
+    private final MealRepository meals;
     private final Validator validator;
     private final ObjectMapper mapper;
 
-    public CoachMealPreparation(DishRecipeRepository recipes, CatalogFoodRepository catalog, Validator validator, ObjectMapper mapper) {
+    public CoachMealPreparation(DishRecipeRepository recipes, CatalogFoodRepository catalog, MealRepository meals,
+                                Validator validator, ObjectMapper mapper) {
         this.recipes = recipes;
         this.catalog = catalog;
+        this.meals = meals;
         this.validator = validator;
         this.mapper = mapper;
     }
@@ -65,7 +69,7 @@ public class CoachMealPreparation {
                 || (food.name() != null && !normalized(food.name()).equals(normalized(saved.getName()))))) {
                 throw problem(name, "use the existing catalog food with no catalog addition");
             }
-            dishes.add(portion(saved == null ? name.trim() : saved.getName(), food.quantity(), saved, food, null));
+            dishes.add(portion(saved == null ? name.trim() : saved.getName(), food.quantity(), saved, food, List.of()));
         }
         dishes.addAll(ingredients);
         if (dishes.isEmpty()) throw new BadRequestException("Select at least one food or saved recipe");
@@ -97,16 +101,48 @@ public class CoachMealPreparation {
             var quantity = override != null && override.quantity() != null ? override.quantity()
                 : ingredient.getQuantity().multiply(selection.servings()).divide(recipe.getServings(), 3, RoundingMode.HALF_UP);
             var patch = override == null ? null : override.nutrition();
-            if (patch != null && (patch.quantity() != null || patch.unit() != null || patch.name() != null
-                || patch.catalogName() != null || patch.fruit() != null || patch.addToCatalog() != null)) {
-                throw problem(ingredient.getName(), "ingredient nutrition accepts reference values and their sources and flags only");
-            }
-            var saved = data(Food.from(ingredient));
-            var fallback = needsEvidence(saved) ? lookup(user, ingredient.getName())
-                .filter(f -> f.getUnit() == ingredient.getUnit()).map(Food::from).map(this::data)
-                .filter(f -> aligned(saved.path("reference"), f.path("reference"))).orElse(null) : null;
-            output.add(portion(ingredient.getName(), quantity, ingredient, patch, fallback));
+            if (patch != null) checkIngredientDetails(ingredient, quantity, patch);
+            output.add(portion(ingredient.getName(), quantity, ingredient, patch, ingredientEvidence(user, ingredient)));
         }
+    }
+
+    private List<ObjectNode> ingredientEvidence(User user, RecipeIngredient ingredient) {
+        var saved = data(Food.from(ingredient));
+        if (!needsEvidence(saved, null)) return List.of();
+        var reference = saved.path("reference");
+        var candidates = new ArrayList<ObjectNode>();
+        var catalogMatch = lookup(user, ingredient.getName()).filter(food -> food.getUnit() == ingredient.getUnit() && food.isFruit() == ingredient.isFruit())
+            .map(Food::from).map(this::data).filter(food -> aligned(reference, food.path("reference"))).orElse(null);
+        if (catalogMatch != null) {
+            candidates.add(catalogMatch);
+            if (!needsEvidence(saved, catalogMatch)) return candidates;
+        }
+
+        // Historical servings need the recipe's macronutrient profile to distinguish same-name foods.
+        if (!hasMacronutrients(reference)) return candidates;
+        meals.findDishEvidence(user, normalized(ingredient.getName()), ingredient.getUnit()).stream()
+            .filter(food -> food.isFruit() == ingredient.isFruit())
+            .map(Food::from).map(this::data).filter(food -> hasMacronutrients(food.path("reference")))
+            .filter(food -> aligned(reference, food.path("reference"))).forEachOrdered(candidates::add);
+        return candidates;
+    }
+
+    private static boolean hasMacronutrients(JsonNode reference) {
+        return reference.hasNonNull("proteinGrams") && reference.hasNonNull("carbohydrateGrams") && reference.hasNonNull("fatGrams");
+    }
+
+    private static void checkIngredientDetails(RecipeIngredient ingredient, BigDecimal total, Food patch) {
+        var name = ingredient.getName();
+        if ((patch.name() != null && !normalized(patch.name()).equals(normalized(name)))
+            || (patch.catalogName() != null && !normalized(patch.catalogName()).equals(normalized(name)))) {
+            throw problem(name, "ingredient patch names a different food");
+        }
+        if (patch.quantity() != null && patch.quantity().compareTo(total) != 0)
+            throw problem(name, "ingredient quantity must match the total across all selected servings");
+        if (patch.fruit() != null && patch.fruit() != ingredient.isFruit())
+            throw problem(name, "saved ingredient fruit classification changed");
+        if (Boolean.TRUE.equals(patch.addToCatalog()))
+            throw problem(name, "a saved recipe ingredient cannot be added to the catalog from an ingredient patch");
     }
 
     private Optional<CatalogFood> lookup(User user, String name) {
@@ -117,26 +153,43 @@ public class CoachMealPreparation {
         return food == null ? mapper.createObjectNode() : mapper.valueToTree(food);
     }
 
-    private static boolean needsEvidence(ObjectNode saved) {
-        return GROUPS.stream().anyMatch(g -> !saved.path(g.source()).isTextual() || saved.path(g.source()).asText().isBlank()
-            || !saved.hasNonNull(g.estimated()) || g.fields().stream().anyMatch(k -> !saved.path("reference").hasNonNull(k)));
+    private static boolean needsEvidence(ObjectNode saved, ObjectNode candidate) {
+        for (var group : GROUPS) {
+            var savedFlag = flag(saved, group.estimated());
+            boolean documented = text(saved, group.source()) != null && savedFlag != null;
+            for (var field : group.fields()) {
+                boolean hasSavedValue = saved.path("reference").hasNonNull(field);
+                if (hasSavedValue && documented) continue;
+                if (candidate == null || !supports(candidate, group, field, hasSavedValue ? savedFlag : null)) return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean supports(ObjectNode row, Nutrients group, String field, Boolean savedFlag) {
+        var estimate = flag(row, group.estimated());
+        return row.path("reference").hasNonNull(field) && text(row, group.source()) != null
+            && estimate != null && (savedFlag == null || savedFlag.equals(estimate));
     }
 
     // A name match alone cannot establish composition. Compare every overlapping value at the recipe reference amount.
     private static boolean aligned(JsonNode saved, JsonNode candidate) {
+        if (!saved.hasNonNull("quantity") || !candidate.hasNonNull("quantity") || candidate.get("quantity").decimalValue().signum() <= 0) return false;
+        boolean overlap = false;
         for (var group : GROUPS) {
             for (var field : group.fields()) {
-                if (saved.hasNonNull(field) && candidate.hasNonNull(field)
-                    && saved.get(field).decimalValue().compareTo(scaled(candidate, field, saved.get("quantity").decimalValue())) != 0) return false;
+                if (saved.hasNonNull(field) && candidate.hasNonNull(field)) {
+                    overlap = true;
+                    if (saved.get(field).decimalValue().compareTo(scaled(candidate, field, saved.get("quantity").decimalValue())) != 0) return false;
+                }
             }
         }
-        return true;
+        return overlap;
     }
 
-    private CoachMealDishRequest portion(String name, BigDecimal quantity, FoodPortion saved, Food supplied, ObjectNode catalogData) {
+    private CoachMealDishRequest portion(String name, BigDecimal quantity, FoodPortion saved, Food supplied, List<ObjectNode> evidence) {
         var old = data(saved == null ? null : Food.from(saved));
         var patch = data(supplied);
-        var catalogEvidence = catalogData == null ? mapper.createObjectNode() : catalogData;
         var unit = saved == null ? supplied.unit() : saved.getUnit();
         if (unit == null || (supplied != null && supplied.unit() != null && unit != supplied.unit())) {
             throw problem(name, "supply the matching reference unit");
@@ -150,7 +203,7 @@ public class CoachMealPreparation {
         var refQuantity = authoritative(name, "quantity", old.path("reference"), patch.path("reference"));
         if (refQuantity == null || refQuantity.signum() <= 0) throw problem(name, "positive reference quantity is required");
         reference.put("quantity", refQuantity);
-        for (var group : GROUPS) completeGroup(name, group, old, patch, catalogEvidence, reference, dish);
+        for (var group : GROUPS) completeGroup(name, group, old, patch, evidence, reference, dish);
         valid(mapper.convertValue(reference, DishReference.class), name + " reference");
         for (var group : GROUPS) {
             for (var field : group.fields()) {
@@ -169,51 +222,46 @@ public class CoachMealPreparation {
         return result;
     }
 
-    private void completeGroup(String name, Nutrients group, ObjectNode old, ObjectNode patch, ObjectNode catalog,
+    private static void completeGroup(String name, Nutrients group, ObjectNode old, ObjectNode patch, List<ObjectNode> evidence,
         ObjectNode reference, ObjectNode dish) {
         var knownRef = old.path("reference");
         var suppliedRef = patch.path("reference");
-        boolean usedPatch = false, usedCatalog = false;
+        var savedSource = text(old, group.source());
+        var savedFlag = flag(old, group.estimated());
+        var suppliedSource = text(patch, group.source());
+        var suppliedFlag = flag(patch, group.estimated());
+        if (savedFlag != null && suppliedFlag != null && !savedFlag.equals(suppliedFlag) && group.fields().stream().allMatch(knownRef::hasNonNull))
+            throw problem(name, "saved " + group.estimated() + " flag changed");
+
+        var sources = new LinkedHashSet<String>();
+        boolean estimated = false;
         for (var field : group.fields()) {
+            boolean hasSavedValue = knownRef.hasNonNull(field);
             var value = authoritative(name, field, knownRef, suppliedRef);
-            if (!knownRef.hasNonNull(field)) {
-                if (value != null) usedPatch = true;
-                else if (catalog.path("reference").hasNonNull(field)) {
-                    value = scaled(catalog.path("reference"), field, reference.get("quantity").decimalValue());
-                    usedCatalog = true;
+            String source = hasSavedValue ? savedSource : null;
+            Boolean estimate = hasSavedValue ? savedFlag : null;
+            if (source == null || estimate == null) {
+                // Candidates share the recipe's overlapping values and are ordered catalog first, then newest logged serving.
+                var match = evidence.stream().filter(row -> supports(row, group, field, hasSavedValue ? savedFlag : null)).findFirst();
+                if (match.isPresent()) {
+                    var row = match.get();
+                    if (!hasSavedValue) value = scaled(row.path("reference"), field, reference.get("quantity").decimalValue());
+                    if (source == null) source = text(row, group.source());
+                    if (estimate == null) estimate = flag(row, group.estimated());
+                } else {
+                    if (estimate != null && suppliedFlag != null && !estimate.equals(suppliedFlag))
+                        throw problem(name, "saved " + group.estimated() + " flag changed");
+                    if (source == null) source = suppliedSource;
+                    if (estimate == null) estimate = suppliedFlag;
                 }
             }
             if (value == null) throw problem(name, "missing " + field + " for its reference portion");
+            if (source == null || estimate == null) throw problem(name, "supply " + group.source() + " and " + group.estimated() + " for " + field);
             putAmount(name, reference, field, value);
+            sources.add(source);
+            estimated |= estimate;
         }
-        String source = text(old, group.source());
-        Boolean estimated = flag(old, group.estimated());
-        var suppliedSource = text(patch, group.source());
-        var suppliedFlag = flag(patch, group.estimated());
-        if (usedPatch && (suppliedSource == null || suppliedFlag == null)) {
-            throw problem(name, "supply " + group.source() + " and " + group.estimated() + " for the missing values");
-        }
-        if (!usedPatch && ((source != null && suppliedSource != null && !source.equals(suppliedSource))
-            || (estimated != null && suppliedFlag != null && !estimated.equals(suppliedFlag)))) {
-            throw problem(name, "saved " + group.source() + " or estimate flag changed");
-        }
-        source = combine(source, suppliedSource);
-        estimated = mergeFlag(estimated, suppliedFlag);
-        if (usedCatalog || source == null || estimated == null) {
-            if ((source == null || estimated == null) && group.fields().stream()
-                .anyMatch(k -> knownRef.hasNonNull(k) && !catalog.path("reference").hasNonNull(k))) {
-                throw problem(name, "supply " + group.source() + " and " + group.estimated() + " for the saved values");
-            }
-            var catalogSource = text(catalog, group.source());
-            var catalogFlag = flag(catalog, group.estimated());
-            if (usedCatalog && (catalogSource == null || catalogFlag == null)) {
-                throw problem(name, "catalog evidence lacks " + group.source() + " or " + group.estimated());
-            }
-            source = combine(source, catalogSource);
-            estimated = mergeFlag(estimated, catalogFlag);
-        }
-        if (source == null || estimated == null) throw problem(name, "missing " + group.source() + " or " + group.estimated());
-        dish.put(group.source(), source).put(group.estimated(), estimated);
+        dish.put(group.source(), String.join("; ", sources)).put(group.estimated(), estimated);
     }
 
     private static BigDecimal authoritative(String name, String field, JsonNode known, JsonNode supplied) {
@@ -237,15 +285,6 @@ public class CoachMealPreparation {
     }
     private static Boolean flag(JsonNode node, String key) {
         return node.hasNonNull(key) ? node.get(key).booleanValue() : null;
-    }
-    private static String combine(String original, String additional) {
-        if (original == null) return additional;
-        if (additional == null || original.equals(additional)) return original;
-        return additional.contains(original) ? additional : original + "; " + additional;
-    }
-    private static Boolean mergeFlag(Boolean original, Boolean additional) {
-        if (additional == null) return original;
-        return Boolean.TRUE.equals(original) || additional;
     }
     private <T> void valid(T value, String name) {
         validator.validate(value).stream().findFirst().ifPresent(v -> {

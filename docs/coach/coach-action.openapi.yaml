@@ -1993,7 +1993,7 @@ components:
       type: object
       additionalProperties: false
       required: [date, mealType, mealTime, source]
-      description: Use the latest reported portions and exact saved names. The server expands recipes and scales reference portions. Fill only gaps after a targeted catalog lookup and at most one web search per food. Mark comparable-food estimates with their basis and uncertainty. Estimate total omega-3, EPA+DHA and ALA independently. Present the returned preview for confirmation.
+      description: Send saved recipes by name and servings with the latest portion corrections first. The server reuses saved references and matching evidence. If it reports gaps, fill those using a targeted catalog lookup and at most one web search per food. Mark estimates with their basis and uncertainty. Estimate total omega-3, EPA+DHA and ALA independently. Ask to save only after receiving a previewId.
       properties:
         date: {type: string, format: date}
         mealType: {$ref: "#/components/schemas/MealType"}
@@ -2036,10 +2036,10 @@ components:
                       description: Final amount across ALL selected servings in the saved ingredient unit. Replaces the entire ingredient amount. If 40 g was corrected to 60 g total, send 60 once.
                       allOf: [{$ref: "#/components/schemas/MealDraftQuantity"}]
                     nutrition:
-                      description: Supply missing reference nutrients and their provenance for this saved recipe ingredient.
+                      description: Supply missing reference nutrients and provenance. Optional name, catalogName, unit and fruit must match the saved ingredient. Quantity must equal its final total across all selected servings. The server rejects conflicting values. Omit addToCatalog or send false.
                       allOf: [{$ref: "#/components/schemas/MealDraftFood"}]
-                      not:
-                        anyOf: [{required: [quantity]}, {required: [unit]}, {required: [name]}, {required: [catalogName]}, {required: [fruit]}, {required: [addToCatalog]}]
+                      properties:
+                        addToCatalog: {type: boolean, const: false}
       anyOf:
         - required: [foods]
           properties: {foods: {minItems: 1}}
