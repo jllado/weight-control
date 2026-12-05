@@ -22,7 +22,7 @@ function sourceLabel(label) {
 
 // These are descriptive workflow/confirmation controls, not compact row actions.
 // The in-card guided Edit set remains labeled; the header Edit workout uses CompactAction.
-const labeledExceptions = new Set(['WorkoutPlan.vue:Edit plan', 'WorkoutPlan.vue:day.lines.length ? \'Edit workout\' : \'Add workout\'', 'WorkoutEditor.vue:Discard', 'StretchingSetList.vue:Delete', 'GuidedWorkoutPage.vue:Continue manually']);
+const labeledExceptions = new Set(['WorkoutPlan.vue:Edit plan', 'WorkoutPlan.vue:day.lines.length ? \'Edit workout\' : \'Add workout\'', 'WorkoutEditor.vue:Discard', 'StretchingSetList.vue:Delete']);
 // CoachWarnings uses a context-sensitive tooltip listing the active warning labels or history state.
 const navigationExceptions = new Set(['App.vue:pi pi-user', 'Home.vue:pi pi-calendar', 'BetaExperience.vue:pi pi-home', 'BetaExperience.vue:pi pi-calendar', 'UrgePause.vue:pi pi-flag', 'NotificationBell.vue:pi pi-bell', 'NotificationBell.vue:pi pi-times', 'CoachWarnings.vue:pi pi-exclamation-triangle', 'CoachWarnings.vue:pi pi-history']);
 

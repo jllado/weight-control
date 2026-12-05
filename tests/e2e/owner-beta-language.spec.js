@@ -136,8 +136,7 @@ test('invite-only beta Spanish skip keeps the exercise and records its remaining
         }));
     }, key);
     await openOwner(page, '/workouts/guided', 'es');
-    await page.getByRole('button', {name: 'Más acciones', exact: true}).click();
-    await page.getByRole('menuitem', {name: 'Omitir', exact: true}).click();
+    await page.getByRole('button', {name: 'Omitir', exact: true}).click();
     const dialog = page.getByRole('dialog', {name: 'Omitir Fixture squat?', exact: true});
     await dialog.getByRole('button', {name: 'Omitir', exact: true}).click();
     await expect.poll(() => page.evaluate(storageKey => JSON.parse(localStorage.getItem(storageKey)).workout.lines[0], key))

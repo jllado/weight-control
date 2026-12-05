@@ -16,10 +16,8 @@
       <div class="guided-screen-lock">
         <Checkbox inputId="guided-keep-screen-on" v-model="session.keepScreenOn" :binary="true" @change="session.updateKeepScreenOn" />
         <label for="guided-keep-screen-on">{{ $t('Keep screen on') }}</label>
-        <Button id="guided-continue-manually" :label="$t('Continue manually')" icon="pi pi-pencil" class="p-button-text guided-manual-action" :loading="session.handingOff" :disabled="session.saving || session.handingOff || session.guidedWorkoutState.editor !== session.editor" @click="session.continueManually" />
         <span v-if="session.keepScreenOn && session.wakeLockMessage" role="status" aria-live="polite">{{ session.wakeLockMessage }}</span>
       </div>
-      <p v-if="session.transferError" role="alert" class="error">{{ session.transferError }}</p>
       <p v-if="session.guidedWorkoutState.draft.workout.plannedSessionName" class="guided-session-name">{{ session.guidedWorkoutState.draft.workout.plannedSessionName }}</p>
       <WorkoutForecast v-if="session.finishAround" :seconds="session.remainingSeconds" :finish="session.finishAround" :finished="session.forecastFinished" />
       <section v-if="session.guidedTimer && session.steps.length" class="guided-timer" :aria-label="$t('Guided workout timer')">
@@ -57,13 +55,13 @@
             <Button :label="$t('View rest timer')" icon="pi pi-clock" class="p-button-outlined" @click="openRest" />
           </div>
           <div v-else class="guided-set-actions">
-            <Button ref="restButton" :label="session.restActive ? $t('View rest timer') : session.restPrepared ? $t('Choose rest') : $t('Complete set')" :icon="session.restActive || session.restPrepared ? 'pi pi-clock' : 'pi pi-check'" @click="openRest" />
-            <Button v-if="!session.restActive" ref="restNowButton" :label="$t('Rest now')" icon="pi pi-clock" class="p-button-outlined" @click="restNow" />
+            <Button ref="restButton" :label="session.restActive ? $t('View rest timer') : session.restPrepared ? $t('Choose rest') : $t('Complete set')" @click="openRest" />
+            <Button v-if="!session.restActive" ref="restNowButton" :label="$t('Rest now')" class="p-button-outlined" @click="restNow" />
           </div>
           <div class="guided-secondary-actions">
             <Button v-if="session.backStepIndex >= 0" :label="$t('Back')" class="p-button-outlined" @click="session.backOneStep" />
-            <Button ref="moreActionsButton" :label="$t('More actions')" icon="pi pi-ellipsis-h" class="p-button-text" aria-haspopup="menu" :aria-expanded="moveMenuOpen" :aria-controls="moveMenuOpen ? 'guided-move-menu_list' : undefined" :disabled="session.restPrepared" @click="$refs.moveMenu.toggle($event)" />
-            <Menu ref="moveMenu" id="guided-move-menu" :aria-label="$t('More actions')" :model="moveActions" popup @show="moveMenuOpen = true" @hide="moveMenuOpen = false" />
+            <Button ref="skipButton" :label="$t('Skip')" class="p-button-outlined" :disabled="session.restPrepared" @click="requestMove('skip')" />
+            <Button ref="removeButton" :label="$t('Remove')" class="p-button-outlined" :disabled="session.restPrepared" @click="requestMove('remove')" />
           </div>
           <GuidedExerciseSummary v-if="session.nextStep && !betweenRounds" next :line="session.nextLine" :setIndex="session.nextStep.segmentIndex" :target="session.describeSegment(session.nextPlannedSegment || session.nextLine.segments[session.nextStep.segmentIndex])" :plannedTarget="!!session.nextPlannedSegment" />
         </template>
@@ -175,7 +173,13 @@
 
       <p v-if="session.editError" role="alert" class="error">{{ session.editError }}</p>
     </template>
-    <template #footer><div class="action-group"><Button :label="$t('Apply')" icon="pi pi-check" @click="applyEdit(false)" /><Button :label="$t('Restart')" class="p-button-outlined" @click="applyEdit(true)" /><Button :label="$t('Cancel')" class="p-button-secondary" @click="session.finishSetEdit()" /></div></template>
+    <template #footer>
+      <div class="action-group guided-edit-actions">
+        <Button :label="$t('Apply')" icon="pi pi-check" @click="applyEdit(false)" />
+        <Button :label="$t('Restart')" class="p-button-outlined" @click="applyEdit(true)" />
+        <Button :label="$t('Cancel')" class="p-button-secondary" @click="session.finishSetEdit()" />
+      </div>
+    </template>
   </Dialog>
   <Dialog :visible="session.restDialog" @update:visible="session.closeRest" :header="session.restNowSetup ? $t('Rest now') : session.restActive ? $t('Rest') : session.currentStep ? $t('Rest after this set?') : $t('Rest after this workout?')" @after-hide="restoreRestFocus" appendTo="body" :modal="true" :style="{width: 'min(460px, 96vw)'}">
     <section class="guided-rest" :aria-label="$t('Rest timer')">
@@ -188,7 +192,7 @@
     </section>
     <template #footer><div v-if="session.restNowSetup" class="action-group"><Button :label="$t('Start rest')" icon="pi pi-clock" :disabled="session.restDuration == null" @click="session.startRest" /><Button :label="$t('Cancel')" class="p-button-secondary" @click="session.closeRest" /></div><div v-else class="action-group"><Button v-if="session.restActive" :label="$t('Continue')" icon="pi pi-arrow-right" @click="session.continueRest" :disabled="session.restTimer.paused || (session.currentStep && session.guidedTimer && !session.guidedTimer.runningPhase)" /><Button v-else :label="$t('Continue without rest')" class="p-button-outlined" icon="pi pi-arrow-right" @click="session.continueRest" /><Button :label="session.restActive ? $t('Close') : $t('Decide later')" class="p-button-secondary" @click="session.closeRest" /></div></template>
   </Dialog>
-  <WorkoutEditor v-if="session.editWorkoutDialog" :show="true" :guided_edit="true" :guided_review="session.reviewing || !session.currentStep" :fixed_date="true" :workout="session.editorWorkout" @onApply="session.applyWorkoutEdit" @onClose="closeWorkoutEdit" />
+  <WorkoutEditor v-if="session.workoutBeingEdited" :show="true" :guided_edit="true" :guided_review="session.reviewing || !session.currentStep" :fixed_date="true" :workout="session.workoutBeingEdited" :handing_off="session.handingOff" :transfer_error="session.transferError" @onContinueManually="session.continueManually" @onApply="session.applyWorkoutEdit" @onClose="closeWorkoutEdit" />
 </template>
 <script>
 import {t as i18nText} from '../i18n/language.js';
@@ -201,19 +205,13 @@ import WorkoutEditor from './WorkoutEditor.vue';
 export default {
   name: 'GuidedWorkoutPage',
   inject: ['guidedWorkout'],
-  data() { return {removeRouteGuard: null, restFocusTarget: 'restButton', movePrompt: null, moveMenuOpen: false, actionHelp: {minimize: i18nText('Return to Workouts with the floating panel; timing and screen lock continue.'), close: i18nText('Return to Workouts and release editing and screen lock; the draft and timers remain.')}}; },
+  data() { return {removeRouteGuard: null, restFocusTarget: 'restButton', movePrompt: null, actionHelp: {minimize: i18nText('Return to Workouts with the floating panel; timing and screen lock continue.'), close: i18nText('Return to Workouts and release editing and screen lock; the draft and timers remain.')}}; },
   components: {GuidedExerciseSummary, ExercisePicture, SaunaRoundsEditor, WorkoutEditor, WorkoutForecast},
   computed: {
     session() { return this.guidedWorkout; },
     betweenRounds() { return !!this.session.guidedWorkoutState.draft?.preparedRest?.betweenRounds; },
     clockStatus() { return this.session.restActive || this.session.restPrepared ? null : this.session.setTimeStatus; },
-    preparationPaused() { return this.session.preparationActive && this.session.guidedWorkoutState.draft.preparation.endsAt == null; },
-    moveActions() {
-      return [
-        {label: i18nText('Skip'), icon: 'pi pi-ban', command: () => this.requestMove('skip')},
-        {label: i18nText('Remove'), icon: 'pi pi-trash', command: () => this.requestMove('remove')}
-      ];
-    }
+    preparationPaused() { return this.session.preparationActive && this.session.guidedWorkoutState.draft.preparation.endsAt == null; }
   },
   methods: {
     requestMove(action) {
@@ -224,9 +222,10 @@ export default {
       this.movePrompt = {action, label: action === 'skip' ? i18nText('Skip') : i18nText('Remove'), exerciseName: line.exerciseName, message};
     },
     async cancelMove() {
+      const trigger = this.movePrompt.action === 'skip' ? 'skipButton' : 'removeButton';
       this.movePrompt = null;
       await this.$nextTick();
-      this.restoreFocus('moreActionsButton');
+      this.restoreFocus(trigger);
     },
     async confirmMove() {
       if (this.movePrompt.action === 'skip') this.session.markExerciseSkipped();
@@ -270,7 +269,7 @@ export default {
       this.restoreFocus(this.session.guidedTimer && !this.session.guidedTimer.runningPhase ? 'phaseTimerButton' : 'restButton');
     },
     async closeWorkoutEdit() {
-      this.session.editWorkoutDialog = false;
+      this.session.workoutBeingEdited = null;
       await this.$nextTick();
       this.restoreFocus('workoutEditButton');
     },
@@ -317,7 +316,6 @@ h1 { font-size: 1.5rem; margin: 0; overflow-wrap: anywhere; }
 .guided-header-actions { display: flex; align-items: center; gap: .5rem; flex: 0 0 auto; }
 .guided-screen-lock { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: .5rem 0 1rem; }
 .guided-screen-lock span { flex-basis: 100%; font-size: .875rem; color: #59636e; }
-.guided-manual-action { margin-left: auto; }
 .guided-timer { margin: .5rem 0 .75rem; }
 .guided-set-elapsed > span { color: #485f70; font-size: .875rem; }
 .guided-status-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem 1rem; color: #506576; font-size: .875rem; }
@@ -326,8 +324,9 @@ h1 { font-size: 1.5rem; margin: 0; overflow-wrap: anywhere; }
 .guided-set-clock { justify-self: start; color: #19364b; font-size: clamp(2.5rem, 9vw, 3.45rem); line-height: 1.12; font-weight: 650; letter-spacing: -.035em; font-variant-numeric: tabular-nums; border-radius: .22rem; }
 .guided-set-time-warning { background-color: #ffba01; color: #333333; }
 .guided-set-time-danger { background-color: #e91224; color: #ffffff; }
-.guided-set-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-block: .5rem; }
-.guided-set-actions :deep(.p-button) { min-height: 2.65rem; justify-content: center; white-space: nowrap; }
+.guided-set-actions, .guided-secondary-actions { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: .5rem; }
+.guided-set-actions { margin-block: .5rem; }
+.guided-set-actions :deep(.p-button), .guided-secondary-actions :deep(.p-button) { min-height: 2.75rem; min-width: 0; justify-content: center; padding-inline: .4rem; }
 .guided-final-rest-actions { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .75rem 0; }
 .guided-timing-details, .guided-progress-details { margin-top: .6rem; border-top: 1px solid #d4dfe6; }
 .guided-timing-details summary, .guided-progress-details summary { width: fit-content; padding: .65rem .15rem; color: var(--primary-color, #006ea9); cursor: pointer; font-weight: 600; }
@@ -338,7 +337,7 @@ h1 { font-size: 1.5rem; margin: 0; overflow-wrap: anywhere; }
 .guided-exercise-progress { width: 100%; margin-top: .5rem; border-collapse: collapse; font-size: .875rem; text-align: center; }
 .guided-exercise-progress th, .guided-exercise-progress td { padding: .2rem .35rem; border-bottom: 1px solid #e1e4e7; }
 .guided-exercise-progress th:first-child { text-align: left; }
-.guided-secondary-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: .25rem 0; }
+.guided-secondary-actions { margin: .25rem 0; }
 .guided-actions { --action-min-width: 9rem; margin-top: 1rem; padding-top: .75rem; border-top: 1px solid #d6d6d6; }
 .guided-workout-page :deep(.p-button-label) { word-break: normal; overflow-wrap: normal; }
 .guided-fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: .5rem .75rem; }
@@ -346,6 +345,8 @@ h1 { font-size: 1.5rem; margin: 0; overflow-wrap: anywhere; }
 .guided-fields :deep(.p-inputnumber), .guided-fields :deep(.p-inputnumber-input) { width: 100%; min-width: 0; }
 .field-record-context { grid-column: 1 / -1; display: grid; gap: .2rem; font-size: .875rem; color: #59636e; }
 .guided-edit-title { font-size: 1.1rem; margin: 0 0 1rem; overflow-wrap: anywhere; }
+.guided-edit-actions { display: flex; flex-wrap: wrap; }
+.guided-edit-actions > .p-button { flex: 1 0 0; min-width: max-content; white-space: nowrap; }
 .guided-rest-countdown { display: block; font-size: 1.8rem; text-align: center; margin: 1rem 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .guided-rest-settings { display: grid; gap: .5rem; }
 .guided-rest-settings :deep(.p-inputnumber), .guided-rest-settings :deep(.p-inputnumber-input) { min-width: 0; width: 100%; }
@@ -354,7 +355,6 @@ h1 { font-size: 1.5rem; margin: 0; overflow-wrap: anywhere; }
 .error { color: #c62828; }
 @media (max-width: 575px) {
   .guided-workout-page { margin: 0 auto; padding: .75rem; }
-  .guided-set-actions :deep(.p-button) { flex: 1 0 auto; }
   .guided-page-header { flex-wrap: wrap; }
   .guided-header-actions { margin-left: auto; }
 }
