@@ -2,12 +2,14 @@ package com.jllado.weightcontrol.api;
 
 import com.jllado.weightcontrol.api.dto.MealRatingDtos.Preferences;
 import com.jllado.weightcontrol.api.dto.MealRatingDtos.RerateResult;
+import com.jllado.weightcontrol.api.dto.MealRatingDtos.SaturatedFatLimit;
 import com.jllado.weightcontrol.security.CurrentUserService;
 import com.jllado.weightcontrol.service.MealRatingPreferenceService;
 import com.jllado.weightcontrol.service.MealRatingService;
 import com.jllado.weightcontrol.util.DateTimes;
 import jakarta.validation.Valid;
 import java.time.LocalDate;
+import java.util.List;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -26,6 +28,11 @@ public class MealRatingController {
     @GetMapping("/rating-preferences")
     public Preferences preferences() {
         return preferences.forDate(currentUser.requireUser(), LocalDate.now(DateTimes.USER_ZONE));
+    }
+
+    @GetMapping("/saturated-fat-limits")
+    public List<SaturatedFatLimit> saturatedFatLimits(@RequestParam LocalDate through) {
+        return preferences.saturatedFatLimits(currentUser.requireUser(), through);
     }
 
     @PutMapping("/rating-preferences")

@@ -6,6 +6,7 @@ import com.jllado.weightcontrol.domain.MealType;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
+import java.time.LocalDate;
 import java.util.Set;
 
 public final class MealRatingDtos {
@@ -22,6 +23,8 @@ public final class MealRatingDtos {
             return new Preferences(java.util.EnumSet.of(MealType.LUNCH, MealType.DINNER), 65, 90, 60, 10);
         }
     }
+
+    public record SaturatedFatLimit(LocalDate effectiveFrom, int percent) { }
 
     public record RerateResult(int eligible, int changed, boolean applied) { }
 }

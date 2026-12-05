@@ -20,7 +20,8 @@ export function buildBackPainTrends(episodes, date) {
         const days = [...backPainDailyAverages(records, area.value).values()];
         const current = periodAverage(days.filter(day => day.date >= start));
         const previous = periodAverage(days.filter(day => day.date <= previousEnd));
-        return {...area, current, previous, delta: current.average !== null && previous.average !== null ? current.average - previous.average : null};
+        const observations = days.map(day => ({date: day.date, value: day.average}));
+        return {...area, current, previous, observations, delta: current.average !== null && previous.average !== null ? current.average - previous.average : null};
     });
     return {start, end, previousStart, previousEnd, rows};
 }

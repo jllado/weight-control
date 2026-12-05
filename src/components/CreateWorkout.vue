@@ -1,7 +1,7 @@
 <template>
   <CompactAction v-if="workout" :icon="button_icon" :aria-label="button_label" @click="create" />
   <Button v-else :icon="button_icon" :label="button_label" @click="create" />
-  <WorkoutForm :initial_date="initial_date" :workout="workout" :workouts="workouts" :fixed_date="fixed_date" @onSave="save" @onClose="close_modal" v-model:show="display_modal" />
+  <WorkoutForm v-if="display_modal" :initial_date="initial_date" :workout="workout" :workouts="workouts" :fixed_date="fixed_date" @onSave="save" @onClose="close_modal" v-model:show="display_modal" />
 </template>
 
 <script>

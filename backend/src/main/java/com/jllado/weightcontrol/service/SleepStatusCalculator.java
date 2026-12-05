@@ -17,9 +17,18 @@ public final class SleepStatusCalculator {
     }
 
     static int score(List<Sleep> sleeps) {
+        return durationAndEfficiencyScore(sleeps) + regularityScore(sleeps);
+    }
+
+    static int durationAndEfficiencyScore(List<Sleep> sleeps) {
         double inBed = sleeps.stream().mapToLong(s -> java.time.Duration.between(s.getBedtimeStart(), s.getBedtimeEnd()).getSeconds()).average().orElse(0);
         double total = sleeps.stream().mapToInt(Sleep::getTotalSleepDuration).average().orElse(0);
         double efficiency = sleeps.stream().mapToDouble(s -> s.getTotalSleepDuration() * 100d / java.time.Duration.between(s.getBedtimeStart(), s.getBedtimeEnd()).getSeconds()).average().orElse(0);
+        return (inBed >= RecoveryContext.MINIMUM_TIME_IN_BED_SECONDS ? 1 : 0)
+            + (total >= RecoveryContext.MINIMUM_TOTAL_SLEEP_SECONDS ? 1 : 0) + (efficiency >= 85 ? 1 : 0);
+    }
+
+    static int regularityScore(List<Sleep> sleeps) {
         double[] midpointMinutes = sleeps.stream().mapToDouble(s -> {
             var start = s.getBedtimeStart().toLocalDateTime();
             var end = s.getBedtimeEnd().toLocalDateTime();
@@ -34,7 +43,7 @@ public final class SleepStatusCalculator {
             double d = ((m - midpoint + 720) % 1440 + 1440) % 1440 - 720;
             return d * d;
         }).average().orElseThrow());
-        return (inBed >= RecoveryContext.MINIMUM_TIME_IN_BED_SECONDS ? 1 : 0) + (total >= RecoveryContext.MINIMUM_TOTAL_SLEEP_SECONDS ? 1 : 0) + (efficiency >= 85 ? 1 : 0) + (deviation < 60 ? 1 : 0);
+        return deviation < 60 ? 1 : 0;
     }
 
 }

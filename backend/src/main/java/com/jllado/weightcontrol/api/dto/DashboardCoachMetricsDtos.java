@@ -37,9 +37,12 @@ public final class DashboardCoachMetricsDtos {
         Integer latestScore,
         Integer previousScore,
         BigDecimal currentThirtyDayAverage,
-        BigDecimal previousThirtyDayAverage
+        BigDecimal previousThirtyDayAverage,
+        List<DatedPlanScore> observations
     ) {
     }
+
+    public record DatedPlanScore(LocalDate date, int value) {}
 
     public record WorkoutMetricResponse(
         LocalDate date,

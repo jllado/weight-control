@@ -604,6 +604,7 @@ async function mockRoutineReminderHome(page, initialRoutines, {requiresLogin = f
         if (path === '/api/auth/google') {
             return route.fulfill({contentType: 'application/json', body: JSON.stringify({email: 'jllado@gmail.com', displayName: 'Jordi', authenticated: true})});
         }
+        if (path === '/api/meals/saturated-fat-limits') return route.fulfill({json: [{effectiveFrom: null, percent: 10}]});
         if (path === '/api/meals/rating-preferences') return route.fulfill({json: defaultMealPreferences});
         if (path === '/api/nutrition/targets') return route.fulfill({json: nutrientTargetsForDate(new URL(request.url()).searchParams.get('asOf'))});
         if (path === '/api/profile') {
@@ -872,6 +873,7 @@ async function mockAuthenticatedDashboard(page, selectedDate = dashboard.anchorD
         if (path === '/api/profile') {
             return route.fulfill({contentType: 'application/json', body: JSON.stringify(profileResponse)});
         }
+        if (path === '/api/meals/saturated-fat-limits') return route.fulfill({json: [{effectiveFrom: null, percent: 10}]});
         if (path === '/api/meals/rating-preferences') {
             if (request.method() === 'PUT') mealPreferences = request.postDataJSON();
             return route.fulfill({json: mealPreferences});
@@ -2972,6 +2974,99 @@ test('dashboard distinguishes insufficient overall progress data from a stable r
     }
 });
 
+async function checkHistoricalHomeTrends(page) {
+    await page.clock.setFixedTime(new Date('2026-09-10T12:00:00Z'));
+    await page.setViewportSize({width: 390, height: 844});
+    const coachCutoffs = [];
+    page.on('request', request => {
+        const url = new URL(request.url());
+        if (url.pathname === '/api/dashboard/coach-metrics') coachCutoffs.push(url.searchParams.get('selectedDate'));
+    });
+    const cutoff = '2026-08-27';
+    const history = sleepHistory('2026-09-04', 35).reverse();
+    // August 21 is the turning point. After the selected date every series changes in the opposite direction.
+    const dated = read => history.map(({date}, i) => ({date, value: read(i)}));
+    const steps = (previous, recent, future) => dated(i => i < 20 ? previous : i <= 26 ? recent : future);
+    const routines = dated(i => i > 26 ? 20 : 80 - Math.min(20, i) + 2 * Math.max(0, i - 20));
+    const fat = dated(i => i > 26 ? 35 : 30 + 0.1 * Math.min(i, 20) - 0.5 * Math.max(0, i - 20));
+    const workoutTotals = {workoutCount: 0, totalDurationSeconds: 0, totalDistanceKm: 0, totalCalories: 0, strengthVolumeKg: 0};
+    const week = (startDate, endDate) => ({startDate, endDate, workouts: [], reflections: [], totals: workoutTotals});
+    await mockAuthenticatedDashboard(page, cutoff, {
+        initialSleeps: history.map((night, i) => ({...night, totalSleepDuration: (i < 20 ? 6 : i <= 26 ? 7 : 5) * 3600})).reverse(),
+        backPainEpisodes: history.map(({date}, i) => ({id: i + 1, date, period: 'MORNING', region: 'LOWER', side: 'LEFT',
+            severity: i < 20 ? 'SEVERE' : i <= 26 ? 'MILD' : 'EXTREME'})),
+        coachMetricsResponse: {
+            selectedWeek: week('2026-08-22', '2026-08-28'), selectedWeekToDate: week('2026-08-22', cutoff),
+            previousWeek: week('2026-08-15', '2026-08-21'), previousWeekToDate: week('2026-08-15', '2026-08-20'),
+            planProgressTrend: {latestScore: 7, previousScore: 7, currentThirtyDayAverage: 5, previousThirtyDayAverage: 4, observations: steps(4, 7, 1)},
+            reflections: [], workouts: [], weeklyWorkouts: []
+        },
+        overallProgressResponse: {
+            currentStart: '2026-07-29', currentEnd: cutoff, previousStart: '2026-06-29', previousEnd: '2026-07-28',
+            status: 'SLIGHTLY_DECLINING', score: -0.53,
+            contributions: [{metric: 'Body fat', weight: 20, change: -1, included: true, normalizedContribution: -1, explanation: ''}],
+            recentMetrics: [
+                {metric: 'Routine completion', weight: 30, unit: 5, favorableDirection: 1, relative: false, series: [routines]},
+                {metric: 'Body fat', weight: 20, unit: 1, favorableDirection: -1, relative: false, series: [fat]}
+            ],
+            routineCategoryDays: {weight: steps(40, 60, 0), bloodPressure: [], flexibility: [], mind: []}
+        }
+    });
+    const moods = steps(2, 4, 1).map((day, i) => ({...day, id: i + 1, period: 'MORNING', note: null}));
+    await page.route('**/api/moods', route => route.fulfill({json: moods}));
+    const nutritionRows = steps(2000, 1800, 2600).map(({date, value}) => ({date, calories: value, completed: true, nutrients: {}}));
+    await page.route('**/api/nutrition/daily-summaries?*', route => {
+        const {searchParams} = new URL(route.request().url());
+        return route.fulfill({json: nutritionRows.filter(row => row.date >= searchParams.get('from') && row.date <= searchParams.get('to'))});
+    });
+    await openSpaRoute(page, '/');
+
+    const overall = page.getByRole('region', {name: 'Overall progress', exact: true});
+    await expect(overall.getByText('Upturn')).toBeVisible();
+    await expect(overall.locator('.overall-recent-score')).toHaveText('+1.00 pts');
+    await expect(overall).toContainText('50% coverage');
+    const overview = page.getByRole('region', {name: 'Progress overview', exact: true});
+    for (const width of [1280, 390]) {
+        await page.setViewportSize({width, height: 860});
+        await overview.screenshot({path: test.info().outputPath(`recent-progress-${width}.png`)});
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    }
+    const details = page.getByRole('region', {name: 'Progress overview', exact: true}).locator('details');
+    await details.locator('summary').click();
+    await expect(details).toContainText('30-day comparison · Slightly declining · -0.53');
+
+    const tabs = page.locator('.home-panels-tabs');
+    const panel = tabs.locator('.p-tabview-panel:visible');
+    const openTab = name => tabs.getByRole('tab', {name}).click();
+    const trend = label => panel.getByText(label, {exact: true}).locator('+ div').locator('.recent-trend');
+    await openTab(/^Status$/);
+    await expect(trend('Trend Status:')).toContainText('Upturn · +14 pp/week');
+    await expect(trend('Trend Weight:')).toContainText('Higher level · +20 pp');
+    await openTab(/^Mood/);
+    await expect(trend('Trend Mood:')).toContainText('Higher level · +2 points');
+    await openTab(/^Sleep/);
+    await expect(trend('Trend Total Sleep:')).toContainText('Higher level · +60 min');
+    await openTab(/^Nutrition/);
+    await expect(trend('Trend Calories:')).toContainText('Lower level · -200 kcal');
+    await openTab(/^Coach$/);
+    await expect(panel.locator('.recent-trend')).toContainText('Higher level · +3 points');
+    expect([...new Set(coachCutoffs)]).toEqual([cutoff]);
+    await openTab(/^Back$/);
+    await expect(trend('Trend Back:')).toContainText('Lower level · -2 points');
+    await expect(trend('Trend Back:')).toHaveClass(/favorable/);
+    await expect(panel.getByText('Trend Back:', {exact: true}).locator('+ div')).toContainText('to 2026-08-27');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+}
+
+for (const timezoneId of ['UTC', 'America/Los_Angeles']) {
+    test.describe(`Historical Home trends in ${timezoneId}`, () => {
+        test.use({timezoneId});
+        test('Home recent trends use the selected historical date across progress, routines, mood, sleep, nutrition, Coach and back pain', async ({page}) => {
+            await checkHistoricalHomeTrends(page);
+        });
+    });
+}
+
 test('total bedtime includes awake time on dashboard and history', async ({page}) => {
     const [sleep] = sleepHistory(dashboard.anchorDate);
     await mockAuthenticatedDashboard(page, dashboard.anchorDate, {
@@ -3015,12 +3110,16 @@ test('total bedtime uses elapsed time across daylight saving changes', async ({p
     await expect(sevenAndHalfHoursInBed.locator('.sleep-goal-met')).toHaveCount(1);
 });
 
+function expectSleepPeriod(row, ...parts) {
+    return expect(row.locator(':scope > span:not(.recent-trend)')).toHaveText(parts);
+}
+
 async function expectTimeInBedTrend(page, value, change = '', historyDuration = value, historyDelta = change) {
     const tabs = page.locator('.home-panels-tabs');
     await tabs.getByRole('tab', {name: 'Sleep'}).click();
     const panel = tabs.locator('.p-tabview-panel:visible');
     const dashboardValue = panel.getByText('Trend Time in bed:', {exact: true}).locator('+ div');
-    await expect(dashboardValue).toHaveText([value, change].filter(Boolean).join(' '));
+    await expectSleepPeriod(dashboardValue, ...[value, change].filter(Boolean));
     await expect(dashboardValue.locator('span').first()).not.toHaveClass(/perfect|good|normal|fail|bad/);
     await expect(dashboardValue.locator('.extra_info')).toHaveCount(change ? 1 : 0);
     if (change) {
@@ -3140,7 +3239,7 @@ test('time in bed trend averages only complete intervals and fits both summaries
         const panel = tabs.locator('.p-tabview-panel:visible');
         await expect(panel.getByText('Trend Status:', {exact: true}).locator('+ div')).toHaveText('Not enough data (20/30)');
         await expect(panel.getByLabel('7 h: Duration goal met', {exact: true})).toBeVisible();
-        await expect(panel.getByText('Trend Time in bed:', {exact: true}).locator('+ div')).toHaveText('9 h +1 h');
+        await expectSleepPeriod(panel.getByText('Trend Time in bed:', {exact: true}).locator('+ div'), '9 h', '+1 h');
         await panel.screenshot({path: test.info().outputPath(`time-in-bed-home-${width}.png`)});
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
         await expectTimeInBedTrend(page, '9 h', '+1 h', '9.0 h', '+60 min');
@@ -3209,7 +3308,7 @@ test('time in bed trend uses the selected historical dashboard date and excludes
     await openSpaRoute(page, '/');
     const tabs = page.locator('.home-panels-tabs');
     await tabs.getByRole('tab', {name: 'Sleep'}).click();
-    await expect(tabs.getByText('Trend Time in bed:', {exact: true}).locator('+ div')).toHaveText('8 h +1 h');
+    await expectSleepPeriod(tabs.getByText('Trend Time in bed:', {exact: true}).locator('+ div'), '8 h', '+1 h');
 });
 
 test('dashboard shows all sleep status trends', async ({page}) => {
@@ -3239,11 +3338,11 @@ test('dashboard shows all sleep status trends', async ({page}) => {
     await expect(panel.getByText('Trend Average HRV:', {exact: true})).toBeVisible();
     await expect(panel.getByText('Trend Bedtime:', {exact: true})).toBeVisible();
     const bedtime = panel.getByText('Trend Bedtime:', {exact: true}).locator('+ div');
-    await expect(bedtime).toHaveText('00:15 +30 min');
+    await expectSleepPeriod(bedtime, '00:15', '+30 min');
     await expect(bedtime.locator('.extra_info')).toHaveClass(/bad/);
     await expect(bedtime.locator('span').first()).not.toHaveClass(/perfect|good|normal|fail|bad/);
     const wakeTime = panel.getByText('Trend Wake time:', {exact: true}).locator('+ div');
-    await expect(wakeTime).toHaveText('08:00 0 min');
+    await expectSleepPeriod(wakeTime, '08:00', '0 min');
     await expect(panel.getByText(/30-Day Average/)).toHaveCount(0);
     await expect(panel.getByText('Trend Status:', {exact: true})).toBeVisible();
     await expect(panel.getByLabel('7 h: Duration goal met', {exact: true})).toHaveClass(/perfect/);
@@ -3282,8 +3381,8 @@ for (const [currentBedtime, previousBedtime, change, color, currentWake, previou
         const panel = tabs.locator('.p-tabview-panel:visible');
         const bedtime = panel.getByText('Trend Bedtime:', {exact: true}).locator('+ div');
         const wakeTime = panel.getByText('Trend Wake time:', {exact: true}).locator('+ div');
-        await expect(bedtime).toHaveText(`${currentBedtime} ${change}`);
-        await expect(wakeTime).toHaveText(`${currentWake} ${wakeChange}`);
+        await expectSleepPeriod(bedtime, currentBedtime, change);
+        await expectSleepPeriod(wakeTime, currentWake, wakeChange);
         if (color) await expect(bedtime.locator('.extra_info')).toHaveClass(new RegExp(color));
         else await expect(bedtime.locator('.extra_info')).not.toHaveClass(/perfect|good|normal|fail|bad/);
         await expect(bedtime.locator('span').first()).not.toHaveClass(/perfect|good|normal|fail|bad/);
@@ -3295,8 +3394,8 @@ for (const [currentBedtime, previousBedtime, change, color, currentWake, previou
         await bedtime.screenshot({path: test.info().outputPath(`bedtime-${change.replaceAll(' ', '-')}.png`)});
         await page.reload();
         await tabs.getByRole('tab', {name: 'Sleep'}).click();
-        await expect(bedtime).toHaveText(`${currentBedtime} ${change}`);
-        await expect(wakeTime).toHaveText(`${currentWake} ${wakeChange}`);
+        await expectSleepPeriod(bedtime, currentBedtime, change);
+        await expectSleepPeriod(wakeTime, currentWake, wakeChange);
     });
 }
 
@@ -3351,10 +3450,10 @@ for (const length of [0, 30]) {
         const panel = tabs.locator('.p-tabview-panel:visible');
         await expect(panel.getByText(/30-Day Average/)).toHaveCount(0);
         await expect(panel.getByText('Trend Total Sleep:', {exact: true})).toBeVisible();
-        await expect(panel.getByText('Trend Bedtime:', {exact: true}).locator('+ div')).toHaveText('Not enough data');
+        await expectSleepPeriod(panel.getByText('Trend Bedtime:', {exact: true}).locator('+ div'), 'Not enough data');
         const values = panel.getByText('Not enough data', {exact: true});
         await expect(values).toHaveCount(10);
-        await expect(panel.getByText('Trend Wake time:', {exact: true}).locator('+ div')).toHaveText('Not enough data');
+        await expectSleepPeriod(panel.getByText('Trend Wake time:', {exact: true}).locator('+ div'), 'Not enough data');
         for (const value of await values.all()) {
             await expect(value).not.toHaveClass(/perfect|good|normal|fail|bad/);
             await expect(value).not.toHaveAttribute('title');
@@ -3383,9 +3482,9 @@ for (const missingTimes of ['previous', 'current', 'all', 'some', 'current-start
         await tabs.getByRole('tab', {name: 'Sleep'}).click();
         const panel = tabs.locator('.p-tabview-panel:visible');
         const bedtime = panel.getByText('Trend Bedtime:', {exact: true}).locator('+ div');
-        await expect(bedtime).toHaveText(['some', 'current-start-only'].includes(missingTimes) ? '00:15 0 min' : 'Not enough data');
+        await expectSleepPeriod(bedtime, ...(['some', 'current-start-only'].includes(missingTimes) ? ['00:15', '0 min'] : ['Not enough data']));
         const wakeTime = panel.getByText('Trend Wake time:', {exact: true}).locator('+ div');
-        await expect(wakeTime).toHaveText(['some', 'current-end-only'].includes(missingTimes) ? '08:00 0 min' : 'Not enough data');
+        await expectSleepPeriod(wakeTime, ...(['some', 'current-end-only'].includes(missingTimes) ? ['08:00', '0 min'] : ['Not enough data']));
         const status = panel.getByText('Trend Status:', {exact: true}).locator('+ div');
         await expect(status).toHaveText(missingTimes === 'previous' ? 'EXCELLENT (4/4)' : `Not enough data (${missingTimes === 'some' ? 15 : 0}/30)`);
         await expect(panel.getByLabel('7 h: Duration goal met', {exact: true})).toBeVisible();
@@ -4827,6 +4926,55 @@ test('Home shortcut stays visible and returns home across responsive navigation 
         await expect(page).toHaveURL('/');
         await page.goBack();
         await expect(page).toHaveURL('/weights');
+    }
+});
+
+test('leaving Home during its dashboard read preserves the next view’s loading state', async ({page}) => {
+    await mockAuthenticatedDashboard(page);
+    const errors = [];
+    const coachDates = [];
+    page.on('pageerror', error => errors.push(error.message));
+    page.on('request', request => {
+        const url = new URL(request.url());
+        if (url.pathname === '/api/dashboard/coach-metrics') coachDates.push(url.searchParams.get('selectedDate'));
+    });
+    await openSpaRoute(page, '/weights');
+    const weight = page.getByRole('cell', {name: /80kg/});
+    await expect(weight).toBeVisible();
+
+    let releaseDashboard, releaseWeights;
+    const dashboardRead = new Promise(resolve => { releaseDashboard = resolve; });
+    const weightsRead = new Promise(resolve => { releaseWeights = resolve; });
+    await page.route('**/api/dashboard', async route => { await dashboardRead; await route.fallback(); }, {times: 1});
+    await page.route('**/api/weights', async route => { await weightsRead; await route.fallback(); }, {times: 1});
+    const home = page.locator('.app-menubar').getByRole('link', {name: 'Home', exact: true});
+    try {
+        await Promise.all([page.waitForRequest('**/api/dashboard'), home.click()]);
+        await Promise.all([page.waitForRequest('**/api/weights'), page.goBack()]);
+        await expect(page).toHaveURL('/weights');
+        const loading = page.locator('.p-datatable-loading-overlay');
+        await expect(loading).toBeVisible();
+
+        const dashboardResponse = page.waitForResponse('**/api/dashboard');
+        releaseDashboard();
+        await (await dashboardResponse).finished();
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        await expect(loading).toBeVisible();
+        expect(coachDates).toEqual([]);
+
+        releaseWeights();
+        await expect(weight).toBeVisible();
+        await expect(loading).toHaveCount(0);
+        const coachResponse = page.waitForResponse('**/api/dashboard/coach-metrics?*');
+        await home.click();
+        await coachResponse;
+        await expect(page.locator('.home-panels-tabs')).toBeVisible();
+        expect(coachDates.length).toBeGreaterThan(0);
+        expect(coachDates.every(date => date === dashboard.anchorDate)).toBe(true);
+        expect(errors).toEqual([]);
+    } finally {
+        releaseDashboard();
+        releaseWeights();
     }
 });
 
@@ -15040,8 +15188,8 @@ for (const scenario of [
         const date = '2026-08-12';
         await mockAuthenticatedDashboard(page, date, {dashboardResponse: {...dashboard, anchorDate: date,
             dailyStatus: dashboardDailyStatus(date), lastCompletedDashboardDate: date}});
-        await page.route('**/api/meals/rating-preferences', route => route.fulfill(scenario.preferencesUnavailable
-            ? {status: 503, json: {message: 'Preferences unavailable'}} : {json: {...defaultMealPreferences, saturatedFatEnergyPercent: 8}}));
+        await page.route('**/api/meals/saturated-fat-limits?*', route => route.fulfill(scenario.preferencesUnavailable
+            ? {status: 503, json: {message: 'Preferences unavailable'}} : {json: [{effectiveFrom: null, percent: 8}]}));
         const day = (date, saturatedFatGrams, calories, nutrients = {}) => ({date, calories, completed: true,
             nutrients: {saturatedFatGrams, totalFoods: 1, saturatedFatCoverage: {foodsWithValues: 1, estimatedFoods: 0},
                 mealsWithoutFoods: 0, unitemizedSaturatedFatEstimates: [], ...nutrients}});
@@ -19822,7 +19970,7 @@ test.describe('dashboard selected-date consistency', () => {
         await expect(value('Total bedtime:')).toHaveText('9 h');
         await page.getByRole('button', {name: 'Previous Day', exact: true}).click();
         await expect(value('Bedtime:')).toHaveText('Not recorded');
-        await expect(value('Trend Total Sleep:')).toHaveText('Not enough data');
+        await expectSleepPeriod(value('Trend Total Sleep:'), 'Not enough data');
         expect(errors).toEqual([]);
     });
 
@@ -19836,13 +19984,13 @@ test.describe('dashboard selected-date consistency', () => {
         const tabs = page.locator('.home-panels-tabs');
         await tabs.getByRole('tab', {name: /^Sleep/}).click();
         const trend = tabs.getByText('Trend Time in bed:', {exact: true}).locator('+ div');
-        await expect(trend).toHaveText('8 h +1 h');
+        await expectSleepPeriod(trend, '8 h', '+1 h');
         await page.getByRole('button', {name: 'New Day', exact: true}).click();
-        await expect(trend).toHaveText('8 h 24 min +1 h 22 min');
+        await expectSleepPeriod(trend, '8 h 24 min', '+1 h 22 min');
         await page.getByRole('button', {name: 'Previous Day', exact: true}).click();
-        await expect(trend).toHaveText('8 h +1 h');
+        await expectSleepPeriod(trend, '8 h', '+1 h');
         await page.getByRole('button', {name: 'Previous Day', exact: true}).click();
-        await expect(trend).toHaveText('7 h 58 min +58 min');
+        await expectSleepPeriod(trend, '7 h 58 min', '+58 min');
     });
 
     test('Last body values retain their record dates and exclude future evidence across navigation', async ({page}, testInfo) => {

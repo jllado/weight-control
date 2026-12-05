@@ -1,12 +1,14 @@
 package com.jllado.weightcontrol.service;
 
 import com.jllado.weightcontrol.api.dto.MealRatingDtos.Preferences;
+import com.jllado.weightcontrol.api.dto.MealRatingDtos.SaturatedFatLimit;
 import com.jllado.weightcontrol.domain.MealType;
 import com.jllado.weightcontrol.domain.User;
 import com.jllado.weightcontrol.repository.UserRepository;
 import com.jllado.weightcontrol.util.DateTimes;
 import java.time.LocalDate;
 import java.util.EnumSet;
+import java.util.List;
 import java.util.stream.Collectors;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -35,6 +37,16 @@ public class MealRatingPreferenceService {
                 return new Preferences(mainMeals, row.getInt("main_meal_limit_percent"), row.getInt("minimum_meal_gap_minutes"),
                     row.getInt("minimum_bedtime_gap_minutes"), row.getInt("saturated_fat_energy_percent"));
             }, user.getId(), date).stream().findFirst().orElseGet(Preferences::defaults);
+    }
+
+    public List<SaturatedFatLimit> saturatedFatLimits(User user, LocalDate through) {
+        var limits = jdbc.query("""
+            SELECT effective_date, saturated_fat_energy_percent
+            FROM meal_rating_preferences WHERE user_id = ? AND effective_date <= ? ORDER BY effective_date DESC
+            """, (row, index) -> new SaturatedFatLimit(row.getDate("effective_date").toLocalDate(),
+                row.getInt("saturated_fat_energy_percent")), user.getId(), through);
+        limits.add(new SaturatedFatLimit(null, Preferences.defaults().saturatedFatEnergyPercent()));
+        return limits;
     }
 
     @Transactional

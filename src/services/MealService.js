@@ -31,6 +31,9 @@ export default {
     get_rating_preferences() {
         return get('/meals/rating-preferences');
     },
+    get_saturated_fat_limits(through) {
+        return get(`/meals/saturated-fat-limits?through=${encodeURIComponent(through)}`);
+    },
     save_rating_preferences(preferences) {
         return put('/meals/rating-preferences', preferences);
     },

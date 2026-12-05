@@ -3,6 +3,7 @@ package com.jllado.weightcontrol.service;
 import com.jllado.weightcontrol.api.dto.DashboardCoachMetricsDtos.CoachWeekResponse;
 import com.jllado.weightcontrol.api.dto.DashboardCoachMetricsDtos.DashboardCoachMetricsResponse;
 import com.jllado.weightcontrol.api.dto.DashboardCoachMetricsDtos.PlanProgressTrendResponse;
+import com.jllado.weightcontrol.api.dto.DashboardCoachMetricsDtos.DatedPlanScore;
 import com.jllado.weightcontrol.api.dto.DashboardCoachMetricsDtos.ReflectionMetricResponse;
 import com.jllado.weightcontrol.api.dto.DashboardCoachMetricsDtos.WeeklyWorkoutMetricResponse;
 import com.jllado.weightcontrol.api.dto.DashboardCoachMetricsDtos.WorkoutMetricResponse;
@@ -85,7 +86,9 @@ public class DashboardCoachMetricsService {
             ratedReflections.isEmpty() ? null : ratedReflections.getFirst().getPlanProgressScore(),
             ratedReflections.size() < 2 ? null : ratedReflections.get(1).getPlanProgressScore(),
             averagePlanProgress(ratedReflections, selectedDate.minusDays(29), selectedDate),
-            averagePlanProgress(ratedReflections, selectedDate.minusDays(59), selectedDate.minusDays(30))
+            averagePlanProgress(ratedReflections, selectedDate.minusDays(59), selectedDate.minusDays(30)),
+            ratedReflections.stream().filter(r -> !r.getReflectionDate().isBefore(selectedDate.minusDays(29)))
+                .map(r -> new DatedPlanScore(r.getReflectionDate(), r.getPlanProgressScore())).toList()
         );
     }
 

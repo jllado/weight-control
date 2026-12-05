@@ -2,12 +2,18 @@
   <section class="nutrient-summary" :class="{compact, daily}" :aria-label="daily ? $t('Daily nutrients') : compact ? $t('Meal nutrients') : $t('Food nutrients')">
     <dl><div v-for="field in fields" :key="field.key"><dt>{{ field.label }}</dt><dd>
       <button type="button" class="nutrient-value" :class="targetStatus(field)?.className" :aria-label="$t('{0} details: {1}{2}', field.label, valueLabel(field), targetStatus(field) ? '; ' + targetStatus(field).label : '')" aria-haspopup="dialog" @click="openDetails(field, $event)">{{ valueLabel(field) }}</button>
+      <template v-if="daily && field.key === 'saturatedFatGrams'">
+        <small v-if="saturatedFatStatus" class="daily-limit">{{ saturatedFatStatus.label }}</small>
+        <small v-if="summary.saturatedFatCoverage?.estimatedFoods || mealEstimates(field).length" class="daily-limit">{{ $t('Includes estimates.') }}</small>
+      </template>
     </dd></div></dl>
     <Dialog v-if="selectedField" :header="$t('{0} details', selectedField.label)" :visible="true" modal appendTo="body" :style="{width: 'min(24rem, 95vw)'}" @update:visible="closeDetails">
       <p v-if="definition(selectedField)">{{ definition(selectedField) }}</p>
-      <p>{{ summary[selectedField.key] == null ? $t('No value recorded.') : `${partial(selectedField) ? 'Partial total' : 'Total'}: ${format(summary[selectedField.key])} ${selectedField.unit}` }}</p>
+      <p v-if="summary[selectedField.key] == null">{{ $t('No value recorded.') }}</p>
+      <p v-else>{{ partial(selectedField) ? $t('Partial total:') : $t('Total:') }} {{ format(summary[selectedField.key]) }} {{ selectedField.unit }}</p>
       <p>{{ summary[selectedField.coverageKey]?.foodsWithValues ?? 0 }} {{ $t('of') }} {{ summary.totalFoods }} {{ $t('foods have a value.') }}</p>
       <p v-if="targetStatus(selectedField)">{{ targetStatus(selectedField).label }}</p>
+      <p v-if="daily && selectedField.key === 'saturatedFatGrams' && saturatedFatStatus">{{ $t('Daily limit based on {0}% of {1} kcal.', saturatedFatPercentage, format(dailyCalories)) }}</p>
       <dl v-if="daily && selectedField.key === 'omega3Milligrams' && targets" class="omega-references">
         <div v-for="reference in omegaReferences" :key="reference.key"><dt>{{ reference.label }}</dt><dd>{{ reference.value == null ? $t('Not recorded') : $t('{0} mg', format(reference.value)) }} · {{ reference.target == null ? $t('No target') : $t('minimum {0} mg/day', format(reference.target)) }}</dd></div>
       </dl>
@@ -31,14 +37,15 @@
 <script>
 import {t as i18nText} from '../i18n/language.js';
 
-import dayjs from 'dayjs';
+import {madridDate} from '../model/PlanningWeek';
+import mealService from '../services/MealService';
 import {formatMealType} from '../model/Meal';
 import nutritionService from '../services/NutritionService';
-import {dailyNutrientStatus} from '../model/NutrientTrends';
-import {nutrientFields, totalOmega3Field, dailyNutrientFields, formatNutritionValue} from '../model/Dish';
+import {dailyNutrientStatus, dailySaturatedFatStatus, saturatedFatPercent} from '../model/NutrientTrends';
+import {saturatedFatField, nutrientFields, totalOmega3Field, dailyNutrientFields, formatNutritionValue} from '../model/Dish';
 export default {
   props: {include_total: Boolean, date: {type: [String, Date], default: null}, summary: {type: Object, required: true}, meals: {type: Array, required: true}, compact: {type: Boolean, default: false}, daily: {type: Boolean, default: false}, completed: {type: Boolean, default: false}},
-  data() { return {selectedField: null, detailTrigger: null, targets: null, requestId: 0}; },
+  data() { return {selectedField: null, detailTrigger: null, targets: null, limits: [], requestId: 0}; },
   computed: {
     fields() { return this.daily ? dailyNutrientFields : this.include_total ? [...nutrientFields, totalOmega3Field] : nutrientFields; },
     contributions() {
@@ -51,7 +58,12 @@ export default {
         source: meal.saturatedFatEstimateSource
       }));
     },
-    dateKey() { return this.daily ? dayjs(this.date).format('YYYY-MM-DD') : null; },
+    dateKey() { return this.daily && this.date instanceof Date ? madridDate(this.date) : this.date; },
+    dailyCalories() { return this.meals.length ? this.meals.reduce((sum, meal) => sum + meal.calories, 0) : null; },
+    saturatedFatPercentage() { return saturatedFatPercent(this.limits, this.dateKey); },
+    saturatedFatStatus() {
+      return dailySaturatedFatStatus({date: this.dateKey, nutrients: this.summary, calories: this.dailyCalories, completed: this.completed}, saturatedFatField, this.limits);
+    },
     omegaReferences() { return [
       {key: 'epaDha', label: i18nText('EPA+DHA'), value: this.summary.epaDhaMilligrams, target: this.targets.epaDha?.value},
       {key: 'ala', label: i18nText('ALA'), value: this.summary.alaMilligrams, target: this.targets.ala?.value}
@@ -60,13 +72,23 @@ export default {
   watch: {dateKey: {immediate: true, handler() { this.loadTargets(); }}},
   methods: {
     format: formatNutritionValue,
-    targetStatus(field) { return this.daily ? dailyNutrientStatus(this.summary, field, this.targets, this.completed) : null; },
+    targetStatus(field) {
+      if (!this.daily) return null;
+      return field.key === 'saturatedFatGrams' ? this.saturatedFatStatus : dailyNutrientStatus(this.summary, field, this.targets, this.completed);
+    },
     async loadTargets() {
       const requestId = ++this.requestId;
       this.targets = null;
+      this.limits = [];
       if (!this.daily) return;
-      const response = await nutritionService.get_targets(this.dateKey).catch(() => null);
-      if (requestId === this.requestId) this.targets = response?.targets ?? null;
+      const [response, limits] = await Promise.all([
+        nutritionService.get_targets(this.dateKey).catch(() => null),
+        mealService.get_saturated_fat_limits(this.dateKey).catch(() => [])
+      ]);
+      if (requestId === this.requestId) {
+        this.targets = response?.targets ?? null;
+        this.limits = limits;
+      }
     },
     openDetails(field, event) {
       this.detailTrigger = event.currentTarget;
@@ -116,6 +138,7 @@ dd { margin: .25rem 0 0; }
 .nutrient-meal p { margin: .4rem 0 0; }
 .daily dl { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: .75rem; }
 .daily dl > div { min-width: 0; }
+.daily-limit { display: block; white-space: normal; }
 .daily dt { overflow-wrap: anywhere; }
 @container (max-width: 64rem) {
   .daily dl { grid-template-columns: minmax(0, 1fr); gap: 0; }

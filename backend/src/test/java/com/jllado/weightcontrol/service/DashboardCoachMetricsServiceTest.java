@@ -2,6 +2,7 @@ package com.jllado.weightcontrol.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.when;
 
 import com.jllado.weightcontrol.domain.DashboardReflection;
@@ -75,6 +76,8 @@ class DashboardCoachMetricsServiceTest {
         assertEquals(6, response.previousWeek().reflections().getFirst().planProgressScore());
         assertEquals(8, response.planProgressTrend().latestScore());
         assertEquals(6, response.planProgressTrend().previousScore());
+        assertEquals(List.of(selectedDate, selectedDate.minusWeeks(1)), response.planProgressTrend().observations().stream()
+            .map(point -> point.date()).toList());
         assertEquals(0, new BigDecimal("7.0").compareTo(response.planProgressTrend().currentThirtyDayAverage()));
         assertEquals(0, new BigDecimal("4.0").compareTo(response.planProgressTrend().previousThirtyDayAverage()));
         assertEquals(2, response.previousWeek().totals().workoutCount());
@@ -108,6 +111,7 @@ class DashboardCoachMetricsServiceTest {
         assertNull(trend.previousScore());
         assertNull(trend.currentThirtyDayAverage());
         assertNull(trend.previousThirtyDayAverage());
+        assertTrue(trend.observations().isEmpty());
     }
 
     private DashboardReflection reflection(LocalDate date, Integer score) {

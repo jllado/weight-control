@@ -4,8 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
-import com.jllado.weightcontrol.domain.DailyStatus;
-import com.jllado.weightcontrol.domain.User;
+import com.jllado.weightcontrol.api.dto.OverallProgressDtos.Observation;
+import com.jllado.weightcontrol.api.dto.OverallProgressDtos.OverallProgressResponse;
+import com.jllado.weightcontrol.api.dto.OverallProgressDtos.RecentMetric;
+import com.jllado.weightcontrol.domain.*;
 import com.jllado.weightcontrol.repository.*;
 import com.jllado.weightcontrol.service.OvernightHeartRateAnalysis.Limit;
 import com.jllado.weightcontrol.service.OvernightHeartRateAnalysis.Night;
@@ -69,6 +71,11 @@ class OverallProgressServiceTest {
             return java.util.stream.IntStream.range(0, 7).mapToObj(i -> {
                 DailyStatus status = new DailyStatus();
                 status.setStatusDate(start.plusDays(i));
+                status.setTotalRoutines(1);
+                status.setTotalWeightRoutines(0);
+                status.setTotalBloodPressureRoutines(0);
+                status.setTotalFlexibilityRoutines(0);
+                status.setTotalMindRoutines(0);
                 status.setRoutinesPercentage(new BigDecimal(start.isAfter(LocalDate.now().minusDays(31)) ? "100" : "50"));
                 return status;
             }).toList();
@@ -110,6 +117,84 @@ class OverallProgressServiceTest {
             assertThat(metric.weight()).isEqualByComparingTo("10");
             assertThat(metric.normalizedContribution()).isEqualByComparingTo("2.0");
         });
+    }
+
+    @Test
+    void recentHistoryGroupsMeasuredMadridDaysAndOmitsUnscheduledCategories() {
+        var end = LocalDate.of(2026, 8, 30);
+        var user = new User();
+        var status = new DailyStatus();
+        status.setStatusDate(end.minusDays(2));
+        status.setTotalRoutines(4);
+        status.setRoutinesPercentage(BigDecimal.valueOf(25));
+        status.setTotalWeightRoutines(2);
+        status.setWeightPercentage(BigDecimal.ZERO);
+        status.setTotalBloodPressureRoutines(0);
+        status.setTotalFlexibilityRoutines(0);
+        status.setTotalMindRoutines(1);
+        status.setMindPercentage(BigDecimal.valueOf(100));
+        when(statuses.findByUserAndStatusDateBetweenOrderByStatusDateAsc(user, end.minusDays(29), end)).thenReturn(List.of(status));
+
+        var first = new Weight();
+        first.setMeasuredAt(OffsetDateTime.parse("2026-08-29T22:30Z"));
+        first.setFatPercentage(BigDecimal.valueOf(23));
+        first.setMuscle(BigDecimal.valueOf(61));
+        var second = new Weight();
+        second.setMeasuredAt(OffsetDateTime.parse("2026-08-30T06:00Z"));
+        second.setFatPercentage(BigDecimal.valueOf(25));
+        second.setMuscle(BigDecimal.valueOf(59));
+        when(weights.findByUserAndMeasuredAtGreaterThanEqualAndMeasuredAtLessThanOrderByMeasuredAtAsc(
+            user, DateTimes.startOfDay(end.minusDays(29)), DateTimes.startOfDay(end.plusDays(1)))).thenReturn(List.of(first, second));
+
+        var result = service.get(user, end);
+        assertThat(recent(result, "Body fat").series().getFirst()).containsExactly(new Observation(end, 24));
+        assertThat(recent(result, "Body fat").favorableDirection()).isEqualTo(-1);
+        assertThat(recent(result, "Muscle mass").series().getFirst()).containsExactly(new Observation(end, 60));
+        assertThat(recent(result, "Routine completion").series().getFirst()).containsExactly(new Observation(end.minusDays(2), 25));
+        assertThat(result.routineCategoryDays().get("weight")).containsExactly(new Observation(end.minusDays(2), 0));
+        assertThat(result.routineCategoryDays().get("mind")).containsExactly(new Observation(end.minusDays(2), 100));
+        assertThat(result.routineCategoryDays().get("bloodPressure")).isEmpty();
+        assertThat(result.routineCategoryDays().get("flexibility")).isEmpty();
+    }
+
+    @Test
+    void recentHistoryKeepsComparableWorkoutLoadsSeparateAndOnlyAssessableHeartRateDates() {
+        var end = LocalDate.of(2026, 8, 30);
+        var user = new User();
+        var exercise = new Exercise();
+        exercise.setId(5L);
+        exercise.setExerciseType(ExerciseType.TRAINING);
+        exercise.setTrackingMode(ExerciseTrackingMode.REPS);
+        var line = new WorkoutLine();
+        line.setExercise(exercise);
+        int[] loads = {10, 10, 20};
+        int[] reps = {3, 5, 2};
+        for (int i = 0; i < loads.length; i++) {
+            var set = new WorkoutSegment();
+            set.setWeight(BigDecimal.valueOf(loads[i]));
+            set.setRepetitions(reps[i]);
+            line.getSegments().add(set);
+        }
+        var workout = new Workout();
+        workout.setWorkoutDate(end);
+        workout.getLines().add(line);
+        when(workouts.findByUserAndWorkoutDateBetweenOrderByWorkoutDateAsc(user, end.minusDays(29), end)).thenReturn(List.of(workout));
+
+        var nights = List.of(new Night(end.minusDays(6), BigDecimal.valueOf(60)), new Night(end.minusDays(1), BigDecimal.valueOf(80)),
+            new Night(end, BigDecimal.valueOf(60)), new Night(end.plusDays(1), BigDecimal.valueOf(90)));
+        when(heartRates.analysis(user, end)).thenReturn(OvernightHeartRateAnalysis.evaluate(nights,
+            List.of(new Limit(end.minusDays(2), BigDecimal.valueOf(70))), end));
+
+        var result = service.get(user, end);
+        assertThat(recent(result, "Workout performance").series()).containsExactlyInAnyOrder(
+            List.of(new Observation(end, 5)), List.of(new Observation(end, 2)));
+        assertThat(recent(result, "Workout performance").relative()).isTrue();
+        assertThat(recent(result, "Overnight heart rate").series().getFirst()).containsExactly(
+            new Observation(end.minusDays(1), 100), new Observation(end, 0));
+    }
+
+    private RecentMetric recent(OverallProgressResponse progress, String metric) {
+        return progress.recentMetrics().stream().filter(item -> item.metric().equals(metric)).findFirst().orElseThrow();
     }
 
     @ParameterizedTest
@@ -210,6 +295,9 @@ class OverallProgressServiceTest {
         var result = service.get(user, selectedDate);
         var sleep = result.contributions().stream().filter(metric -> metric.metric().equals("Sleep quality")).findFirst().orElseThrow();
 
+        var nightlyScores = recent(result, "Sleep quality").series().getFirst();
+        assertThat(nightlyScores).extracting(Observation::date).containsExactly(selectedDate.minusDays(23), selectedDate.minusDays(22));
+        assertThat(nightlyScores).extracting(Observation::value).containsOnly(4d + expectedChange);
         assertThat(sleep.included()).isTrue();
         assertThat(sleep.weight()).isEqualByComparingTo("10");
         assertThat(sleep.change()).isEqualByComparingTo(Integer.toString(expectedChange));
