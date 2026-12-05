@@ -236,9 +236,9 @@ public class WeeklySummaryEmailViewFactory {
                 + (goals == null ? copy.text("Target unavailable") : copy.text("Goal ≤ ") + amount(goals.weeklyAverageCalorieMaximum(), copy.text("kcal/day"), 0)),
                 calorie == null ? neutral(unavailable()) : goals == null ? neutral(copy.text("Target unavailable")) : goalStatus(calorie, goals.weeklyAverageCalorieMaximum(), true, copy.text("Within calorie ceiling"), copy.text("Above calorie ceiling")),
                 calorieDelta(current, previous, goals), calorieDelta(current, year, goals)),
-            new OverviewCard("weight", copy.text("Average weight"), amount(weight, "kg", 1), bodyFatDetail(fat, goals)
+            new OverviewCard("weight", copy.text("Average weight"), weight == null ? unavailable() : weightKg(weight), bodyFatDetail(fat, goals)
                 + (current.weight() == null ? "" : " · " + readingCount(current.weight().measurementCount())), bodyFatStatus(fat, goals),
-                visualDelta(weight, previous.weight() == null ? null : previous.weight().weightKg(), "kg", 1, false),
+                new Delta(weeklyWeightComparison(weight, previous.weight(), snapshot), NEUTRAL_COLOR, null, true),
                 visualDelta(weight, year.weight() == null ? null : year.weight().weightKg(), "kg", 1, false)),
             new OverviewCard("mood", copy.text("Average mood"), moodValue(current.moodAverage(), rules), current.moodDayCount() + "/" + dayCount + copy.text(" days recorded"), moodStatus(current.moodAverage(), rules),
                 visualDelta(current.moodAverage(), previous.moodAverage(), copy.text("points"), 1, false), visualDelta(current.moodAverage(), year.moodAverage(), copy.text("points"), 1, false)),
@@ -264,6 +264,28 @@ public class WeeklySummaryEmailViewFactory {
             reflection == null ? null : new ReflectionTeaser(reflection.title(), reflection.summary()),
             goals == null ? copy.text("Personal targets unavailable for this report") : copy.text("Goals saved with report · ") + goals.capturedAt().atZone(DateTimes.USER_ZONE).toLocalDate().format(fullDate));
     }
+
+    private String weeklyWeightComparison(BigDecimal current, WeeklyMetrics.AverageWeight previous, WeeklySummarySnapshot snapshot) {
+        if (current == null) return copy.text("No weigh-in this week");
+        if (previous != null)
+            return weightChange(current, previous.weightKg()) + copy.text(" vs last week's average");
+        var history = snapshot.weeklyWeightHistory();
+        if (history == null) return copy.text("Previous weigh-in unavailable in this report");
+        var prior = history.priorWeight();
+        if (prior == null) return copy.text("First week with recorded weight");
+        String pattern = copy == DeliveryLanguage.ES ? "d MMM" : "MMM d";
+        if (prior.measuredDate().getYear() != snapshot.periodStart().getYear()) pattern += copy == DeliveryLanguage.ES ? " yyyy" : ", yyyy";
+        String date = prior.measuredDate().format(DateTimeFormatter.ofPattern(pattern, copy.locale()));
+        return weightChange(current, prior.weightKg()) + copy.text(" since ") + date + " (" + weightKg(prior.weightKg()) + ")";
+    }
+
+    private String weightChange(BigDecimal current, BigDecimal baseline) {
+        BigDecimal change = current.subtract(baseline).setScale(1, RoundingMode.HALF_UP);
+        if (change.signum() == 0) return copy.text("No change");
+        return (change.signum() > 0 ? "↑ " : "↓ ") + weightKg(change.abs());
+    }
+
+    private String weightKg(BigDecimal weight) { return String.format(copy.locale(), "%.1f kg", weight); }
 
     private String missingWeightDetail(WeeklySummarySnapshot snapshot) {
         var prior = snapshot.outcomes().priorWeight();

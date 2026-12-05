@@ -66,11 +66,39 @@ class WeeklySummaryVisualSummaryTest {
         assertTrue(view.overview().get(4).detail().contains("17.001%"));
         assertTrue(view.overview().get(4).detail().contains("Goal ≤ 17%"));
         assertEquals("#486277",view.overview().get(2).previous().color());
-        assertEquals("-0.3 kg",view.overview().get(2).previous().text());
+        assertEquals("↓ 0.3 kg vs last week's average",view.overview().get(2).previous().text());
         assertEquals("Not available",view.overview().get(4).previous().text());
         assertTrue(view.goalsLabel().contains("Goals saved with report"));
         assertNull(view.reflection());
     }
+    @Test void weightComparisonDistinguishesTheAvailableBaselinesAndMissingEvidence() throws Exception {
+        ObjectNode json = mapper.valueToTree(WeeklySummaryEmailFixtures.populated());
+        json.put("schemaVersion", 14);
+        var history = json.putObject("weeklyWeightHistory");
+        var prior = history.putObject("priorWeight").put("measuredDate", "2025-11-07").put("weightKg", 68.2);
+        assertEquals("↓ 0.3 kg vs last week's average", weightComparison(json));
+        ((ObjectNode) json.at("/progress/previousComparablePeriod/weight")).put("weightKg", 68.2);
+        assertEquals("No change vs last week's average", weightComparison(json));
+        ((ObjectNode) json.at("/progress/previousComparablePeriod")).putNull("weight");
+        assertEquals("No change since Nov 7, 2025 (68.2 kg)", weightComparison(json));
+        prior.put("weightKg", 70);
+        assertEquals("↓ 1.8 kg since Nov 7, 2025 (70.0 kg)", weightComparison(json));
+        ((ObjectNode) json.at("/progress/yearAgoComparablePeriod")).putNull("weight");
+        history.putNull("priorWeight");
+        assertEquals("First week with recorded weight", weightComparison(json));
+        json.put("schemaVersion", 13).remove("weeklyWeightHistory");
+        assertEquals("Previous weigh-in unavailable in this report", weightComparison(json));
+        ((ObjectNode) json.at("/progress/currentPeriod")).putNull("weight");
+        assertEquals("No weigh-in this week", weightComparison(json));
+    }
+
+    private String weightComparison(ObjectNode json) throws Exception {
+        var delta = visual(mapper.treeToValue(json, WeeklySummarySnapshot.class)).overview().get(2).previous();
+        assertTrue(delta.standalone());
+        assertEquals("#486277", delta.color());
+        return delta.inlineText();
+    }
+
     @Test void overviewUsesSavedGoalsForCoveredSleepAndCaloriesAndKeepsIncompleteWeeksInformational() throws Exception {
         ObjectNode json = mapper.valueToTree(WeeklySummaryEmailFixtures.populated());
         var view = visual(mapper.treeToValue(json, WeeklySummarySnapshot.class));

@@ -111,6 +111,36 @@ async function openDisclosure(page, name) {
     if (!await toggle.evaluate(element => element.parentElement.open)) await toggle.click();
 }
 
+test('saved weekly average weight shows its dated weigh-in on a phone and after reload', async ({page}, testInfo) => {
+    const summary = refinedReviewFixture();
+    const card = summary.presentation.visualSummary.overview.find(item => item.key === 'weight');
+    const comparison = '↑ 2.2 kg since Nov 7 (69.8 kg)';
+    summary.snapshot.progress.currentPeriod.weight = {weightKg: 72, measurementCount: 1};
+    summary.snapshot.progress.previousComparablePeriod.weight = null;
+    Object.assign(card, {value: '72.0 kg', detail: '1 reading', previous: {text: comparison, color: '#486277', standalone: true}});
+    await page.route('**/weekly-summaries/' + fridayDate, async route => {
+        await route.fulfill({response: await route.fetch({url: new URL('/', route.request().url()).href})});
+    });
+    const {writes} = await openRefinedReview(page, summary);
+    const weight = reportRegion(page, 'Your week at a glance').locator('article').filter({has: page.getByRole('heading', {name: 'Average weight', exact: true})});
+    for (const width of [320, 390, 1280]) {
+        await page.setViewportSize({width, height: 900});
+        await expect(weight.getByText('72.0 kg', {exact: true})).toBeVisible();
+        const value = weight.getByText(comparison, {exact: true});
+        await expect(value).toBeVisible();
+        await expect(weight).not.toContainText('vs last week');
+        const [box, textBox] = await Promise.all([weight.boundingBox(), value.boundingBox()]);
+        expect(textBox.x + textBox.width).toBeLessThanOrEqual(box.x + box.width);
+        await weight.screenshot({path: testInfo.outputPath(`weekly-weight-baseline-${width}.png`)});
+    }
+    await page.reload();
+    await expect(weight.getByText(comparison, {exact: true})).toBeVisible();
+    await openDisclosure(page, 'Measurement details');
+    const row = page.getByRole('table', {name: 'Weekly recorded metrics'}).getByRole('row', {name: /^Average weight/});
+    await expect(row.getByRole('cell').first()).toContainText(comparison);
+    expect(writes).toEqual([]);
+});
+
 test('saved weekly report follows email order in one scrollable page at mobile and desktop widths', async ({page}, testInfo) => {
     const {errors, writes} = await openRefinedReview(page, refinedReviewFixture());
     const report = reportRegion(page, 'Weekly summary details');

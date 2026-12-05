@@ -96,19 +96,52 @@ class WeeklySummaryMailSenderTest {
     void bothMailPartsKeepOverviewAndNutritionChangesWithTheirCurrentValues() throws Exception {
         var message = renderWorkoutEmail(WeeklySummaryEmailFixtures.populated());
         String html = htmlContent(message), text = plainText(message);
-        for (var example : List.of(List.of("57%", "(+7.1 pp)"), List.of("68.2 kg", "(-0.3 kg)"),
+        for (var example : List.of(List.of("57%", "(+7.1 pp)"),
                 List.of("120/80 mm Hg", "(No weekly comparison)"), List.of("125.00 g", "(+5.00 g)"))) {
             String value = java.util.regex.Pattern.quote(example.getFirst());
             String change = java.util.regex.Pattern.quote(example.getLast());
             assertTrue(java.util.regex.Pattern.compile(value + "</strong>\\s*<span[^>]*>" + change + "</span>").matcher(html).find(), example.toString());
             assertTrue(text.contains(example.getFirst() + " " + example.getLast()), example.toString());
         }
+        assertTrue(text.contains("Average weight: 68.2 kg\n↓ 0.3 kg vs last week's average"));
         assertTrue(text.contains("Routine completion: 57% (+7.1 pp) · Toward goal"));
         assertTrue(text.contains("Follow-up weight: 68.1 kg (No weekly comparison)"));
         for (String body : List.of(html, text)) {
             assertTrue(body.contains("Changes in parentheses are relative to last week"));
             assertTrue(body.contains("View prior targets, coverage and 52-week comparisons"));
             assertTrue(body.contains("Measured 24 October 2026"));
+        }
+    }
+
+    @Test
+    void weeklyWeightShowsTheDatedComparisonInBothMailParts() throws Exception {
+        var mapper = new ObjectMapper().findAndRegisterModules();
+        ObjectNode json = mapper.valueToTree(WeeklySummaryEmailFixtures.populated(LocalDate.of(2026, 11, 21)));
+        json.put("schemaVersion", 14);
+        ((ObjectNode) json.at("/progress/currentPeriod/weight")).put("weightKg", 72).put("fatPercentage", 18.1).put("measurementCount", 1);
+        ((ObjectNode) json.at("/progress/previousComparablePeriod")).putNull("weight");
+        json.putObject("weeklyWeightHistory").putObject("priorWeight").put("measuredDate", "2026-11-07").put("weightKg", 69.8);
+        var snapshot = mapper.treeToValue(json, WeeklySummarySnapshot.class);
+        for (String language : List.of("en", "es")) {
+            User owner = user();
+            owner.setLanguage(language);
+            boolean english = language.equals("en");
+            String label = english ? "Average weight" : "Peso medio";
+            String current = english ? "72.0 kg" : "72,0 kg";
+            String expected = english ? "↑ 2.2 kg since Nov 7 (69.8 kg)" : "↑ 2,2 kg desde el 7 nov (69,8 kg)";
+            var message = renderEmail(owner, snapshot, null);
+            String html = htmlContent(message), plain = plainText(message);
+            int start = html.indexOf(">" + label + "</h3>");
+            String card = html.substring(start, html.indexOf("</td>", start));
+            assertTrue(card.contains(current));
+            assertTrue(java.util.regex.Pattern.compile("color:#486277;\\s*display:block;").matcher(card).find(), card);
+            assertTrue(card.contains(">" + expected + "</span>"));
+            assertTrue(plain.contains(label + ": " + current + "\n" + expected + "\n"));
+            assertFalse(card.contains(english ? "last week" : "semana pasada"));
+            if (english) {
+                java.nio.file.Files.createDirectories(Path.of("build/test-artifacts"));
+                java.nio.file.Files.writeString(Path.of("build/test-artifacts/weekly-weight-comparison.html"), html);
+            }
         }
     }
 
@@ -174,10 +207,14 @@ class WeeklySummaryMailSenderTest {
     }
 
     private MimeMessage renderWorkoutEmail(WeeklySummarySnapshot snapshot, LocalDate reviewDue) throws Exception {
+        return renderEmail(user(), snapshot, reviewDue);
+    }
+
+    private MimeMessage renderEmail(User user, WeeklySummarySnapshot snapshot, LocalDate reviewDue) throws Exception {
         JavaMailSender transport = mock(JavaMailSender.class);
         MimeMessage message = new MimeMessage(Session.getInstance(new Properties()));
         when(transport.createMimeMessage()).thenReturn(message);
-        new WeeklySummaryMailSender(transport, templateEngine(), new WeeklySummaryEmailViewFactory(), properties()).send(user(), snapshot, null, reviewDue);
+        new WeeklySummaryMailSender(transport, templateEngine(), new WeeklySummaryEmailViewFactory(), properties()).send(user, snapshot, null, reviewDue);
         message.saveChanges();
         return message;
     }

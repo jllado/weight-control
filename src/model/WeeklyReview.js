@@ -24,7 +24,7 @@ export function weeklyClassification(value, type, rules, goals = null, sleepScor
     if (type === 'mood') return value >= rules.moodGoodMinimum ? {label: i18nText('Good'), color: '#287d4b'} : value >= rules.moodNeutralMinimum ? {label: i18nText('Neutral'), color: neutral} : {label: i18nText('Low'), color: '#b33b35'};
     return null;
 }
-export function weeklyMeasurementGroups(snapshot) {
+export function weeklyMeasurementGroups(snapshot, weightChange) {
     const periods = [snapshot.progress.currentPeriod, snapshot.progress.previousComparablePeriod, snapshot.progress.yearAgoComparablePeriod];
     const rules = snapshot.emailGoals?.rules;
     const row = (label, read, unit, places = 1, type = null, coverage = null) => {
@@ -34,7 +34,7 @@ export function weeklyMeasurementGroups(snapshot) {
             delta: index ? delta(values[0], values[index], unit === '%' ? 'pp' : unit, places) : null}))};
     };
     const body = [
-        row('Average weight', p => p.weight?.weightKg, 'kg', 1, null, p => i18nText('{0} readings', p.weight.measurementCount)),
+        {...row('Average weight', p => p.weight?.weightKg, 'kg', 1, null, p => i18nText('{0} readings', p.weight.measurementCount)), currentDelta: weightChange},
         row('Body fat', p => p.weight?.fatPercentage, '%', 2, 'bodyFat'),
         row('Fat mass', p => p.weight?.fatKg, 'kg'), row('Muscle mass', p => p.weight?.muscleKg, 'kg'), row('Muscle percentage', p => p.weight?.musclePercentage, '%'),
         {label: i18nText('Average blood pressure'), cells: periods.map(p => ({value: p.bloodPressure ? `${Math.round(p.bloodPressure.systolic)} / ${Math.round(p.bloodPressure.diastolic)}` : i18nText('Not recorded'), unit: p.bloodPressure ? 'mmHg' : '', status: weeklyClassification(p.bloodPressure, 'pressure', rules), detail: p.bloodPressure ? i18nText('{0} readings', p.bloodPressure.measurementCount) : null}))}

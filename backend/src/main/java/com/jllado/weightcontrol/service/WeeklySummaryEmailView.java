@@ -1,5 +1,6 @@
 package com.jllado.weightcontrol.service;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.util.List;
 import com.jllado.weightcontrol.util.DeliveryLanguage;
 
@@ -29,9 +30,12 @@ public record WeeklySummaryEmailView(
         ReflectionTeaser reflection, String goalsLabel) { }
     public record PeriodHeaders(String current, String previous, String yearAgo) { }
     public record Status(String label, String color) { }
-    public record Delta(String text, String color, String goalMovement) {
+    public record Delta(String text, String color, String goalMovement,
+        @JsonInclude(JsonInclude.Include.NON_DEFAULT) boolean standalone) {
+        public Delta(String text, String color, String goalMovement) { this(text, color, goalMovement, false); }
         public String inlineText() { return inlineText(DeliveryLanguage.EN); }
         public String inlineText(DeliveryLanguage copy) {
+            if (standalone) return text;
             return "(" + (text.equals(copy.text("Not available")) ? copy.text("No weekly comparison") : text) + ")";
         }
         public String plainText(DeliveryLanguage copy) { return inlineText(copy) + (goalMovement == null ? "" : " · " + goalMovement); }

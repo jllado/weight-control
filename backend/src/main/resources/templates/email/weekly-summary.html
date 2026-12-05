@@ -52,7 +52,7 @@ a { color:#317db6; }
 <td th:each="column : ${#numbers.sequence(0,1)}" th:with="card=${v.overview[index+column]}" class="metric-column" width="50%" style="padding:5px;vertical-align:top;">
 <table role="presentation" width="100%" bgcolor="#ffffff" style="background:#ffffff;border:1px solid #becfde;"><tr><td style="padding:16px;overflow-wrap:anywhere;">
 <h3 style="margin:0;font-size:15px;" th:text="${card.label}">Metric</h3>
-<p style="margin:8px 0;line-height:1.3;"><strong style="font-size:26px;" th:text="${card.value}">Value</strong> <span style="font-size:14px;font-weight:bold;" th:style="|font-size:14px;font-weight:bold;color:${card.previous.color}|" th:text="${card.previous.inlineText(copy)}">Weekly change</span><span th:if="${card.previous.goalMovement != null}" style="font-size:12px;" th:text="| · ${card.previous.goalMovement}|">Goal movement</span></p>
+<p style="margin:8px 0;line-height:1.3;"><strong style="font-size:26px;" th:text="${card.value}">Value</strong> <span style="font-size:14px;font-weight:bold;" th:style="|font-size:14px;font-weight:bold;color:${card.previous.color};|" th:styleappend="${card.previous.standalone} ? 'display:block;'" th:text="${card.previous.inlineText(copy)}">Weekly change</span><span th:if="${card.previous.goalMovement != null}" style="font-size:12px;" th:text="| · ${card.previous.goalMovement}|">Goal movement</span></p>
 <strong th:if="${card.showStatus()}" style="font-size:14px;" th:style="|font-size:14px;color:${card.status.color}|" th:text="${card.status.label}">Status</strong>
 <p style="margin:8px 0;color:#486277;font-size:14px;" th:text="${card.detail}">Evidence</p>
 </td></tr></table>
