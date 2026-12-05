@@ -93,8 +93,16 @@ public final class WorkoutDtos {
         @NotNull ExerciseType exerciseType,
         PrimaryMuscleGroup primaryMuscleGroup,
         List<@NotNull @Valid MuscleGroupAssignmentRequest> muscleGroups,
-        @jakarta.validation.constraints.Positive @JsonDeserialize(using = DurationMinutesDeserializer.class) Integer estimatedSecondsPerSet
+        @JsonDeserialize(using = DurationMinutesDeserializer.class) Integer estimatedSecondsPerSet
     ) {
+        private static final java.util.Set<Integer> SET_ESTIMATES = java.util.Set.of(60, 90, 120, 150, 180);
+
+        @com.fasterxml.jackson.annotation.JsonIgnore
+        @jakarta.validation.constraints.AssertTrue(message = "Use a 1:00, 1:30, 2:00, 2:30 or 3:00 set estimate. Cardio uses the entered interval duration.")
+        public boolean isValidSetEstimate() {
+            return estimatedSecondsPerSet == null || (trackingMode != ExerciseTrackingMode.CARDIO && SET_ESTIMATES.contains(estimatedSecondsPerSet));
+        }
+
         public ExerciseRequest(String name, String description, ExerciseTrackingMode trackingMode, ExerciseType exerciseType, PrimaryMuscleGroup primaryMuscleGroup, List<MuscleGroupAssignmentRequest> muscleGroups) {
             this(name, description, trackingMode, exerciseType, primaryMuscleGroup, muscleGroups, null);
         }

@@ -4,7 +4,7 @@ The original three production-only catalog additions use the existing exercise c
 
 ## Catalog data
 
-All entries use category `TRAINING`, primary muscle group `CORE`, and no estimated-time override (`estimatedSecondsPerSet: null`). Each original general entry covers both sides and remains available alongside the later left/right variants.
+All entries use category `TRAINING` and primary muscle group `CORE`. Each original general entry covers both sides and uses the default set estimate. The six left/right variants each have a 1:00 forecast per set. Side plank countdowns use the hold duration in the plan.
 
 | Name | Tracking mode | Secondary muscle group | Picture |
 | --- | --- | --- | --- |

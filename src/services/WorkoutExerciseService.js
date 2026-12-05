@@ -1,5 +1,5 @@
 import {del, get, post, put} from './api';
-import WorkoutExercise from '../model/WorkoutExercise';
+import WorkoutExercise, {ExerciseTrackingMode} from '../model/WorkoutExercise';
 
 function toExercise(data) {
     return new WorkoutExercise(data);
@@ -15,7 +15,7 @@ export default {
             description: exercise.description,
             trackingMode: exercise.trackingMode,
             exerciseType: exercise.exerciseType,
-            estimatedSecondsPerSet: exercise.estimatedSecondsPerSet,
+            estimatedSecondsPerSet: exercise.trackingMode === ExerciseTrackingMode.CARDIO ? null : exercise.estimatedSecondsPerSet,
             primaryMuscleGroup: exercise.exerciseType === 'TRAINING' && exercise.trackingMode !== 'CARDIO' ? exercise.primaryMuscleGroups[0] || null : null,
             muscleGroups: exercise.exerciseType === 'TRAINING' && exercise.trackingMode !== 'CARDIO'
                 ? [...exercise.primaryMuscleGroups.map(muscleGroup => ({muscleGroup, role: 'PRIMARY'})), ...exercise.secondaryMuscleGroups.map(muscleGroup => ({muscleGroup, role: 'SECONDARY'}))]

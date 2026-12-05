@@ -770,7 +770,7 @@ See [feature behavior and delivery evidence](../nutrient-status.md#delivery-evid
 
 ## Guided exercise estimates
 
-Optional catalog seconds per set or interval and fixed active-time estimates are app-only. Guided drafts snapshot estimates separately from targets and measurements, retain them across pause, minimization, closure and reload, and exclude skipped or omitted work from the exercise total. Explicit overrides apply to breath-counted holds; without an override, these use 45 seconds without converting breaths into measured duration. Saved workout metrics, personal records, Coach domains, Actions, schemas, instructions and reflection contracts remain unchanged; no GPT publication is required.
+Workout forecasts use the catalog estimate per set (1:00 to 3:00 in 30-second increments). Unconfigured stretching defaults to 1:00 and other non-cardio exercises to 2:00. Cardio uses the entered interval duration. Timed holds keep their prescribed countdown. Guided drafts capture the estimate when started and retain it across edits and reloads. Coach continues to receive the actual recorded metrics.
 
 ## Routine completion settings
 
