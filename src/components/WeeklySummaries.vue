@@ -318,7 +318,10 @@ export default {
       return this.visual.overview.filter(card => !['weekendWeight', 'bloodPressure', 'weekendPressure'].includes(card.key)); },
     weekend_cards() { return (this.visual?.overview || []).filter(card => ['weekendWeight', 'bloodPressure', 'weekendPressure'].includes(card.key)); },
     visual() { return this.detail?.presentation?.visualSummary; },
-    measurement_groups() { return weeklyMeasurementGroups(this.detail.snapshot); },
+    measurement_groups() {
+      const weightChange = this.visual?.overview.find(card => card.key === 'weight')?.previous;
+      return weeklyMeasurementGroups(this.detail.snapshot, weightChange?.standalone ? weightChange : null);
+    },
     filtered_routines() { return this.detail.snapshot.routines.filter(row => row.name.toLowerCase().includes(this.routine_search.toLowerCase())); },
     priority_actions() { return (this.detail.presentation?.recommendations || []).filter(action => action.provenance.includes('Next week')).slice(0, 3); },
     remaining_actions() { const keys = new Set(this.priority_actions.map(action => action.sourceKey)); return (this.detail.presentation?.recommendations || []).filter(action => !keys.has(action.sourceKey)); },

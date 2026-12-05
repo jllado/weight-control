@@ -26,8 +26,19 @@ public record WeeklySummarySnapshot(
     WeeklyNutritionSnapshot nutrition,
     List<WeeklyRoutineProgress> weeklyRoutines,
     EmailGoals emailGoals,
-    WeeklyWorkoutTargets workoutTargets
+    WeeklyWorkoutTargets workoutTargets,
+    WeeklyWeightHistory weeklyWeightHistory
 ) implements ReportPeriod {
+    public WeeklySummarySnapshot {
+        if (schemaVersion < 14 && weeklyWeightHistory == null && outcomes != null && outcomes.priorWeight() != null
+            && outcomes.priorWeight().measuredDate().isBefore(periodStart)) {
+            weeklyWeightHistory = new WeeklyWeightHistory(outcomes.priorWeight());
+        }
+    }
+
+    /** Present when the earlier weight was checked. An empty result establishes the first baseline. */
+    public record WeeklyWeightHistory(PriorWeightMeasurement priorWeight) { }
+
     @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     public LocalDate followUpStart() { return fridayDate; }
 
@@ -51,7 +62,7 @@ public record WeeklySummarySnapshot(
         List<RoutineProgress> routines, GoalEvidence goalEvidence, List<PersonalRecordSnapshot> personalRecords,
         List<String> warnings, WeeklyNutritionSnapshot nutrition, List<WeeklyRoutineProgress> weeklyRoutines, EmailGoals emailGoals) {
         this(schemaVersion, periodStart, fridayDate, progress, outcomes, backPain, routines, goalEvidence, personalRecords,
-            warnings, nutrition, weeklyRoutines, emailGoals, null);
+            warnings, nutrition, weeklyRoutines, emailGoals, null, null);
     }
     public record BloodPressureRule(String label, Integer systolicAbove, Integer diastolicAbove, String color) { }
 

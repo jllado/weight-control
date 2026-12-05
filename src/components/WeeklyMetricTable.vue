@@ -12,7 +12,7 @@
           <div role="cell" :data-period="compactCurrent ? $t('Daily average') : $t('This week')">
             <div class="metric-reading">
               <strong class="metric-value" :style="{color: row.cells[0].status?.color}">{{ row.cells[0].value }}<span v-if="row.cells[0].unit" class="metric-unit">{{ ' ' + row.cells[0].unit }}</span></strong>
-              <WeeklyChange v-if="!row.categorical" class="metric-delta" :delta="row.cells[1]?.delta" />
+              <WeeklyChange v-if="!row.categorical" class="metric-delta" :delta="row.currentDelta || row.cells[1]?.delta" />
             </div>
             <div class="metric-evidence">
               <small v-if="row.cells[0].status && row.cells[0].status.label !== row.cells[0].value" class="metric-status" :style="{color: row.cells[0].status.color}">{{ $t(row.cells[0].status.label) }}</small>

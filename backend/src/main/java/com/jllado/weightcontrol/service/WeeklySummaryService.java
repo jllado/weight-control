@@ -81,7 +81,7 @@ import org.springframework.data.domain.Sort;
 @Service
 public class WeeklySummaryService {
 
-    static final int SNAPSHOT_SCHEMA_VERSION = 13;
+    static final int SNAPSHOT_SCHEMA_VERSION = 14;
     private static final Logger LOG = LoggerFactory.getLogger(WeeklySummaryService.class);
 
     private final WeightRepository weightRepository;
@@ -467,8 +467,15 @@ public class WeeklySummaryService {
             nutritionSnapshots.capture(user, periods, calorieTargets),
             weeklyRoutineProgress(user, periodStart, fridayDate),
             captureEmailGoals(user),
-            workoutTargets.capture(user, fridayDate, workouts)
+            workoutTargets.capture(user, fridayDate, workouts),
+            weeklyWeightHistory(user, progress)
         );
+    }
+
+    private WeeklySummarySnapshot.WeeklyWeightHistory weeklyWeightHistory(User user, WeeklyMetrics.Progress progress) {
+        var current = progress.currentPeriod();
+        if (current.weight() == null || progress.previousComparablePeriod().weight() != null) return null;
+        return new WeeklySummarySnapshot.WeeklyWeightHistory(priorWeightBefore(user, DateTimes.startOfDay(current.startDate())));
     }
 
     static WeeklySummarySnapshot.EmailGoals captureEmailGoals(User user) {
@@ -545,15 +552,17 @@ public class WeeklySummaryService {
         List<BloodPressure> bloodPressures = bloodPressureRepository.findByUserAndMeasuredAtGreaterThanEqualAndMeasuredAtLessThanOrderByMeasuredAtAsc(user, start, end);
         WeightMeasurement weight = selectWeight(weights, fridayDate);
         BloodPressureMeasurement bloodPressure = selectBloodPressure(bloodPressures, fridayDate);
-        PriorWeightMeasurement priorWeight = weight == null
-            ? weightRepository.findFirstByUserAndMeasuredAtLessThanOrderByMeasuredAtDesc(user, start)
-                .map(value -> new PriorWeightMeasurement(DateTimes.toLocalDate(value.getMeasuredAt()), value.getWeight())).orElse(null)
-            : null;
+        PriorWeightMeasurement priorWeight = weight == null ? priorWeightBefore(user, start) : null;
         BloodPressureMeasurement priorBloodPressure = bloodPressure == null
             ? bloodPressureRepository.findFirstByUserAndMeasuredAtLessThanOrderByMeasuredAtDesc(user, start)
                 .map(WeeklySummaryService::toBloodPressureMeasurement).orElse(null)
             : null;
         return new OutcomeMeasurements(weight, bloodPressure, priorWeight, priorBloodPressure);
+    }
+
+    private PriorWeightMeasurement priorWeightBefore(User user, OffsetDateTime cutoff) {
+        return weightRepository.findFirstByUserAndMeasuredAtLessThanOrderByMeasuredAtDesc(user, cutoff)
+            .map(value -> new PriorWeightMeasurement(DateTimes.toLocalDate(value.getMeasuredAt()), value.getWeight())).orElse(null);
     }
 
     private WeightMeasurement selectWeight(List<Weight> weights, LocalDate fridayDate) {

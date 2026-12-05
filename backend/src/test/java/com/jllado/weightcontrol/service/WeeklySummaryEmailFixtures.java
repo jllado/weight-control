@@ -3,7 +3,7 @@ package com.jllado.weightcontrol.service;
 import com.jllado.weightcontrol.domain.MacroTargetComparison;
 import com.jllado.weightcontrol.domain.User;
 import java.math.BigDecimal;
-import java.time.Instant;
+import java.time.ZoneOffset;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
@@ -11,19 +11,23 @@ import java.util.Map;
 final class WeeklySummaryEmailFixtures {
     private WeeklySummaryEmailFixtures() { }
     static WeeklySummarySnapshot populated() {
-        LocalDate start = LocalDate.of(2026, 10, 17);
+        return populated(LocalDate.of(2026, 10, 17));
+    }
+
+    static WeeklySummarySnapshot populated(LocalDate start) {
+        var capturedAt = start.plusDays(9).atTime(7, 0).toInstant(ZoneOffset.UTC);
         var current = period(start, 24, "2450", "21600", "68.2", "17.000", "4.0", 5, 3, 3, 4, 5490);
         var previous = period(start.minusWeeks(1), 21, "2600", "21000", "68.5", "17.3", "3.5", 4, 2, 2, 3, 5400);
         var year = period(start.minusWeeks(52), 28, "2400", "22000", "69.1", "18", "4.1", 6, 4, 3, 2, 7200);
         var user = new User(); user.setWeeklyAverageCalorieMaximum(2500); user.setInShapeBodyFatLimit(new BigDecimal("17.000"));
         var captured = WeeklySummaryService.captureEmailGoals(user);
-        var goals = new WeeklySummarySnapshot.EmailGoals(Instant.parse("2026-10-26T07:00:00Z"), captured.weeklyAverageCalorieMaximum(), captured.inShapeBodyFatLimit(), captured.rules());
+        var goals = new WeeklySummarySnapshot.EmailGoals(capturedAt, captured.weeklyAverageCalorieMaximum(), captured.inShapeBodyFatLimit(), captured.rules());
         return new WeeklySummarySnapshot(10, start, start.plusDays(6), new WeeklyMetrics.Progress(true, current, previous, year),
             new WeeklySummarySnapshot.OutcomeMeasurements(new WeeklySummarySnapshot.WeightMeasurement(start.plusDays(7), new BigDecimal("68.1"), new BigDecimal("17.001"), new BigDecimal("11.58"), new BigDecimal("75"), new BigDecimal("51.08")),
                 new WeeklySummarySnapshot.BloodPressureMeasurement(start.plusDays(8), 120, 80)),
             null, List.of(routine("Meditation", 1), routine("Walking", 2), routine("Reading", 3), routine("Stretch", 4), routine("Water", 7), routine("Bedtime", 7)),
             new WeeklySummarySnapshot.GoalEvidence(false, null, null, null, "No saved plan"), List.of(), List.of(),
-            new WeeklyNutritionSnapshot(Instant.parse("2026-10-26T07:00:00Z"), "Goals saved with report", null,
+            new WeeklyNutritionSnapshot(capturedAt, "Goals saved with report", null,
                 nutrients(start, false, false), nutrients(start.minusWeeks(1), true, false), nutrients(start.minusWeeks(52), true, true)),
             List.of(new WeeklySummarySnapshot.WeeklyRoutineProgress("Check weight", 1, 1, BigDecimal.valueOf(100), List.of(start.plusDays(2), start.plusDays(5))),
                 new WeeklySummarySnapshot.WeeklyRoutineProgress("Check blood pressure", 0, 1, BigDecimal.ZERO, List.of())), goals);

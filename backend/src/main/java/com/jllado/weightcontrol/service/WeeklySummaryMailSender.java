@@ -98,7 +98,7 @@ public class WeeklySummaryMailSender {
         }
         text.append("\n" + copy.text("Your week at a glance") + "\n").append(summary.goalsLabel()).append("\n\n");
         summary.overview().forEach(card -> {
-            text.append(card.label()).append(": ").append(card.value()).append(" ").append(card.previous().plainText(copy)).append("\n");
+            text.append(card.label()).append(": ").append(card.value()).append(card.previous().standalone() ? "\n" : " ").append(card.previous().plainText(copy)).append("\n");
             if (card.showStatus()) text.append(card.status().label()).append(" · ");
             text.append(card.detail()).append("\n\n");
         });

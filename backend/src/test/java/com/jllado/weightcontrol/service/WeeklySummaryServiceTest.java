@@ -290,7 +290,7 @@ class WeeklySummaryServiceTest {
             .filter(card -> card.label().equals("Back pain"))
             .findFirst().orElseThrow();
 
-        assertEquals(13, snapshot.schemaVersion());
+        assertEquals(14, snapshot.schemaVersion());
         assertEquals(periodStart.datesUntil(friday.plusDays(1)).toList(), snapshot.workoutTargets().schedule().unavailableDates());
         assertTrue(saved.getSnapshotJson().contains("\"subjectLabel\":\"Goblet squat\""));
         assertEquals(List.of("Heaviest load — Goblet squat", "Highest weight", "Longest routine streak — Evening stretch"),
@@ -924,6 +924,61 @@ class WeeklySummaryServiceTest {
         assertEquals(new BigDecimal("68.50"), progress.currentPeriod().weight().weightKg());
         assertEquals(new BigDecimal("120.00"), progress.currentPeriod().bloodPressure().systolic());
         assertEquals(1L, progress.currentPeriod().sicknessesByType().get("COLD"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void savedWeeklyWeightHistoryUsesTheOwnerReadingBeforeTheActualPeriodStart(boolean hasHistory) {
+        User user = user();
+        LocalDate start = LocalDate.parse("2026-11-23");
+        user.getPlanningWeekChanges().add(new com.jllado.weightcontrol.domain.PlanningWeekChange(user, start));
+        LocalDate end = start.plusDays(6);
+        LocalDate measuredDate = LocalDate.parse("2025-01-03");
+        when(snapshotService.getReadOnly(eq(user), any())).thenAnswer(call -> status(call.getArgument(1)));
+        when(weightRepository.findByUserAndMeasuredAtGreaterThanEqualAndMeasuredAtLessThanOrderByMeasuredAtAsc(eq(user), any(), any()))
+            .thenReturn(List.of(weightAt(start, 0, "72.00")));
+        when(weightRepository.findFirstByUserAndMeasuredAtLessThanOrderByMeasuredAtDesc(user, DateTimes.startOfDay(start)))
+            .thenReturn(hasHistory ? Optional.of(weight(measuredDate, "69.80")) : Optional.empty());
+        when(userRepository.findByIdForUpdate(user.getId())).thenReturn(Optional.of(user));
+        when(savedSummaryRepository.save(any())).thenAnswer(call -> call.getArgument(0));
+        var service = service(properties(true));
+
+        var saved = service.createForFriday(user, end, end.plusDays(1));
+        when(weightRepository.findFirstByUserAndMeasuredAtLessThanOrderByMeasuredAtDesc(user, DateTimes.startOfDay(start)))
+            .thenReturn(Optional.of(weight(start.minusWeeks(2), "75.00")));
+        clearInvocations(weightRepository);
+        var snapshot = service.readSnapshot(saved);
+
+        assertEquals(new BigDecimal("72.00"), snapshot.progress().currentPeriod().weight().weightKg());
+        assertNull(snapshot.progress().previousComparablePeriod().weight());
+        assertNotNull(snapshot.weeklyWeightHistory());
+        assertEquals(hasHistory ? new WeeklySummarySnapshot.PriorWeightMeasurement(measuredDate, new BigDecimal("69.80")) : null,
+            snapshot.weeklyWeightHistory().priorWeight());
+        verifyNoInteractions(weightRepository);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"2026-11-07,true", "2026-11-21,false", "2026-11-25,false"})
+    void legacyFollowUpContextOnlyEstablishesAnEarlierWeeklyWeightBeforeTheStart(LocalDate measuredDate, boolean earlier) throws Exception {
+        LocalDate start = LocalDate.parse("2026-11-21");
+        var prior = new WeeklySummarySnapshot.PriorWeightMeasurement(measuredDate, new BigDecimal("69.80"));
+        var outcomes = new WeeklySummarySnapshot.OutcomeMeasurements(null, null, prior, null);
+        var legacy = new WeeklySummarySnapshot(13, start, start.plusDays(6), null, outcomes, List.of(), null, List.of(), List.of());
+        ObjectNode json = new ObjectMapper().findAndRegisterModules().valueToTree(legacy);
+        json.remove("weeklyWeightHistory");
+        var saved = new SavedWeeklySummary();
+        saved.setSnapshotJson(json.toString());
+
+        var history = service(properties(true)).readSnapshot(saved).weeklyWeightHistory();
+
+        if (earlier) {
+            assertEquals(measuredDate, history.priorWeight().measuredDate());
+            assertEquals(0, prior.weightKg().compareTo(history.priorWeight().weightKg()));
+        } else {
+            assertNull(history);
+        }
+        assertEquals(json.toString(), saved.getSnapshotJson());
+        verifyNoInteractions(weightRepository);
     }
 
     @Test
