@@ -1668,14 +1668,14 @@ test('workout editor groups exercises and keeps reordering inside each group', a
     await expect(trainingGroup.locator('.workout-exercise-group-icon.pi-bolt')).toBeVisible();
     await expect(trainingGroup.locator('.workout-exercise-group-label strong')).toHaveText('Training');
     await expect(trainingGroup.getByRole('button', {name: 'Collapse Training, 3 exercises'})).toHaveAttribute('aria-expanded', 'true');
-    const strengthGroup = trainingGroup.locator('h4[aria-label="Strength"]').locator('..');
+    const strengthGroup = trainingGroup.locator('.workout-exercise-subgroup').filter({has: page.locator('h4[aria-label="Strength"]')});
     await expect(strengthGroup.locator('.workout-exercise-subgroup-count')).toHaveText('2');
     await strengthGroup.getByRole('button', {name: /^Expand Strength,/}).click();
     const trainingCards = strengthGroup.locator('.workout-line-card');
     await expect(trainingCards).toHaveCount(2);
     await expect(trainingCards.first().getByRole('button', {name: 'Move exercise 1 up'})).toBeDisabled();
     await expect(trainingCards.last().getByRole('button', {name: 'Move exercise 2 down'})).toBeDisabled();
-    const cardioGroup = trainingGroup.locator('h4[aria-label="Cardio"]').locator('..');
+    const cardioGroup = trainingGroup.locator('.workout-exercise-subgroup').filter({has: page.locator('h4[aria-label="Cardio"]')});
     await expect(cardioGroup.locator('h4.workout-exercise-subgroup-heading')).toHaveAttribute('aria-label', 'Cardio');
     await cardioGroup.getByRole('button', {name: /^Expand Cardio,/}).click();
     await expect(cardioGroup.locator('.workout-line-card')).toHaveCount(1);
