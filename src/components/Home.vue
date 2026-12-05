@@ -734,11 +734,11 @@
                 </div>
               </template>
               <div class="p-grid">
-                <div class="p-col-5 nightly-sleep-label">{{ $t('Asleep (6 h minimum):') }} </div>
+                <div class="p-col-5 nightly-sleep-label">{{ $t('Asleep:') }} </div>
                 <div class="p-col-7 nightly-sleep-value">
                   <NightlySleepValue :sleep="selected_sleep" :previous-sleep="previous_week_sleep" />
                 </div>
-                <div class="p-col-5 nightly-sleep-label">{{ $t('In bed (7 h minimum):') }} </div>
+                <div class="p-col-5 nightly-sleep-label">{{ $t('In bed:') }} </div>
                 <div class="p-col-7 nightly-sleep-value">
                   <NightlySleepValue :sleep="selected_sleep" :previous-sleep="previous_week_sleep" in-bed />
                 </div>

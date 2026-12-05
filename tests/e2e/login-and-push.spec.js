@@ -2548,9 +2548,9 @@ test('dashboard marks both nightly sleep minimums for the selected date', async 
     const tabs = page.locator('.home-panels-tabs');
     await tabs.getByRole('tab', {name: 'Sleep'}).click();
     const panel = tabs.locator('.p-tabview-panel:visible');
-    await expect(panel).toContainText('Asleep (6 h minimum):');
+    await expect(panel).toContainText('Asleep:');
     await expect(panel).toContainText('6 h');
-    await expect(panel).toContainText('In bed (7 h minimum):');
+    await expect(panel).toContainText('In bed:');
     await expect(panel).toContainText('7 h');
     await expect(panel).toContainText('Both nightly goals:');
     await expect(panel.getByText('Met', {exact: true})).toHaveCount(1);
@@ -2561,6 +2561,25 @@ test('dashboard marks both nightly sleep minimums for the selected date', async 
         await page.setViewportSize({width, height: 900});
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
         await panel.screenshot({path: testInfo.outputPath(`dashboard-sleep-goals-${width}.png`)});
+    }
+});
+
+test('Spanish nightly sleep labels fit the dashboard and history at phone width', async ({page}) => {
+    await page.setViewportSize({width: 390, height: 844});
+    await mockAuthenticatedDashboard(page, dashboard.anchorDate, {initialSleeps: sleepHistory(dashboard.anchorDate, 1)});
+    await page.route('**/api/auth/me', route => route.fulfill({json: {
+        authenticated: true, email: 'owner@example.invalid', accessRole: 'OWNER', language: 'es', onboardingComplete: true
+    }}));
+    await openSpaRoute(page, '/');
+    const tabs = page.locator('.home-panels-tabs');
+    await tabs.getByRole('tab', {name: 'Sueño', exact: true}).click();
+    const panel = tabs.locator('.p-tabview-panel:visible');
+    for (const label of ['Tiempo de sueño:', 'Tiempo en cama:', 'Ambos objetivos nocturnos:']) {
+        await expect(panel.getByText(label, {exact: true})).toBeVisible();
+    }
+    await openSpaRoute(page, '/sleep');
+    for (const label of ['Tiempo de sueño', 'Tiempo en cama']) {
+        await expect(page.getByRole('columnheader', {name: label, exact: true})).toBeVisible();
     }
 });
 
@@ -2586,8 +2605,8 @@ test('sleep history assesses raw durations against separate nightly minimums', a
     await openSpaRoute(page, '/sleep');
 
     const table = page.getByRole('table');
-    await expect(table.getByRole('columnheader', {name: 'Asleep (6 h minimum)'})).toBeVisible();
-    await expect(table.getByRole('columnheader', {name: 'In bed (7 h minimum)'})).toBeVisible();
+    await expect(table.getByRole('columnheader', {name: 'Asleep', exact: true})).toBeVisible();
+    await expect(table.getByRole('columnheader', {name: 'In bed', exact: true})).toBeVisible();
     const exactThreshold = table.locator('tbody tr').filter({hasText: '12/08/2026'});
     await expect(exactThreshold.locator('td').nth(1)).toHaveText('6.0 h');
     await expect(exactThreshold.locator('td').nth(2)).toHaveText('7.0 h');
@@ -2695,8 +2714,8 @@ test('short night separates weekday comparisons from goal shortfalls on mobile a
     for (const width of [320, 360, 375, 1280]) {
         await page.setViewportSize({width, height: 900});
         for (const [label, reading, change, shortfall] of [
-            ['Asleep (6 h minimum):', '4 h 25 min', '−2 h 16 min', '−1 h 35 min'],
-            ['In bed (7 h minimum):', '5 h 16 min', '−2 h 27 min', '−1 h 44 min']
+            ['Asleep:', '4 h 25 min', '−2 h 16 min', '−1 h 35 min'],
+            ['In bed:', '5 h 16 min', '−2 h 27 min', '−1 h 44 min']
         ]) {
             const row = panel.getByText(label, {exact: true}).locator('+ div');
             const value = row.getByText(reading, {exact: true});
@@ -2753,9 +2772,9 @@ for (const scenario of nightlySleepCases) {
         await tabs.getByRole('tab', {name: 'Sleep'}).click();
         const panel = tabs.locator('.p-tabview-panel:visible');
         const sleepGrid = panel.locator('.p-grid');
-        const valueFor = label => sleepGrid.locator('.p-col-5').filter({hasText: label}).locator('xpath=following-sibling::div[1]');
-        const asleepValue = valueFor('Asleep (6 h minimum):');
-        const inBedValue = valueFor('In bed (7 h minimum):');
+        const valueFor = label => sleepGrid.getByText(label, {exact: true}).locator('+ div');
+        const asleepValue = valueFor('Asleep:');
+        const inBedValue = valueFor('In bed:');
         await expect(asleepValue.getByText(scenario.asleep, {exact: true})).toBeVisible();
         await expect(inBedValue.getByText(scenario.inBed, {exact: true})).toBeVisible();
         await expect(valueFor('Both nightly goals:')).toHaveText(scenario.combined);
@@ -2810,11 +2829,11 @@ test('dashboard reports unrecorded nightly sleep goals as unknown', async ({page
     const tabs = page.locator('.home-panels-tabs');
     await tabs.getByRole('tab', {name: 'Sleep'}).click();
     const panel = tabs.locator('.p-tabview-panel:visible');
-    await expect(panel).toContainText('Asleep (6 h minimum):');
-    await expect(panel).toContainText('In bed (7 h minimum):');
+    await expect(panel).toContainText('Asleep:');
+    await expect(panel).toContainText('In bed:');
     const sleepGrid = panel.locator('.p-grid');
-    const asleepValue = sleepGrid.locator('.p-col-5').filter({hasText: 'Asleep (6 h minimum):'}).locator('xpath=following-sibling::div[1]');
-    const inBedValue = sleepGrid.locator('.p-col-5').filter({hasText: 'In bed (7 h minimum):'}).locator('xpath=following-sibling::div[1]');
+    const asleepValue = sleepGrid.getByText('Asleep:', {exact: true}).locator('+ div');
+    const inBedValue = sleepGrid.getByText('In bed:', {exact: true}).locator('+ div');
     const bothGoalsValue = sleepGrid.locator('.p-col-5').filter({hasText: 'Both nightly goals:'}).locator('xpath=following-sibling::div[1]');
     await expect(asleepValue).toHaveText('Not recorded');
     await expect(asleepValue.locator('.sleep-goal-met, .sleep-goal-missed')).toHaveCount(0);
@@ -3085,7 +3104,7 @@ test('total bedtime includes awake time on dashboard and history', async ({page}
         await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     }
     await openSpaRoute(page, '/sleep');
-    await expect(page.getByRole('columnheader', {name: 'In bed (7 h minimum)', exact: true})).toBeVisible();
+    await expect(page.getByRole('columnheader', {name: 'In bed', exact: true})).toBeVisible();
     const eightAndHalfHoursInBed = page.getByRole('cell', {name: '8.5 h', exact: true});
     const sevenHoursAsleep = page.getByRole('cell', {name: '7.0 h', exact: true});
     await expect(eightAndHalfHoursInBed).toBeVisible();

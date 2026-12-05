@@ -31,12 +31,12 @@
           {{ sleep.data.dateFormat }}
         </template>
       </Column>
-      <Column :header="$t('Asleep (6 h minimum)')">
+      <Column :header="$t('Asleep')">
         <template #body="sleep">
           <SleepGoalValue :sleep="sleep.data" />
         </template>
       </Column>
-      <Column :header="$t('In bed (7 h minimum)')">
+      <Column :header="$t('In bed')">
         <template #body="sleep">
           <SleepGoalValue :sleep="sleep.data" inBed />
         </template>
