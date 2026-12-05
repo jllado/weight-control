@@ -105,6 +105,7 @@ test('dashboard inserts at most three isolated Actions rows between the unchange
         id: index + 1, wording: 'A personal action ' + (index + 1), startDate: '2026-08-01', targetDays: 14,
         status: 'ACTIVE', streak: index, bestStreak: index, percentage: index * 7, checked: index === 1, checkinDates: []
     }));
+    Object.assign(rows[0], {streak: 13, bestStreak: 13, percentage: 93});
     const errors = []; page.on('pageerror', error => errors.push(error.message));
     const consoleErrors = []; page.on('console', message => { if (message.type() === 'error') consoleErrors.push(message.text()); });
     await page.route('**/api/**', async route => {
@@ -123,6 +124,10 @@ test('dashboard inserts at most three isolated Actions rows between the unchange
         if (path === '/api/workouts/dashboard') return json({currentWorkouts: [], previousWeekWorkouts: [], preloadWorkouts: [], recordEvents: [], days: []});
         if (path === '/api/dashboard/overall-progress') return json({status: null, score: null, contributions: []});
         if (path === '/api/coach-warnings') return json({active: [], hasHistory: false});
+        if (path.startsWith('/api/actions/1/checkins/')) {
+            const [attempt] = rows.splice(0, 1);
+            return json({...attempt, status: 'COMPLETED', completedDate: selectedDate, streak: 14, bestStreak: 14, percentage: 100, checked: true, newlyCompleted: true});
+        }
         if (path === '/api/actions') {
             const date = url.searchParams.get('date');
             if (date === '2026-08-11') { await oldRead; return json([{...rows[0], wording: 'Stale action'}]); }
@@ -161,6 +166,13 @@ test('dashboard inserts at most three isolated Actions rows between the unchange
     expect(errors).toEqual([]);
     expect(consoleErrors).toEqual([]);
     await expect(page.locator('.p-toast-message-error')).toHaveCount(0);
+    const completedCard = panel.getByRole('article', {name: 'A personal action 1', exact: true});
+    await completedCard.getByRole('button', {name: 'Complete A personal action 1', exact: true}).click();
+    await expect(completedCard.getByText('100%', {exact: true})).toBeVisible();
+    await expect(panel.getByText('Actions (4)')).toBeVisible();
+    await expect(completedCard).toHaveCount(0);
+    await expect(panel.getByRole('link', {name: '+1 more actions'})).toBeVisible();
+    await expect(panel.getByText('12/08/2026 · 1/4 checked')).toBeVisible();
     await page.getByRole('button', {name: 'Previous Day', exact: true}).click();
     await expect(panel.getByText('Loading actions…')).toBeVisible();
     await expect(page.locator('.week-status')).toBeVisible();
@@ -177,9 +189,69 @@ test('dashboard inserts at most three isolated Actions rows between the unchange
     await expect(page.locator('.week-status')).toBeVisible();
     failingActions = false;
     await panel.getByRole('button', {name: 'Retry'}).click();
-    await expect(panel.getByRole('heading', {name: 'A personal action 1'})).toBeVisible();
+    await expect(panel.getByRole('heading', {name: 'A personal action 2'})).toBeVisible();
     expect(errors).toEqual([]);
     expect(consoleErrors.filter(message => !message.includes('status of 503'))).toEqual([]);
+});
+
+test('a failed last check-in keeps the active streak and a retry is possible', async ({page}) => {
+    await mockActions(page);
+    const row = {id: 20, wording: 'Take a walk', startDate: '2026-01-01', targetDays: 14, streak: 13,
+        bestStreak: 13, percentage: 93, status: 'ACTIVE', checked: false, checkinDates: []};
+    await page.route('**/api/actions?*', route => route.fulfill({json: [row]}));
+    await page.route('**/api/actions/20/checkins/*', route => route.fulfill({status: 503, json: {message: 'Check-in unavailable'}}));
+    await page.addInitScript(() => window.history.replaceState({}, '', '/actions'));
+    await page.goto('/');
+    const card = page.getByRole('article', {name: row.wording});
+    const check = card.getByRole('button', {name: 'Complete Take a walk', exact: true});
+    await check.click();
+    await expect(page.getByText('Check-in unavailable')).toBeVisible();
+    await expect(card.getByText('93%', {exact: true})).toBeVisible();
+    await expect(check).toBeEnabled();
+});
+
+test('Actions shows the final streak before moving only that attempt to History', async ({page}, testInfo) => {
+    await mockActions(page);
+    const bedtime = {id: 12, wording: 'Prioritize the phone-free bedtime routine.', startDate: '2026-01-01',
+        targetDays: 14, streak: 13, bestStreak: 13, percentage: 93, status: 'ACTIVE', checked: false, checkinDates: []};
+    const walk = {...bedtime, id: 13, wording: 'Walk after lunch', streak: 6, bestStreak: 6, percentage: 43};
+    let completed = null;
+    let saves = 0;
+    await page.route('**/api/actions?*', route => {
+        const history = new URL(route.request().url()).searchParams.get('view') === 'HISTORY';
+        return route.fulfill({json: history ? (completed ? [completed] : []) : (completed ? [walk] : [bedtime, walk])});
+    });
+    await page.route('**/api/actions/12/checkins/*', route => {
+        saves++;
+        completed = {...bedtime, status: 'COMPLETED', completedDate: today, checked: true,
+            percentage: 100, streak: 14, bestStreak: 14, checkinDates: [today]};
+        return route.fulfill({json: {...completed, newlyCompleted: true}});
+    });
+    // The test static server needs the same SPA fallback used by the deployed app.
+    await page.route(url => url.pathname === '/actions', route =>
+        route.continue({url: new URL('/', route.request().url()).href}));
+    await page.goto('/actions');
+    const walkCard = page.getByRole('article', {name: walk.wording});
+    const bedtimeCard = page.getByRole('article', {name: bedtime.wording});
+    for (const width of [390, 1280]) {
+        await page.setViewportSize({width, height: 900});
+        await expect(walkCard.getByText('43%', {exact: true})).toBeVisible();
+        const rail = walkCard.getByRole('progressbar');
+        await expect(rail).toHaveAttribute('aria-valuenow', '43');
+        expect((await rail.boundingBox()).height).toBe(30);
+        await walkCard.screenshot({path: testInfo.outputPath('action-progress-' + width + '.png')});
+    }
+    await bedtimeCard.getByRole('button', {name: 'Complete ' + bedtime.wording, exact: true}).click();
+    await expect(bedtimeCard.getByText('100%', {exact: true})).toBeVisible();
+    await expect(bedtimeCard.getByText('14 / 14', {exact: true})).toBeVisible();
+    await expect(bedtimeCard).toHaveCount(0);
+    await expect(walkCard).toBeVisible();
+    await page.reload();
+    await expect(walkCard).toBeVisible();
+    await expect(bedtimeCard).toHaveCount(0);
+    await page.getByRole('tab', {name: 'History'}).click();
+    await expect(bedtimeCard.getByText('100%', {exact: true})).toBeVisible();
+    expect(saves).toBe(1);
 });
 
 test('History can undo a retained later check after an earlier correction moves completion back', async ({page}) => {

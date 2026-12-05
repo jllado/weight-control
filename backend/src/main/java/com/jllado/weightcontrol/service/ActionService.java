@@ -30,8 +30,7 @@ public class ActionService {
         return attempts.findByUserOrderByStartDateAscIdAsc(user).stream().map(attempt -> response(attempt, date))
             .filter(row -> view.equals("HISTORY")
                 ? row.status().equals("COMPLETED") || row.status().equals("STOPPED")
-                : row.status().equals("ACTIVE") || row.status().equals("SCHEDULED")
-                    || date.equals(row.completedDate()) && !row.status().equals("STOPPED"))
+                : row.status().equals("ACTIVE") || row.status().equals("SCHEDULED"))
             .sorted(Comparator.comparing((ActionResponse row) -> row.status().equals("SCHEDULED"))
                 .thenComparing(ActionResponse::startDate).thenComparing(ActionResponse::id)).toList();
     }
@@ -90,13 +89,14 @@ public class ActionService {
         return response(attempts.saveAndFlush(attempt), today());
     }
 
-    public ActionResponse check(User user, Long id, LocalDate date, boolean checked) {
+    public ActionCheckinResponse check(User user, Long id, LocalDate date, boolean checked) {
         lock(user);
         validateDate(date);
         ActionAttempt attempt = owned(user, id);
         if (date.isBefore(attempt.getStartDate())) throw new BadRequestException("Check-ins cannot precede the start date");
         if (attempt.getStoppedDate() != null && date.isAfter(attempt.getStoppedDate())) throw new BadRequestException("Check-ins cannot follow the stop date");
-        LocalDate completion = progress(attempt, today()).completedDate();
+        LocalDate asOf = today();
+        LocalDate completion = progress(attempt, asOf).completedDate();
         if (checked && completion != null && date.isAfter(completion)) throw new BadRequestException("This attempt was already completed on " + completion);
         var existing = attempt.getCheckins().stream().filter(check -> check.getCheckinDate().equals(date)).findFirst();
         if (checked && existing.isEmpty()) {
@@ -106,7 +106,8 @@ public class ActionService {
             attempt.getCheckins().add(check);
             if (attempt.getFirstCheckinAt() == null) attempt.setFirstCheckinAt(Instant.now());
         } else if (!checked) existing.ifPresent(attempt.getCheckins()::remove);
-        return response(attempts.saveAndFlush(attempt), today());
+        var updated = response(attempts.saveAndFlush(attempt), asOf);
+        return new ActionCheckinResponse(updated, completion == null && updated.status().equals("COMPLETED"));
     }
 
     private void apply(ActionAttempt attempt, ActionRequest request) {

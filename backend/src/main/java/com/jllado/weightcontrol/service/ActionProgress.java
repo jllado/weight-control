@@ -24,6 +24,7 @@ public record ActionProgress(int streak, int bestStreak, int percentage, LocalDa
             : start.isAfter(selected) ? "SCHEDULED"
             : completion != null ? "COMPLETED" : "ACTIVE";
         if (completion != null && !status.equals("STOPPED")) streak = target;
-        return new ActionProgress(streak, best, (int) Math.min(100L, (long) streak * 100 / target), completion, checked, status);
+        int percentage = streak >= target ? 100 : Math.min(99, (int) Math.round(100.0 * streak / target));
+        return new ActionProgress(streak, best, percentage, completion, checked, status);
     }
 }

@@ -4,6 +4,8 @@ import static org.mockito.Mockito.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+import com.jllado.weightcontrol.api.dto.ActionDtos.ActionCheckinResponse;
+import com.jllado.weightcontrol.api.dto.ActionDtos.ActionResponse;
 import com.jllado.weightcontrol.config.SecurityConfig;
 import com.jllado.weightcontrol.domain.User;
 import com.jllado.weightcontrol.repository.UserRepository;
@@ -45,7 +47,12 @@ class ActionControllerTest {
         var date = LocalDate.of(2026,10,24);
         when(actions.list(owner,date,"ACTIVE")).thenReturn(List.of());
         mvc.perform(get("/api/actions?date=2026-10-24").with(user("owner").roles("OWNER"))).andExpect(status().isOk()).andExpect(content().json("[]"));
-        mvc.perform(put("/api/actions/5/checkins/2026-10-24").with(user("owner").roles("OWNER"))).andExpect(status().isOk());
+        var completed = new ActionResponse(5L, "Action", date, 1, true, null, null, null, null, "COMPLETED", 1, 1, 100, date, true, List.of(date));
+        when(actions.check(owner,5L,date,true)).thenReturn(new ActionCheckinResponse(completed, true));
+        mvc.perform(put("/api/actions/5/checkins/2026-10-24").with(user("owner").roles("OWNER"))).andExpect(status().isOk())
+            .andExpect(jsonPath("$.newlyCompleted").value(true)).andExpect(jsonPath("$.status").value("COMPLETED"))
+            .andExpect(jsonPath("$.id").value(5)).andExpect(jsonPath("$.streak").value(1)).andExpect(jsonPath("$.targetDays").value(1))
+            .andExpect(jsonPath("$.completedDate").value("2026-10-24")).andExpect(jsonPath("$.percentage").value(100));
         mvc.perform(delete("/api/actions/5/checkins/2026-10-24").with(user("owner").roles("OWNER"))).andExpect(status().isOk());
         verify(actions).check(owner,5L,date,true); verify(actions).check(owner,5L,date,false);
         when(actions.find(owner,8L,date)).thenThrow(new NotFoundException("Action not found"));
@@ -57,7 +64,7 @@ class ActionControllerTest {
     @Test void sourceResolutionAndEveryLifecycleWriteKeepTheirOwnedContracts() throws Exception {
         var owner = new User(); owner.setId(7L); when(currentUser.requireUser()).thenReturn(owner);
         var date = LocalDate.of(2026,10,24);
-        var row = new com.jllado.weightcontrol.api.dto.ActionDtos.ActionResponse(5L, "Action", date, 14,
+        var row = new ActionResponse(5L, "Action", date, 14,
             false, null, null, null, null, "ACTIVE", 0, 0, 0, null, false, List.of());
         var key = "weekly:42:" + "a".repeat(64);
         when(recommendations.resolve(owner,key)).thenReturn(
