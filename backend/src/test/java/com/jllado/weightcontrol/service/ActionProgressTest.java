@@ -3,6 +3,8 @@ package com.jllado.weightcontrol.service;
 import static org.junit.jupiter.api.Assertions.*;
 import java.time.LocalDate;
 import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 
 class ActionProgressTest {
@@ -24,6 +26,13 @@ class ActionProgressTest {
         assertEquals("ACTIVE", progress(Set.of(today.minusDays(2), today), today, null).status());
         assertEquals("ACTIVE", progress(checks, today.minusDays(1), null).status());
         assertEquals(1, progress(Set.of(today.minusDays(2), today), today, null).streak());
+    }
+
+    @Test void roundsProgressToNearestWholePercentAndReservesOneHundredForTheTarget() {
+        var sixDays = IntStream.range(0, 6).mapToObj(today::minusDays).collect(Collectors.toSet());
+        assertEquals(43, ActionProgress.calculate(today.minusDays(5), 14, sixDays, null, today, today).percentage());
+        var almostTwoHundred = IntStream.range(0, 199).mapToObj(today::minusDays).collect(Collectors.toSet());
+        assertEquals(99, ActionProgress.calculate(today.minusDays(198), 200, almostTwoHundred, null, today, today).percentage());
     }
 
     @Test void explicitStopIsNotReopenedByCorrectionsAndScheduledDaysArePending() {

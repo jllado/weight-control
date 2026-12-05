@@ -109,27 +109,58 @@ class ActionPersistenceTest {
         assertEquals("ACTIVE", attempt.status());
         actions.check(owner, attempt.id(), today.minusDays(2), true);
         actions.check(owner, attempt.id(), today.minusDays(2), true);
-        actions.check(owner, attempt.id(), today.minusDays(1), true);
+        assertFalse(actions.check(owner, attempt.id(), today.minusDays(1), true).newlyCompleted());
         assertEquals(2, actions.find(owner, attempt.id(), today).streak());
         var completed = actions.check(owner, attempt.id(), today, true);
-        assertEquals("COMPLETED", completed.status());
-        assertEquals(3, completed.checkinDates().size());
-        assertTrue(actions.list(owner, today, "ACTIVE").stream().anyMatch(row -> row.id().equals(attempt.id())));
+        assertTrue(completed.newlyCompleted());
+        assertEquals("COMPLETED", completed.attempt().status());
+        assertEquals(3, completed.attempt().checkinDates().size());
+        assertFalse(actions.check(owner, attempt.id(), today, true).newlyCompleted());
+        assertTrue(actions.list(owner, today, "ACTIVE").isEmpty());
+        assertEquals(completed.attempt(), actions.list(owner, today, "HISTORY").getFirst());
         assertThrows(NotFoundException.class, () -> actions.check(other, attempt.id(), today, true));
         assertThrows(BadRequestException.class, () -> actions.check(owner, attempt.id(), today.plusDays(1), true));
         assertThrows(BadRequestException.class, () -> actions.check(owner, attempt.id(), today.minusDays(3), true));
-        actions.check(owner, attempt.id(), today.minusDays(1), false);
-        assertEquals("ACTIVE", actions.find(owner, attempt.id(), today).status());
+        var undone = actions.check(owner, attempt.id(), today.minusDays(1), false);
+        assertFalse(undone.newlyCompleted());
+        assertEquals("ACTIVE", undone.attempt().status());
+        assertEquals(undone.attempt(), actions.list(owner, today, "ACTIVE").getFirst());
+        assertTrue(actions.list(owner, today, "HISTORY").isEmpty());
         assertEquals(2, actions.find(owner, attempt.id(), today).checkinDates().size());
         assertThrows(BadRequestException.class, () -> actions.update(owner, attempt.id(), new ActionRequest("Changed", today, 2, null)));
         actions.update(owner, attempt.id(), new ActionRequest("Changed wording", today.minusDays(2), 3, null));
         actions.stop(owner, attempt.id());
-        assertEquals("STOPPED", actions.check(owner, attempt.id(), today.minusDays(1), true).status());
+        var corrected = actions.check(owner, attempt.id(), today.minusDays(1), true);
+        assertEquals("STOPPED", corrected.attempt().status());
+        assertFalse(corrected.newlyCompleted());
         assertEquals(1, actions.list(owner, today, "HISTORY").size());
         var restarted = actions.restart(owner, attempt.id(), new ActionRequest("Changed wording", today, 3, null));
         assertNotEquals(attempt.id(), restarted.id());
         assertEquals(0, restarted.streak());
         assertEquals(3, actions.find(owner, attempt.id(), today).checkinDates().size());
     }
+    @Test void backdatedCheckCanCompleteALaterRunAndPreservesEarlierActiveViews() {
+        var owner = user("backdated-action");
+        var today = LocalDate.now(com.jllado.weightcontrol.util.DateTimes.USER_ZONE);
+        var completionDay = today.minusDays(1);
+        var start = completionDay.minusDays(4);
+        var attempt = actions.create(owner, new ActionRequest("Take a walk", start, 3, null));
+        actions.check(owner, attempt.id(), completionDay.minusDays(2), true);
+        actions.check(owner, attempt.id(), completionDay, true);
+        var filledGap = actions.check(owner, attempt.id(), completionDay.minusDays(1), true);
+        assertTrue(filledGap.newlyCompleted());
+        assertEquals(completionDay, filledGap.attempt().completedDate());
+        assertEquals(3, filledGap.attempt().streak());
+        assertEquals(100, filledGap.attempt().percentage());
+        assertTrue(actions.list(owner, completionDay, "ACTIVE").isEmpty());
+        assertTrue(actions.list(owner, today, "ACTIVE").isEmpty());
+        assertEquals(attempt.id(), actions.list(owner, completionDay, "HISTORY").getFirst().id());
+        var earlier = actions.list(owner, completionDay.minusDays(1), "ACTIVE").getFirst();
+        assertEquals(attempt.id(), earlier.id());
+        assertEquals(2, earlier.streak());
+        assertTrue(actions.list(owner, completionDay.minusDays(1), "HISTORY").isEmpty());
+        assertFalse(actions.check(owner, attempt.id(), start, true).newlyCompleted());
+    }
+
     private User user(String name) { var user = new User(); user.setEmail(name + "@example.com"); return users.save(user); }
 }

@@ -26,6 +26,6 @@ public class ActionController {
     @PutMapping("/{id}") public ActionResponse update(@PathVariable Long id, @Valid @RequestBody ActionRequest request) { return service.update(currentUser.requireUser(), id, request); }
     @PostMapping("/{id}/stop") public ActionResponse stop(@PathVariable Long id) { return service.stop(currentUser.requireUser(), id); }
     @PostMapping("/{id}/restart") public ActionResponse restart(@PathVariable Long id, @Valid @RequestBody ActionRequest request) { return service.restart(currentUser.requireUser(), id, request); }
-    @PutMapping("/{id}/checkins/{date}") public ActionResponse check(@PathVariable Long id, @PathVariable LocalDate date) { return service.check(currentUser.requireUser(), id, date, true); }
-    @DeleteMapping("/{id}/checkins/{date}") public ActionResponse undo(@PathVariable Long id, @PathVariable LocalDate date) { return service.check(currentUser.requireUser(), id, date, false); }
+    @PutMapping("/{id}/checkins/{date}") public ActionCheckinResponse check(@PathVariable Long id, @PathVariable LocalDate date) { return service.check(currentUser.requireUser(), id, date, true); }
+    @DeleteMapping("/{id}/checkins/{date}") public ActionCheckinResponse undo(@PathVariable Long id, @PathVariable LocalDate date) { return service.check(currentUser.requireUser(), id, date, false); }
 }
