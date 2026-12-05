@@ -45,7 +45,7 @@ export default {
   name: 'GuidedWorkout',
   components: {WorkoutEditor},
   provide() { return {guidedWorkout: this}; },
-  data() { return {state: userState(), guidedWorkoutState, editor: Symbol('guided-workout'), visible: false, minimized: false, opening: false, openGeneration: 0, editDialog: false, editWorkoutDialog: false, restDialog: false, restNowSetup: null, editSegment: null, editLine: null, editError: '', saving: false, manualTransfer: null, handingOff: false, transferError: '', saveError: '', lockError: '', discardPrompt: null, keepScreenOn: false, keepScreenOnStorageKey: null, defaultRestDuration: 60, wakeLockStatus: 'off', wakeLockController: null, exerciseRecords: {}, phases: workoutPhases, now: Date.now(), tick: null, preparationTimeout: null, cardioFields: [{key: 'speedKph', get label() { return i18nText('Speed (km/h)'); }, metric: 'CARDIO_SPEED'}, {key: 'cadenceRpm', get label() { return i18nText('Cadence (rpm)'); }, metric: 'CARDIO_CADENCE'}, {key: 'distanceKm', get label() { return i18nText('Distance (km)'); }, metric: 'CARDIO_DISTANCE'}, {key: 'inclinePercent', get label() { return i18nText('Incline (%)'); }, metric: 'CARDIO_INCLINE'}, {key: 'resistanceLevel', get label() { return i18nText('Resistance'); }, metric: 'CARDIO_RESISTANCE'}]}; },
+  data() { return {state: userState(), guidedWorkoutState, editor: Symbol('guided-workout'), visible: false, minimized: false, opening: false, openGeneration: 0, editDialog: false, workoutBeingEdited: null, restDialog: false, restNowSetup: null, editSegment: null, editLine: null, editError: '', saving: false, manualTransfer: null, handingOff: false, transferError: '', saveError: '', lockError: '', discardPrompt: null, keepScreenOn: false, keepScreenOnStorageKey: null, defaultRestDuration: 60, wakeLockStatus: 'off', wakeLockController: null, exerciseRecords: {}, phases: workoutPhases, now: Date.now(), tick: null, preparationTimeout: null, cardioFields: [{key: 'speedKph', get label() { return i18nText('Speed (km/h)'); }, metric: 'CARDIO_SPEED'}, {key: 'cadenceRpm', get label() { return i18nText('Cadence (rpm)'); }, metric: 'CARDIO_CADENCE'}, {key: 'distanceKm', get label() { return i18nText('Distance (km)'); }, metric: 'CARDIO_DISTANCE'}, {key: 'inclinePercent', get label() { return i18nText('Incline (%)'); }, metric: 'CARDIO_INCLINE'}, {key: 'resistanceLevel', get label() { return i18nText('Resistance'); }, metric: 'CARDIO_RESISTANCE'}]}; },
   computed: {
     steps() {
       return this.guidedWorkoutState.draft ? guidedWorkoutSteps(this.guidedWorkoutState.draft.workout) : [];
@@ -317,12 +317,12 @@ export default {
       this.editError = '';
       this.editDialog = true;
     },
-    continueManually() {
+    continueManually(form) {
       if (this.saving || this.manualTransfer || guidedWorkoutState.editor !== this.editor) return;
       this.transferError = '';
       this.handingOff = true;
       const draft = guidedWorkoutState.draft;
-      this.manualTransfer = {...prepareManualWorkoutTransfer(draft),
+      this.manualTransfer = {...prepareManualWorkoutTransfer(draft, form),
         isCurrent: () => this.handingOff && guidedWorkoutState.editor === this.editor && guidedWorkoutState.draft === draft};
     },
     finishManualTransfer() {
@@ -339,9 +339,9 @@ export default {
       document.getElementById(failed ? 'guided-continue-manually' : 'resume-workout')?.focus();
     },
     manualWorkoutSaved() { window.dispatchEvent(new Event('timed-workout-saved')); },
-    openWorkoutEdit() { this.editWorkoutDialog = true; },
+    openWorkoutEdit() { this.transferError = ''; this.workoutBeingEdited = this.editorWorkout; },
     applyWorkoutEdit(form) {
-      this.editWorkoutDialog = false;
+      this.workoutBeingEdited = null;
       applyGuidedWorkoutEdit(this.guidedWorkoutState.draft, form, Date.now());
       this.now = Date.now();
       this.exerciseRecords = {};
@@ -684,13 +684,13 @@ export default {
       this.openGeneration += 1;
       this.opening = false;
       if (this.editDialog) this.finishSetEdit();
-      this.editWorkoutDialog = false;
+      this.workoutBeingEdited = null;
       this.restDialog = false;
       if (guidedWorkoutState.editor === this.editor && guidedWorkoutState.draft) { saveGuidedWorkoutDraft(); this.minimized = true; }
       this.visible = false;
     },
     minimize() { this.leavePage(); this.$router.push('/workouts'); },
-    close() { if (this.handingOff) { this.manualTransfer = null; this.handingOff = false; } this.openGeneration += 1; this.opening = false; if (guidedWorkoutState.editor === this.editor && guidedWorkoutState.draft) saveGuidedWorkoutDraft(); closeGuidedWorkoutEditor(this.editor); this.minimized = false; this.visible = false; this.editDialog = false; this.editWorkoutDialog = false; this.restDialog = false; this.$router.push('/workouts'); },
+    close() { if (this.handingOff) { this.manualTransfer = null; this.handingOff = false; } this.openGeneration += 1; this.opening = false; if (guidedWorkoutState.editor === this.editor && guidedWorkoutState.draft) saveGuidedWorkoutDraft(); closeGuidedWorkoutEditor(this.editor); this.minimized = false; this.visible = false; this.editDialog = false; this.workoutBeingEdited = null; this.restDialog = false; this.$router.push('/workouts'); },
     async discard() {
       const expected = this.discardPrompt;
       this.discardPrompt = null;

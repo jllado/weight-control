@@ -3,8 +3,8 @@
     <WorkoutSourcePicker idPrefix="workout-start" @overlay-change="starterSourceOverlays[$event.kind] = $event.visible" :modelValue="selectedWorkoutSource" :previousOptions="previousSourceOptions" :plannedOptions="plannedSourceOptions" :previousLoading="previousLoading" :plannedLoading="planLoading" :previousError="previousError" :plannedError="planError" @update:modelValue="chooseWorkoutSource" @retry="retryWorkoutSource" />
     <template #footer><div class="action-group"><Button :label="$t('Continue')" icon="pi pi-arrow-right" @click="continueStarter" /><Button :label="$t('Cancel')" class="p-button-secondary" @click="starterVisible = false" /></div></template>
   </Dialog>
-  <Dialog id="workout-form" appendTo="body" :header="planning ? $t('Planned workout') : $t('Workout')" v-model:visible="display_modal" :closeOnEscape="guided_edit && !saving && !phaseRemoval && !stretchingPicker && !editorOverlayOpen && !editorPictureOpen" :closable="guided_edit && !saving" @update:visible="!$event && guided_edit && close_modal()" :modal="true" :style="{width: 'min(960px, 96vw)'}">
-    <SaveFields :saving="saving">
+  <Dialog id="workout-form" appendTo="body" :header="planning ? $t('Planned workout') : $t('Workout')" v-model:visible="display_modal" :closeOnEscape="guided_edit && !handing_off && !saving && !groupRemoval && !stretchingPicker && !editorOverlayOpen && !editorPictureOpen" :closable="guided_edit && !handing_off && !saving" @update:visible="!$event && guided_edit && close_modal()" :modal="true" :style="{width: 'min(960px, 96vw)'}">
+    <SaveFields :saving="saving || handing_off">
     <WorkoutForecast v-if="newManualWorkout && !timerDraft && (workout_form.lines.length || workout_form.saunaSession)" :seconds="estimateSeconds" before>
       <Button :label="$t('Start guided workout')" icon="pi pi-play" :disabled="saving || !!timerState.draft || !!guidedWorkoutState.draft" @click="startGuided" />
     </WorkoutForecast>
@@ -97,18 +97,21 @@
               <i :class="collapsedExerciseGroups[group.collapseKey] ? 'pi pi-chevron-right' : 'pi pi-chevron-down'" class="workout-exercise-group-chevron" aria-hidden="true"></i>
             </button>
           </h3>
-          <CompactAction v-if="!planning && group.key === group.categoryKey && (group.count ?? group.lines.length)" :id="`workout-remove-phase-${group.key}`" icon="pi pi-trash" :aria-label="$t('Remove all from {0}', group.label)" :tooltip="$t('Remove all')" destructive @click="requestPhaseRemoval(group)" />
+          <CompactAction v-if="!planning && group.key === group.categoryKey && (group.count ?? group.lines.length)" :id="`workout-remove-${group.key}`" icon="pi pi-trash" :aria-label="$t('Remove all from {0}', group.label)" :tooltip="$t('Remove all')" destructive @click="requestGroupRemoval(group)" />
         </div>
         <div v-show="!collapsedExerciseGroups[group.collapseKey]" :id="`workout-exercise-group-${group.key}`" class="workout-exercise-group-lines">
           <template v-for="renderGroup in (group.parent ? group.children : [group])" :key="renderGroup.key">
             <component :is="group.parent ? 'section' : 'div'" class="workout-exercise-subgroup" :class="{'workout-exercise-subgroup--superset': renderGroup.categoryKey === null}" :aria-labelledby="group.parent ? `workout-exercise-group-${renderGroup.key}-heading` : undefined">
-              <h4 v-if="group.parent" :id="`workout-exercise-group-${renderGroup.key}-heading`" class="workout-exercise-subgroup-heading" :aria-label="renderGroup.label">
-                <button type="button" class="workout-exercise-subgroup-toggle p-link" :aria-expanded="!collapsedExerciseGroups[renderGroup.collapseKey]" :aria-controls="`workout-exercise-group-${renderGroup.key}`" :aria-label="`${collapsedExerciseGroups[renderGroup.collapseKey] ? 'Expand' : 'Collapse'} ${renderGroup.label}, ${renderGroup.lines.length} ${renderGroup.lines.length === 1 ? renderGroup.countSingular : renderGroup.countPlural}`" @click="toggleExerciseGroup(renderGroup.collapseKey)">
-                  <span class="workout-exercise-group-identity"><i :class="renderGroup.icon" class="workout-exercise-subgroup-icon" aria-hidden="true"></i><strong>{{ renderGroup.label }}</strong></span>
-                  <span class="workout-exercise-subgroup-count">{{ renderGroup.lines.length }}</span>
-                  <i :class="collapsedExerciseGroups[renderGroup.collapseKey] ? 'pi pi-chevron-right' : 'pi pi-chevron-down'" class="workout-exercise-group-chevron" aria-hidden="true"></i>
-                </button>
-              </h4>
+              <div v-if="group.parent" class="workout-subgroup-header">
+                <h4 :id="`workout-exercise-group-${renderGroup.key}-heading`" class="workout-exercise-subgroup-heading" :aria-label="renderGroup.label">
+                  <button type="button" class="workout-exercise-subgroup-toggle p-link" :aria-expanded="!collapsedExerciseGroups[renderGroup.collapseKey]" :aria-controls="`workout-exercise-group-${renderGroup.key}`" :aria-label="`${collapsedExerciseGroups[renderGroup.collapseKey] ? 'Expand' : 'Collapse'} ${renderGroup.label}, ${renderGroup.lines.length} ${renderGroup.lines.length === 1 ? renderGroup.countSingular : renderGroup.countPlural}`" @click="toggleExerciseGroup(renderGroup.collapseKey)">
+                    <span class="workout-exercise-group-identity"><i :class="renderGroup.icon" class="workout-exercise-subgroup-icon" aria-hidden="true"></i><strong>{{ renderGroup.label }}</strong></span>
+                    <span class="workout-exercise-subgroup-count">{{ renderGroup.lines.length }}</span>
+                    <i :class="collapsedExerciseGroups[renderGroup.collapseKey] ? 'pi pi-chevron-right' : 'pi pi-chevron-down'" class="workout-exercise-group-chevron" aria-hidden="true"></i>
+                  </button>
+                </h4>
+                <CompactAction v-if="guided_edit && renderGroup.categoryKey === null" :id="`workout-remove-${renderGroup.key}`" icon="pi pi-trash" :aria-label="$t('Remove superset')" destructive @click="requestGroupRemoval(renderGroup, group)" />
+              </div>
             <div v-show="!group.parent || !collapsedExerciseGroups[renderGroup.collapseKey]" :id="`workout-exercise-group-${renderGroup.key}`" class="workout-exercise-subgroup-lines">
       <div v-for="({line, lineIndex}, groupIndex) in renderGroup.lines" :key="line.localId" class="workout-line-card p-mb-4">
         <p v-if="line.supersetGroupId" class="superset-label"><i class="pi pi-link" aria-hidden="true"></i> {{ $t('Superset') }} <span>{{ supersetRoundCount(line.supersetGroupId) }} {{ supersetRoundCount(line.supersetGroupId) === 1 ? $t('round') : $t('rounds') }}</span><CompactAction icon="pi pi-arrow-up" :aria-label="$t('Move superset up')" :disabled="!canMoveSuperset(line.supersetGroupId, -1)" @click="moveSuperset(line.supersetGroupId, -1)" /><CompactAction icon="pi pi-arrow-down" :aria-label="$t('Move superset down')" :disabled="!canMoveSuperset(line.supersetGroupId, 1)" @click="moveSuperset(line.supersetGroupId, 1)" /><Button :label="$t('Ungroup')" class="p-button-text p-button-sm" @click="ungroup(line.supersetGroupId)" /></p>
@@ -279,11 +282,11 @@
       <Button icon="pi pi-plus" :label="$t('Add stretching')" class="p-button-outlined" @click="addLine(ExerciseType.STRETCHING)" />
       <Button icon="pi pi-plus" :label="$t('Add stretching set')" class="p-button-outlined" @click="openStretchingPicker" />
     </div>
-    <Dialog v-if="phaseRemoval" :visible="true" :header="$t('Remove all from {0}?', phaseRemoval.label)" appendTo="body" :modal="true" :style="{width: 'min(420px, 96vw)'}" @update:visible="closePhaseRemoval(false)">
-      <p>{{ $t('This removes') }} {{ phaseRemoval.ids.length }} {{ phaseRemoval.ids.length === 1 ? $t('exercise') : $t('exercises') }} {{ $t('from this workout, including completed sets.') }}</p>
+    <Dialog v-if="groupRemoval" :visible="true" :header="groupRemoval.heading" appendTo="body" :modal="true" :style="{width: 'min(420px, 96vw)'}" @update:visible="closeGroupRemoval(false)">
+      <p>{{ $t('This removes') }} {{ groupRemoval.ids.length }} {{ groupRemoval.ids.length === 1 ? $t('exercise') : $t('exercises') }} {{ $t('from this workout, including completed sets.') }}</p>
       <template #footer><div class="action-group">
-        <Button :label="$t('Remove all')" class="p-button-danger" @click="closePhaseRemoval(true)" />
-        <Button :label="$t('Cancel')" class="p-button-secondary" autofocus @click="closePhaseRemoval(false)" />
+        <Button :label="groupRemoval.action" class="p-button-danger" @click="closeGroupRemoval(true)" />
+        <Button :label="$t('Cancel')" class="p-button-secondary" autofocus @click="closeGroupRemoval(false)" />
       </div></template>
     </Dialog>
     <Dialog :header="$t('Add stretching set')" appendTo="body" v-model:visible="stretchingPicker" :modal="true" :style="{width: 'min(560px, 96vw)'}">
@@ -301,9 +304,11 @@
     </Dialog>
     </SaveFields>
     <template #footer>
-      <div class="action-group workout-editor-actions" :class="{'workout-editor-actions--handoff': timerDraft?.form.recordingKey}"><Button v-if="guided_edit" :label="$t('Apply')" icon="pi pi-check" :disabled="saving" @click="applyGuidedEdit" /><Button v-else :label="saving ? $t('Saving…') : $t('Save')" icon="pi pi-check" :loading="saving" :disabled="saving || returningToGuided || timerRunning" :aria-busy="saving" @click="saveWorkout" />
+      <p v-if="transfer_error" role="alert" class="error">{{ transfer_error }}</p>
+      <div class="action-group workout-editor-actions" :class="{'workout-editor-actions--guided': guided_edit, 'workout-editor-actions--handoff': timerDraft?.form.recordingKey}"><Button v-if="guided_edit" :label="$t('Apply')" icon="pi pi-check" :disabled="!guidedEditReady || handing_off || saving" @click="submitGuidedEdit(false)" /><Button v-else :label="saving ? $t('Saving…') : $t('Save')" icon="pi pi-check" :loading="saving" :disabled="saving || returningToGuided || timerRunning" :aria-busy="saving" @click="saveWorkout" />
+      <Button v-if="guided_edit" id="guided-continue-manually" :label="$t('Continue manually')" icon="pi pi-arrow-right" class="p-button-outlined" :disabled="!guidedEditReady || handing_off || saving" :loading="handing_off" :aria-busy="handing_off" @click="submitGuidedEdit(true)" />
       <Button v-if="timerDraft?.form.recordingKey" :label="$t('Return to guided mode')" icon="pi pi-play" class="p-button-outlined workout-editor-return-guided" :disabled="saving || returningToGuided" :loading="returningToGuided" @click="returnToGuided" />
-      <Button :label="timerDraft ? $t('Close') : $t('Cancel')" :disabled="saving || returningToGuided" icon="pi pi-times" @click="close_modal" class="p-button-secondary" />
+      <Button :label="timerDraft ? $t('Close') : $t('Cancel')" :disabled="saving || handing_off || returningToGuided" icon="pi pi-times" @click="close_modal" class="p-button-secondary" />
     </div></template>
   </Dialog>
 </template>
@@ -336,7 +341,7 @@ let nextLocalId = 1;
 export default {
   name: "WorkoutEditor",
   components: {ExercisePicture, WorkoutForecast, WorkoutPhaseTimers, SaunaRoundsEditor, WorkoutSourcePicker},
-  emits: ["onSave", "onClose", "onApply", "onTransfer", "onTransferFailed"],
+  emits: ["onSave", "onClose", "onApply", "onContinueManually", "onTransfer", "onTransferFailed"],
   props: {
     show: Boolean,
     initial_date: Date,
@@ -347,6 +352,8 @@ export default {
     guided_edit: Boolean,
     guided_review: Boolean,
     guided_transfer: Object,
+    handing_off: Boolean,
+    transfer_error: String,
   },
   data() {
     return {
@@ -381,7 +388,7 @@ export default {
       selectedStretchingSet: null,
       exercises: [],
       exercise_records: {},
-      display_modal: this.show && (this.planning || !!this.workout || this.resume_timer || !!this.guided_transfer),
+      display_modal: this.show && (this.planning || !!this.workout || this.resume_timer),
       starterVisible: this.show && !this.planning && !this.workout && !this.resume_timer && !this.guided_transfer,
       showEditorAfterStarter: false,
       starterTrigger: null,
@@ -398,6 +405,7 @@ export default {
       planError: '',
       saving: false,
       returningToGuided: false,
+      guidedEditReady: false,
       selected_preload_workout_id: null,
       preload_workouts: [],
       active_plan: null,
@@ -413,7 +421,7 @@ export default {
       workout_form: buildEmptyWorkoutForm(this.initial_date),
       workout_errors: {},
       selectedSupersetIds: [],
-      phaseRemoval: null,
+      groupRemoval: null,
       guidedWorkoutState
     };
   },
@@ -511,7 +519,7 @@ export default {
         ...trainingGroups.filter(group => !group.lines.length)
       ];
       const supersetGroups = trainingChildren.filter(group => group.categoryKey === null);
-      if (supersetGroups.length > 1) supersetGroups.forEach((group, index) => { group.label = `Superset ${index + 1}`; });
+      if (supersetGroups.length > 1) supersetGroups.forEach((group, index) => { group.label = i18nText('Superset {0}', index + 1); });
       const parent = {
         key: 'TRAINING_PARENT', collapseKey: 'TRAINING_PARENT', categoryKey: 'TRAINING_PARENT', label: i18nText('Training'), icon: 'pi pi-bolt',
         countSingular: 'exercise', countPlural: 'exercises', primary: true, parent: true, children: trainingChildren,
@@ -704,13 +712,13 @@ export default {
       return line.segments.slice(0, segmentIndex).reduce((total, segment) => total + this.toDurationSeconds(segment), 0);
     },
     async load_form() {
-      this.phaseRemoval = null;
+      this.groupRemoval = null;
       const generation = ++this.formGeneration;
       this.selectedWorkoutSource = null;
       this.starterSourceOverlays = {previous: false, planned: false};
       this.showEditorAfterStarter = false;
       this.starterVisible = this.newManualWorkout;
-      this.display_modal = !this.newManualWorkout;
+      this.display_modal = !this.newManualWorkout && !this.guided_transfer;
       if (this.newManualWorkout) this.starterTrigger = document.activeElement;
       this.collapsedExerciseGroups = {
         [ExerciseType.WARM_UP]: true,
@@ -753,6 +761,7 @@ export default {
           return;
         }
         this.loadExerciseRecordContext();
+        this.display_modal = true;
         this.$emit('onTransfer');
         return;
       }
@@ -780,6 +789,7 @@ export default {
         this.legacyTiming = this.workout.warmUpMinutes != null && this.workout.cardioMinutes == null;
         this.workout_form = this.formFromWorkout(this.workout, this.workout.workoutDate, this.workout.note || '', this.workout.id);
         this.loadExerciseRecordContext();
+        this.guidedEditReady = this.guided_edit;
         if (this.planning) await this.loadPlanningPreloads();
         return;
       }
@@ -861,7 +871,7 @@ export default {
         error: null
       }));
     },
-    retireForm() { this.formGeneration += 1; this.preloadsGeneration += 1; this.phaseRemoval = null; },
+    retireForm() { this.formGeneration += 1; this.preloadsGeneration += 1; this.groupRemoval = null; },
     continueStarter() { this.showEditorAfterStarter = true; this.starterVisible = false; },
     starterHidden() {
       if (!this.show) return;
@@ -998,23 +1008,27 @@ export default {
         this.$nextTick(() => document.getElementById(`workout-line-${added[0].localId}`).scrollIntoView({behavior: 'smooth', block: 'center'}));
       }
     },
-    requestPhaseRemoval(group) {
-      const ids = this.exerciseGroups.filter(phase => phase.categoryKey === group.categoryKey)
-          .flatMap(phase => phase.parent ? phase.children.flatMap(child => child.lines) : phase.lines)
-          .map(({line}) => line.localId);
-      this.phaseRemoval = {key: group.key, label: group.label, ids};
+    requestGroupRemoval(group, phase = group) {
+      const superset = group.categoryKey === null;
+      const members = superset ? group.lines : this.exerciseGroups.filter(candidate => candidate.categoryKey === group.categoryKey)
+          .flatMap(candidate => candidate.parent ? candidate.children.flatMap(child => child.lines) : candidate.lines);
+      this.groupRemoval = {
+        key: group.key, phaseKey: phase.key, ids: members.map(({line}) => line.localId),
+        heading: i18nText(superset ? 'Remove {0}?' : 'Remove all from {0}?', group.label),
+        action: i18nText(superset ? 'Remove superset' : 'Remove all')
+      };
     },
-    async closePhaseRemoval(remove) {
-      const {key, ids} = this.phaseRemoval;
+    async closeGroupRemoval(remove) {
+      const {key, phaseKey, ids} = this.groupRemoval;
       if (remove) {
         const removed = new Set(ids);
         this.workout_form.lines = this.workout_form.lines.filter(line => !removed.has(line.localId));
         this.selectedSupersetIds = this.selectedSupersetIds.filter(id => !removed.has(id));
       }
-      this.phaseRemoval = null;
+      this.groupRemoval = null;
       await this.$nextTick();
-      const trigger = document.getElementById(`workout-remove-phase-${key}`);
-      const toggle = document.getElementById(`workout-phase-toggle-${key}`);
+      const trigger = document.getElementById(`workout-remove-${key}`);
+      const toggle = document.getElementById(`workout-phase-toggle-${phaseKey}`);
       (trigger || toggle || document.querySelector('#workout-form .workout-exercise-group-toggle'))?.focus();
     },
     removeLine(index) {
@@ -1101,16 +1115,19 @@ export default {
     },
     moveSegment(line, index, delta) {
       const members = line.supersetGroupId ? this.workout_form.lines.filter(member => member.supersetGroupId === line.supersetGroupId) : [line];
-      members.forEach(member => {
-        const next = index + delta;
-        [member.segments[index], member.segments[next]] = [member.segments[next], member.segments[index]];
+      const next = index + delta;
+      members.forEach(({segments}) => {
+        if (Math.max(index, next) < segments.length) [segments[index], segments[next]] = [segments[next], segments[index]];
       });
     },
     removeSegment(line, index) {
       if (line.supersetGroupId) this.workout_form.lines.filter(member => member.supersetGroupId === line.supersetGroupId).forEach(member => member.segments.splice(index, 1));
       else line.segments.splice(index, 1);
     },
-    supersetRoundCount(groupId) { return this.workout_form.lines.find(line => line.supersetGroupId === groupId).segments.length; },
+    supersetRoundCount(groupId) {
+      const members = this.workout_form.lines.filter(line => line.supersetGroupId === groupId);
+      return Math.max(...members.map(line => line.segments.length));
+    },
     groupSelectedAsSuperset() {
       const lines = this.selectedSupersetLines;
       if (lines.length < 2 || !this.selectedSupersetIsContiguous || !this.selectedSupersetCountsMatch) return;
@@ -1210,7 +1227,16 @@ export default {
       document.getElementById(error.dataset.errorTarget).focus({preventScroll: true});
       error.scrollIntoView({behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center'});
     },
-    validateWorkoutForm(summary = i18nText('Workout not saved')) {
+    retainsGuidedSuperset(groupId, members) {
+      const original = this.workout.lines.filter(line => line.supersetGroupId === groupId);
+      return original.length === members.length && members.every(member => {
+        const line = original.find(candidate => candidate.guidedLineKey === member.guidedLineKey);
+        if (!line || line.exerciseId !== member.exerciseId || line.segments.length !== member.segments.length) return false;
+        const segmentKeys = new Set(line.segments.map(set => set.guidedSegmentKey));
+        return member.segments.every(set => segmentKeys.has(set.guidedSegmentKey));
+      });
+    },
+    validateWorkoutForm(summary = i18nText('Workout not saved'), continueManually = false) {
       const errors = {};
       if (!this.planning && this.validateTiming) {
         if (this.workout_form.breakdown && this.durationPhases.some(phase => !Number.isInteger(this.workout_form[phase.key]) || this.workout_form[phase.key] < 0)) {
@@ -1262,10 +1288,13 @@ export default {
           segment.error = this.validateSegment(line, segment);
         }
       }
-      for (const line of this.workout_form.lines) {
-        if (line.supersetGroupId) {
-          const members = this.workout_form.lines.filter(member => member.supersetGroupId === line.supersetGroupId);
-          if ((this.guided_edit && !this.guided_review || this.workout_form.plannedTargets == null) && (members.length < 2 || members.some(member => member.segments.length !== members[0].segments.length))) {
+      if (this.guided_edit && !this.guided_review || this.workout_form.plannedTargets == null) {
+        const groupIds = new Set(this.workout_form.lines.map(line => line.supersetGroupId).filter(Boolean));
+        for (const groupId of groupIds) {
+          const members = this.workout_form.lines.filter(line => line.supersetGroupId === groupId);
+          if (members.length >= 2 && members.every(line => line.segments.length === members[0].segments.length)) continue;
+          if (continueManually && this.retainsGuidedSuperset(groupId, members)) continue;
+          for (const line of members) {
             line.error = i18nText('Superset exercises need the same number of sets or intervals');
             line.errorField = null;
           }
@@ -1395,11 +1424,11 @@ export default {
         this.saving = false;
       }
     },
-    applyGuidedEdit() {
-      if (!this.validateWorkoutForm(i18nText('Workout not applied'))) return;
+    submitGuidedEdit(continueManually) {
+      if (!this.validateWorkoutForm(i18nText('Workout not applied'), continueManually)) return;
       const form = {...this.workout_form, estimatedSecondsPerSetByLine: this.catalogSetEstimates(this.workout_form.lines), timing: this.reviewTimingChanged ? this.buildWorkoutTiming() : null};
-      this.$emit('onApply', JSON.parse(JSON.stringify(form)));
-      this.close_modal();
+      this.$emit(continueManually ? 'onContinueManually' : 'onApply', JSON.parse(JSON.stringify(form)));
+      if (!continueManually) this.close_modal();
     },
     close_modal() {
       this.retireForm();
@@ -1473,7 +1502,8 @@ function buildEmptyWorkoutForm(initialDate) {
 .workout-exercise-option > span { overflow-wrap: anywhere; }
 
 .workout-exercise-group { display: block; margin-bottom: 1.5rem; }
-.workout-phase-header { display: flex; align-items: center; gap: .5rem; margin-bottom: .75rem; }
+.workout-phase-header, .workout-subgroup-header { display: flex; align-items: center; gap: .5rem; }
+.workout-phase-header { margin-bottom: .75rem; }
 .workout-exercise-group-heading { flex: 1; min-width: 0; margin: 0; font-size: 1rem; }
 .workout-exercise-group-toggle {
   display: flex;
@@ -1502,7 +1532,7 @@ function buildEmptyWorkoutForm(initialDate) {
 .workout-exercise-group--primary .workout-exercise-group-count { color: #075985; border: 1px solid #7dd3fc; background: white; }
 .workout-exercise-group-lines > :last-child { margin-bottom: 0 !important; }
 .workout-exercise-subgroup { margin: .25rem 0 .75rem; }
-.workout-exercise-subgroup-heading { margin: 0; font-size: .95rem; }
+.workout-exercise-subgroup-heading { flex: 1; min-width: 0; margin: 0; font-size: .95rem; }
 .workout-exercise-subgroup-toggle { display: flex; align-items: center; gap: .65rem; width: 100%; min-width: 0; padding: .45rem .6rem; color: #374151; text-align: left; border: 1px solid #e5e7eb; border-radius: 6px; background: #f8fafc; }
 .workout-exercise-subgroup-toggle:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
 .workout-exercise-subgroup-icon { display: grid; flex: 0 0 1.6rem; width: 1.6rem; height: 1.6rem; place-items: center; color: #4b5563; border-radius: 50%; background: #e5e7eb; }
@@ -1566,6 +1596,9 @@ function buildEmptyWorkoutForm(initialDate) {
   width: 100%;
   resize: vertical;
 }
+.workout-editor-actions--guided { display: flex; flex-wrap: wrap; }
+.workout-editor-actions--guided > .p-button { flex: 1 1 max-content; min-width: min-content; max-width: 100%; }
+.workout-editor-actions--guided :deep(.p-button-label) { overflow-wrap: normal; }
 .workout-add-line-actions {
   align-items: stretch;
   grid-template-columns: minmax(0, 1fr);

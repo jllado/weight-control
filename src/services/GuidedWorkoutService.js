@@ -520,10 +520,11 @@ function reconcileGuidedEdit(draft, form, now) {
 
 export function saveGuidedWorkoutDraft() { persist(); }
 
-export function prepareManualWorkoutTransfer(source, now = Date.now()) {
+export function prepareManualWorkoutTransfer(source, form, now = Date.now()) {
     const draft = JSON.parse(JSON.stringify(source));
-    ensureGuidedDraftIdentity(draft);
-    finishGuidedPreparation(draft, now);
+    reconcileGuidedEdit(draft, form, now);
+    const sourceSteps = guidedWorkoutSteps(source.workout);
+    if (!sourceSteps[source.currentStep]) draft.reviewing = source.reviewing ?? !sourceSteps.length;
     if (draft.preparation) setPreparationPaused(draft.preparation, true, now);
     const runningPhase = draft.timer?.runningPhase;
     const exerciseTimer = draft.exerciseTimer;
