@@ -146,6 +146,14 @@ Every new DAILY and WEEKLY reflection save carries `warningReview` with today's 
 
 Dashboard → current warnings combines the active overnight heart-rate reasons in one card. It uses recorded sleep dates, the latest 30 prior valid readings for a rolling median, effective-dated personal alert thresholds, and two 14-day means against the preceding 30-day mean. The warning and Overall progress replay owner-owned positive readings after app or Coach sleep changes. Settings holds the accepted threshold. Overall progress compares elevated/assessable nights across the two 30-day periods, counting overlaps once and preserving both fractions when evidence is sparse.
 
+### Recent dashboard trends
+
+The dashboard compares the last seven calendar days with earlier observations in the selected 30 days. It estimates a slope from the median of pairwise changes divided by the actual elapsed days. Four supporting dates can flag a possible turn. A full week can confirm one. A repeated shift to a new level shows the observed difference in the original unit. Gaps stay missing, and isolated spikes and inconsistent movement yield no clear direction. Period totals, averages and goal assessments keep their own meaning.
+
+Overall progress combines assessable movements using the existing metric weights and a fixed 100-point denominator. The displayed change uses a −2 to +2 scale and requires at least half the total metric weight. Two independent metrics must support a turn before the aggregate reports one. Open Details for the preceding 30-day comparison.
+
+For saturated fat, each date uses its effective percentage and its recorded calories to calculate a gram limit. A completed day with complete coverage can establish either outcome. A partial food total can establish an excess when it already exceeds the applicable limit.
+
 ### Dashboard entry warnings
 
 The Calories tab and day-completion button must use the same `is_calorie_entry_missing()` method; any meal recorded for the selected date, including a zero-calorie meal or snack, clears the calorie warning.

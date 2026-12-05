@@ -38,7 +38,7 @@ export default class Sleep {
         this.remSleepDuration = source.remSleepDuration;
         this.lightSleepDuration = source.lightSleepDuration;
         this.awakeTime = source.awakeTime;
-        this.averageHeartRate = this.round(source.averageHeartRate);
+        this.averageHeartRate = source.averageHeartRate == null ? null : this.round(source.averageHeartRate);
         this.averageHrv = source.averageHrv;
     }
 

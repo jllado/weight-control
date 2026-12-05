@@ -604,6 +604,7 @@ async function mockRoutineReminderHome(page, initialRoutines, {requiresLogin = f
         if (path === '/api/auth/google') {
             return route.fulfill({contentType: 'application/json', body: JSON.stringify({email: 'jllado@gmail.com', displayName: 'Jordi', authenticated: true})});
         }
+        if (path === '/api/meals/saturated-fat-limits') return route.fulfill({json: [{effectiveFrom: null, percent: 10}]});
         if (path === '/api/meals/rating-preferences') return route.fulfill({json: defaultMealPreferences});
         if (path === '/api/nutrition/targets') return route.fulfill({json: nutrientTargetsForDate(new URL(request.url()).searchParams.get('asOf'))});
         if (path === '/api/profile') {
@@ -872,6 +873,7 @@ async function mockAuthenticatedDashboard(page, selectedDate = dashboard.anchorD
         if (path === '/api/profile') {
             return route.fulfill({contentType: 'application/json', body: JSON.stringify(profileResponse)});
         }
+        if (path === '/api/meals/saturated-fat-limits') return route.fulfill({json: [{effectiveFrom: null, percent: 10}]});
         if (path === '/api/meals/rating-preferences') {
             if (request.method() === 'PUT') mealPreferences = request.postDataJSON();
             return route.fulfill({json: mealPreferences});
@@ -2971,6 +2973,99 @@ test('dashboard distinguishes insufficient overall progress data from a stable r
         await expect(progress.getByText('Not enough data')).toHaveCount(0);
     }
 });
+
+async function checkHistoricalHomeTrends(page) {
+    await page.clock.setFixedTime(new Date('2026-09-10T12:00:00Z'));
+    await page.setViewportSize({width: 390, height: 844});
+    const coachCutoffs = [];
+    page.on('request', request => {
+        const url = new URL(request.url());
+        if (url.pathname === '/api/dashboard/coach-metrics') coachCutoffs.push(url.searchParams.get('selectedDate'));
+    });
+    const cutoff = '2026-08-27';
+    const history = sleepHistory('2026-09-04', 35).reverse();
+    // August 21 is the turning point. After the selected date every series changes in the opposite direction.
+    const dated = read => history.map(({date}, i) => ({date, value: read(i)}));
+    const steps = (previous, recent, future) => dated(i => i < 20 ? previous : i <= 26 ? recent : future);
+    const routines = dated(i => i > 26 ? 20 : 80 - Math.min(20, i) + 2 * Math.max(0, i - 20));
+    const fat = dated(i => i > 26 ? 35 : 30 + 0.1 * Math.min(i, 20) - 0.5 * Math.max(0, i - 20));
+    const workoutTotals = {workoutCount: 0, totalDurationSeconds: 0, totalDistanceKm: 0, totalCalories: 0, strengthVolumeKg: 0};
+    const week = (startDate, endDate) => ({startDate, endDate, workouts: [], reflections: [], totals: workoutTotals});
+    await mockAuthenticatedDashboard(page, cutoff, {
+        initialSleeps: history.map((night, i) => ({...night, totalSleepDuration: (i < 20 ? 6 : i <= 26 ? 7 : 5) * 3600})).reverse(),
+        backPainEpisodes: history.map(({date}, i) => ({id: i + 1, date, period: 'MORNING', region: 'LOWER', side: 'LEFT',
+            severity: i < 20 ? 'SEVERE' : i <= 26 ? 'MILD' : 'EXTREME'})),
+        coachMetricsResponse: {
+            selectedWeek: week('2026-08-22', '2026-08-28'), selectedWeekToDate: week('2026-08-22', cutoff),
+            previousWeek: week('2026-08-15', '2026-08-21'), previousWeekToDate: week('2026-08-15', '2026-08-20'),
+            planProgressTrend: {latestScore: 7, previousScore: 7, currentThirtyDayAverage: 5, previousThirtyDayAverage: 4, observations: steps(4, 7, 1)},
+            reflections: [], workouts: [], weeklyWorkouts: []
+        },
+        overallProgressResponse: {
+            currentStart: '2026-07-29', currentEnd: cutoff, previousStart: '2026-06-29', previousEnd: '2026-07-28',
+            status: 'SLIGHTLY_DECLINING', score: -0.53,
+            contributions: [{metric: 'Body fat', weight: 20, change: -1, included: true, normalizedContribution: -1, explanation: ''}],
+            recentMetrics: [
+                {metric: 'Routine completion', weight: 30, unit: 5, favorableDirection: 1, relative: false, series: [routines]},
+                {metric: 'Body fat', weight: 20, unit: 1, favorableDirection: -1, relative: false, series: [fat]}
+            ],
+            routineCategoryDays: {weight: steps(40, 60, 0), bloodPressure: [], flexibility: [], mind: []}
+        }
+    });
+    const moods = steps(2, 4, 1).map((day, i) => ({...day, id: i + 1, period: 'MORNING', note: null}));
+    await page.route('**/api/moods', route => route.fulfill({json: moods}));
+    const nutritionRows = steps(2000, 1800, 2600).map(({date, value}) => ({date, calories: value, completed: true, nutrients: {}}));
+    await page.route('**/api/nutrition/daily-summaries?*', route => {
+        const {searchParams} = new URL(route.request().url());
+        return route.fulfill({json: nutritionRows.filter(row => row.date >= searchParams.get('from') && row.date <= searchParams.get('to'))});
+    });
+    await openSpaRoute(page, '/');
+
+    const overall = page.getByRole('region', {name: 'Overall progress', exact: true});
+    await expect(overall.getByText('Upturn')).toBeVisible();
+    await expect(overall.locator('.overall-recent-score')).toHaveText('+1.00 pts');
+    await expect(overall).toContainText('50% coverage');
+    const overview = page.getByRole('region', {name: 'Progress overview', exact: true});
+    for (const width of [1280, 390]) {
+        await page.setViewportSize({width, height: 860});
+        await overview.screenshot({path: test.info().outputPath(`recent-progress-${width}.png`)});
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    }
+    const details = page.getByRole('region', {name: 'Progress overview', exact: true}).locator('details');
+    await details.locator('summary').click();
+    await expect(details).toContainText('30-day comparison · Slightly declining · -0.53');
+
+    const tabs = page.locator('.home-panels-tabs');
+    const panel = tabs.locator('.p-tabview-panel:visible');
+    const openTab = name => tabs.getByRole('tab', {name}).click();
+    const trend = label => panel.getByText(label, {exact: true}).locator('+ div').locator('.recent-trend');
+    await openTab(/^Status$/);
+    await expect(trend('Trend Status:')).toContainText('Upturn · +14 pp/week');
+    await expect(trend('Trend Weight:')).toContainText('Higher level · +20 pp');
+    await openTab(/^Mood/);
+    await expect(trend('Trend Mood:')).toContainText('Higher level · +2 points');
+    await openTab(/^Sleep/);
+    await expect(trend('Trend Total Sleep:')).toContainText('Higher level · +60 min');
+    await openTab(/^Nutrition/);
+    await expect(trend('Trend Calories:')).toContainText('Lower level · -200 kcal');
+    await openTab(/^Coach$/);
+    await expect(panel.locator('.recent-trend')).toContainText('Higher level · +3 points');
+    expect([...new Set(coachCutoffs)]).toEqual([cutoff]);
+    await openTab(/^Back$/);
+    await expect(trend('Trend Back:')).toContainText('Lower level · -2 points');
+    await expect(trend('Trend Back:')).toHaveClass(/favorable/);
+    await expect(panel.getByText('Trend Back:', {exact: true}).locator('+ div')).toContainText('to 2026-08-27');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+}
+
+for (const timezoneId of ['UTC', 'America/Los_Angeles']) {
+    test.describe(`Historical Home trends in ${timezoneId}`, () => {
+        test.use({timezoneId});
+        test('Home recent trends use the selected historical date across progress, routines, mood, sleep, nutrition, Coach and back pain', async ({page}) => {
+            await checkHistoricalHomeTrends(page);
+        });
+    });
+}
 
 test('total bedtime includes awake time on dashboard and history', async ({page}) => {
     const [sleep] = sleepHistory(dashboard.anchorDate);
@@ -15040,8 +15135,8 @@ for (const scenario of [
         const date = '2026-08-12';
         await mockAuthenticatedDashboard(page, date, {dashboardResponse: {...dashboard, anchorDate: date,
             dailyStatus: dashboardDailyStatus(date), lastCompletedDashboardDate: date}});
-        await page.route('**/api/meals/rating-preferences', route => route.fulfill(scenario.preferencesUnavailable
-            ? {status: 503, json: {message: 'Preferences unavailable'}} : {json: {...defaultMealPreferences, saturatedFatEnergyPercent: 8}}));
+        await page.route('**/api/meals/saturated-fat-limits?*', route => route.fulfill(scenario.preferencesUnavailable
+            ? {status: 503, json: {message: 'Preferences unavailable'}} : {json: [{effectiveFrom: null, percent: 8}]}));
         const day = (date, saturatedFatGrams, calories, nutrients = {}) => ({date, calories, completed: true,
             nutrients: {saturatedFatGrams, totalFoods: 1, saturatedFatCoverage: {foodsWithValues: 1, estimatedFoods: 0},
                 mealsWithoutFoods: 0, unitemizedSaturatedFatEstimates: [], ...nutrients}});

@@ -8,6 +8,7 @@ import com.jllado.weightcontrol.api.dto.MealDtos.CoachMealDishRequest;
 import com.jllado.weightcontrol.api.dto.MealDtos.CoachMealRequest;
 import com.jllado.weightcontrol.api.dto.MealDtos.MealDishRequest;
 import com.jllado.weightcontrol.api.dto.MealDtos.MealRequest;
+import com.jllado.weightcontrol.api.dto.MealRatingDtos.SaturatedFatLimit;
 import com.jllado.weightcontrol.domain.MealSource;
 import com.jllado.weightcontrol.domain.MealType;
 import com.jllado.weightcontrol.domain.User;
@@ -78,6 +79,28 @@ class MealServicePersistenceTest {
 
     @Autowired
     private org.springframework.transaction.PlatformTransactionManager transactionManager;
+
+    @Test
+    void saturatedFatLimitsUseOnlyTheOwnersSettingsThroughTheSelectedDay() {
+        var owner = new User();
+        owner.setEmail("saturated-fat-limits@example.com");
+        var other = new User();
+        other.setEmail("other-saturated-fat-limits@example.com");
+        userRepository.saveAll(List.of(owner, other));
+        var selected = LocalDate.of(2026, 8, 12);
+        var insert = """
+            INSERT INTO meal_rating_preferences (user_id, effective_date, main_meals, main_meal_limit_percent,
+                minimum_meal_gap_minutes, minimum_bedtime_gap_minutes, saturated_fat_energy_percent)
+            VALUES (?, ?, 'LUNCH', 65, 90, 60, ?)
+            """;
+        jdbc.update(insert, owner.getId(), selected.minusDays(4), 9);
+        jdbc.update(insert, owner.getId(), selected, 8);
+        jdbc.update(insert, owner.getId(), selected.plusDays(1), 7);
+        jdbc.update(insert, other.getId(), selected.minusDays(1), 5);
+
+        assertEquals(List.of(new SaturatedFatLimit(selected, 8), new SaturatedFatLimit(selected.minusDays(4), 9),
+            new SaturatedFatLimit(null, 10)), ratingPreferences.saturatedFatLimits(owner, selected));
+    }
 
     @Test
     void loadsHistoricalDishesInBatches() {

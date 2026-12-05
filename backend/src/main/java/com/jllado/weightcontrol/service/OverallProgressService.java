@@ -1,7 +1,9 @@
 package com.jllado.weightcontrol.service;
 
 import com.jllado.weightcontrol.api.dto.OverallProgressDtos.MetricContribution;
+import com.jllado.weightcontrol.api.dto.OverallProgressDtos.Observation;
 import com.jllado.weightcontrol.api.dto.OverallProgressDtos.OverallProgressResponse;
+import com.jllado.weightcontrol.api.dto.OverallProgressDtos.RecentMetric;
 import com.jllado.weightcontrol.domain.*;
 import com.jllado.weightcontrol.repository.*;
 import com.jllado.weightcontrol.util.DateTimes;
@@ -11,16 +13,20 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.*;
 import java.util.function.Function;
+import java.util.function.ToDoubleFunction;
+import java.util.function.ToIntFunction;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.springframework.stereotype.Service;
 
 @Service
 @Transactional
 public class OverallProgressService {
     private static final List<MetricSpec> SPECS = List.of(
-        new MetricSpec("Routine completion", 30, 5), new MetricSpec("Body fat", 20, 1),
-        new MetricSpec("Blood pressure", 15, 1), new MetricSpec("Sleep quality", 10, 1),
-        new MetricSpec("Muscle mass", 10, .5), new MetricSpec("Workout performance", 10, 10),
-        new MetricSpec("Overnight heart rate", 5, 10)
+        new MetricSpec("Routine completion", 30, 5, 1), new MetricSpec("Body fat", 20, 1, -1),
+        new MetricSpec("Blood pressure", 15, 1, -1), new MetricSpec("Sleep quality", 10, 1, 1),
+        new MetricSpec("Muscle mass", 10, .5, 1), new MetricSpec("Workout performance", 10, 10, 1),
+        new MetricSpec("Overnight heart rate", 5, 10, -1)
     );
 
     private static final MetricResult INSUFFICIENT = new MetricResult(null, "Not enough observations in both comparison periods.");
@@ -55,7 +61,8 @@ public class OverallProgressService {
         add(contributions, SPECS.get(2), pressureChange(current.pressures, previous.pressures));
         add(contributions, SPECS.get(3), sleepChange(current.sleeps, previous.sleeps));
         add(contributions, SPECS.get(4), measurementChange(current.weights, previous.weights, Weight::getMuscle, false));
-        add(contributions, SPECS.get(5), workoutChange(current.workouts, previous.workouts));
+        var recentWorkouts = workoutSeries(current.workouts);
+        add(contributions, SPECS.get(5), workoutChange(recentWorkouts, workoutSeries(previous.workouts)));
         var heartRate = heartRateService.analysis(user, end);
         add(contributions, SPECS.get(6), heartRateChange(heartRate.fraction(currentStart, end), heartRate.fraction(previousStart, previousEnd)));
         BigDecimal totalWeight = contributions.stream().filter(MetricContribution::included).map(MetricContribution::weight).reduce(BigDecimal.ZERO, BigDecimal::add);
@@ -63,7 +70,65 @@ public class OverallProgressService {
             .map(c -> c.normalizedContribution().multiply(c.weight())).reduce(BigDecimal.ZERO, BigDecimal::add)
             .divide(totalWeight, 4, RoundingMode.HALF_UP);
         String status = classify(score);
-        return new OverallProgressResponse(status, score, currentStart, end, previousStart, previousEnd, List.copyOf(contributions));
+        var recentMetrics = recentMetrics(current, previous.sleeps, recentWorkouts, heartRate, currentStart, end);
+        var categories = Map.of(
+            "weight", routineDays(current.statuses, DailyStatus::getTotalWeightRoutines, DailyStatus::getWeightPercentage),
+            "bloodPressure", routineDays(current.statuses, DailyStatus::getTotalBloodPressureRoutines, DailyStatus::getBloodPressurePercentage),
+            "flexibility", routineDays(current.statuses, DailyStatus::getTotalFlexibilityRoutines, DailyStatus::getFlexibilityPercentage),
+            "mind", routineDays(current.statuses, DailyStatus::getTotalMindRoutines, DailyStatus::getMindPercentage)
+        );
+        return new OverallProgressResponse(status, score, currentStart, end, previousStart, previousEnd, List.copyOf(contributions), recentMetrics, categories);
+    }
+
+    private List<RecentMetric> recentMetrics(Window current, List<Sleep> previousSleeps,
+        Map<String, Map<LocalDate, Double>> workouts, OvernightHeartRateAnalysis.Result heartRate, LocalDate start, LocalDate end) {
+        var weights = byDay(current.weights, weight -> DateTimes.toLocalDate(weight.getMeasuredAt()));
+        var pressures = byDay(current.pressures, pressure -> DateTimes.toLocalDate(pressure.getMeasuredAt()));
+        var workoutDays = workouts.values().stream().map(series -> series.entrySet().stream()
+            .sorted(Map.Entry.comparingByKey()).map(entry -> new Observation(entry.getKey(), entry.getValue())).toList()).toList();
+        var assessedNights = new ArrayList<Observation>();
+        start.datesUntil(end.plusDays(1)).forEach(date -> {
+            var night = heartRate.fraction(date, date);
+            if (night.assessable() > 0) assessedNights.add(new Observation(date, night.elevated() * 100));
+        });
+        return List.of(
+            SPECS.get(0).daily(routineDays(current.statuses, DailyStatus::getTotalRoutines, DailyStatus::getRoutinesPercentage)),
+            SPECS.get(1).daily(observations(weights, day -> average(day, Weight::getFatPercentage))),
+            SPECS.get(2).daily(observations(pressures, this::pressureStage)),
+            SPECS.get(3).daily(sleepDays(previousSleeps, current.sleeps, start)),
+            SPECS.get(4).daily(observations(weights, day -> average(day, Weight::getMuscle))),
+            SPECS.get(5).recent(workoutDays, true),
+            SPECS.get(6).daily(assessedNights)
+        );
+    }
+
+    private List<Observation> routineDays(List<DailyStatus> statuses, ToIntFunction<DailyStatus> scheduled,
+                                          Function<DailyStatus, BigDecimal> percentage) {
+        return statuses.stream().filter(day -> scheduled.applyAsInt(day) > 0)
+            .map(day -> new Observation(day.getStatusDate(), percentage.apply(day).doubleValue())).toList();
+    }
+
+    private static <T> NavigableMap<LocalDate, List<T>> byDay(List<T> records, Function<T, LocalDate> date) {
+        return records.stream().collect(Collectors.groupingBy(date, TreeMap::new, Collectors.toList()));
+    }
+
+    private static <T> List<Observation> observations(Map<LocalDate, List<T>> days, ToDoubleFunction<List<T>> value) {
+        return days.entrySet().stream().map(entry -> new Observation(entry.getKey(), value.applyAsDouble(entry.getValue()))).toList();
+    }
+
+    private List<Observation> sleepDays(List<Sleep> previous, List<Sleep> current, LocalDate start) {
+        var days = byDay(SleepStatusCalculator.completeSleeps(Stream.concat(previous.stream(), current.stream()).toList()), Sleep::getSleepDate);
+        var observations = new ArrayList<Observation>();
+        days.tailMap(start, true).forEach((date, night) -> {
+            var week = days.subMap(date.minusDays(6), true, date, true);
+            // Duration and efficiency belong to this night. The regularity criterion requires seven distinct nights.
+            if (week.size() == 7) {
+                var sleeps = week.values().stream().flatMap(List::stream).toList();
+                int score = SleepStatusCalculator.durationAndEfficiencyScore(night) + SleepStatusCalculator.regularityScore(sleeps);
+                observations.add(new Observation(date, score));
+            }
+        });
+        return observations;
     }
 
     static String classify(BigDecimal score) {
@@ -138,8 +203,7 @@ public class OverallProgressService {
         return new MetricResult(change, fractions + " A smaller share improves the score.");
     }
 
-    private MetricResult workoutChange(List<Workout> current, List<Workout> previous) {
-        Map<String, Map<LocalDate, Double>> a = workoutSeries(current), b = workoutSeries(previous);
+    private MetricResult workoutChange(Map<String, Map<LocalDate, Double>> a, Map<String, Map<LocalDate, Double>> b) {
         List<Double> changes = a.entrySet().stream().filter(e -> b.containsKey(e.getKey()))
             .filter(e -> e.getValue().size() >= 2 && b.get(e.getKey()).size() >= 2)
             .map(e -> {
@@ -182,6 +246,11 @@ public class OverallProgressService {
     private double round(double n) { return Math.round(n * 10) / 10d; }
 
     private record Window(List<DailyStatus> statuses, List<Weight> weights, List<BloodPressure> pressures, List<Sleep> sleeps, List<Workout> workouts) {}
-    private record MetricSpec(String name, int weight, double unit) {}
+    private record MetricSpec(String name, int weight, double unit, int favorableDirection) {
+        RecentMetric daily(List<Observation> days) { return recent(List.of(days), false); }
+        RecentMetric recent(List<List<Observation>> series, boolean relative) {
+            return new RecentMetric(name, weight, unit, favorableDirection, relative, series);
+        }
+    }
     private record MetricResult(Double change, String explanation) {}
 }

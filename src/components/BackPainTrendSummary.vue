@@ -6,6 +6,7 @@
         <span class="trend-average">{{ number(row.current.average) }}<template v-if="row.current.average !== null"> / 4</template></span>
         <span class="trend-change" :class="changeClass(row.delta)" aria-hidden="true">{{ delta(row.delta) }}</span>
         <span class="sr-only">{{ description(row) }}</span>
+        <RecentTrend :observations="row.observations" :date="trends.end" unit="points" :polarity="-1" />
       </div>
     </div>
   </section>
@@ -15,8 +16,10 @@
 import {t as i18nText} from '../i18n/language.js';
 
 import {buildBackPainTrends, backPainTrendNumber, backPainTrendDelta} from '../model/BackPainTrends';
+import RecentTrend from './RecentTrend.vue';
 
 export default {
+  components: {RecentTrend},
   props: {episodes: {type: Array, required: true}, date: {type: [String, Date], required: true}},
   computed: {
     trends() { return buildBackPainTrends(this.episodes, this.date); }
