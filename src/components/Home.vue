@@ -1691,19 +1691,15 @@ export default {
       await nextTick();
     }
     await dashboard_load;
-    if (deepLink) {
-      this.state.loading = false;
-      await nextTick();
-    }
+    if (!this.$el.isConnected) return;
+    this.state.loading = false;
+    await nextTick();
     if (deepLink) await this.open_dashboard_deep_link();
+    if (!this.$el.isConnected) return;
     this.fasting_duration_timer = setInterval(() => {
       this.fasting_duration_now = new Date();
     }, 60000);
     Promise.all([4, 6, 7].map(index => this.load_dashboard_tab(index))).catch(error => this.handle_error(error));
-    if (!deepLink) {
-      this.state.loading = false;
-      await nextTick();
-    }
     this.observe_charts();
     await this.record_decision_outcome_shortcut();
   },
@@ -1720,15 +1716,16 @@ export default {
     action_date() { return madrid_date(this.daily_status.date); },
     async open_dashboard_deep_link() {
       const deepLink = dashboardDeepLink(this.$route.query);
-      if (!deepLink) return;
+      if (!deepLink || !this.$el.isConnected) return;
       this.active_dashboard_tab = deepLink.index;
-      if (deepLink.date && this.daily_status.date !== deepLink.date) {
+      const dateChanged = Boolean(deepLink.date && this.reflection_date_key !== deepLink.date);
+      if (dateChanged) {
         await this.load_status(deepLink.date);
-        await this.load_dashboard_tab(deepLink.index, true);
-      } else {
-        await this.load_dashboard_tab(deepLink.index);
+        if (!this.$el.isConnected) return;
       }
+      await this.load_dashboard_tab(deepLink.index, dateChanged);
       await nextTick();
+      if (!this.$el.isConnected) return;
       const panel = this.$refs.home.querySelectorAll('.home-panels-tabs > .p-tabview-panels > .p-tabview-panel')[deepLink.index];
       const heading = deepLink.metric
           ? [...panel.querySelectorAll('.table-header strong')].find(element => element.textContent.trim() === dashboardMetrics[deepLink.metric])
@@ -3005,7 +3002,8 @@ export default {
       }
     },
     async load_status(selectedDate) {
-      this.apply_dashboard(await dashboardService.get(selectedDate));
+      const dashboard = await dashboardService.get(selectedDate);
+      if (this.$el.isConnected) this.apply_dashboard(dashboard);
     },
     async load_reflection_advice() {
       this.reflection_overview = await reflectionService.getOverview();
