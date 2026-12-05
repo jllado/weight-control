@@ -58,7 +58,8 @@ class CoachMealPreparationTest {
         var stale = new Recipe("Milk recipe", BigDecimal.ONE,
             List.of(new IngredientTotal("Removed flakes", BigDecimal.TEN, null)));
         assertThatThrownBy(() -> service.prepare(owner, draft(List.of(), List.of(stale)), key))
-            .isInstanceOf(BadRequestException.class).hasMessageContaining("Removed flakes");
+            .isInstanceOf(BadRequestException.class).hasMessageContaining("Removed flakes")
+            .hasMessageContaining("draft.foods").hasMessageContaining("once").hasMessageContaining("retry");
     }
 
     @Test void fillsOnlyMissingRecipeEvidenceFromAlignedOwnedCatalogAndRequiresUnsupportedGaps() {
@@ -72,7 +73,9 @@ class CoachMealPreparationTest {
         when(recipes.findByUserAndNormalizedName(owner, "breakfast")).thenReturn(Optional.of(recipe));
         var source = new Recipe("Breakfast", BigDecimal.ONE, List.of());
         assertThatThrownBy(() -> service.prepare(owner, draft(List.of(), List.of(source)), key))
-            .isInstanceOf(BadRequestException.class).hasMessageContaining("Flakes").hasMessageContaining("salt");
+            .isInstanceOf(BadRequestException.class).hasMessageContaining("Flakes").hasMessageContaining("saltGrams")
+            .hasMessageContaining("100 GRAM").hasMessageContaining("saltSource").hasMessageContaining("saltEstimated")
+            .hasMessageContaining("ingredientTotals").hasMessageContaining("retry");
         var matching = new CatalogFood();
         setFood(matching, "Flakes", "100", DishUnit.GRAM);
         matching.setReferenceSaltGrams(new BigDecimal("1.25"));
@@ -90,6 +93,84 @@ class CoachMealPreparationTest {
         matching.setDeleted(true);
         assertThatThrownBy(() -> service.prepare(owner, draft(List.of(Food.catalog("Flakes", BigDecimal.ONE)), List.of()), key))
             .isInstanceOf(BadRequestException.class).hasMessageContaining("Flakes");
+    }
+
+    @Test void standaloneCatalogFoodKeepsKnownValuesAndSourcesAndFillsOnlyItsReferenceGaps() {
+        var beans = new CatalogFood();
+        setFood(beans, "White beans", "100", DishUnit.GRAM);
+        beans.setReferenceOmega3Milligrams(null);
+        beans.setReferenceFiberGrams(null);
+        when(catalog.findByUserAndNormalizedName(owner, "white beans")).thenReturn(Optional.of(beans));
+
+        ObjectNode input = json.valueToTree(Food.from(beans));
+        input.put("catalogName", "White beans").put("quantity", 575);
+        input.put("nutrientSource", "Comparable cooked beans").put("nutrientsEstimated", true)
+            .put("saltSource", "Unused salt estimate").put("saltEstimated", true)
+            .put("fiberSource", "Cooked bean fiber data").put("fiberEstimated", true);
+        ((ObjectNode) input.get("reference")).put("calories", 150).put("saltGrams", 2)
+            .put("omega3Milligrams", 4).put("fiberGrams", 5);
+
+        var result = service.prepare(owner, draft(List.of(json.convertValue(input, Food.class)), List.of()), key);
+        var dish = result.dishes().getFirst();
+        assertThat(dish.reference().calories()).isEqualTo(101);
+        assertThat(result.calories()).isEqualTo(581);
+        assertThat(dish.reference().saltGrams()).isEqualByComparingTo("1");
+        assertThat(dish.saltGrams()).isEqualByComparingTo("5.75");
+        assertThat(dish.saltSource()).isEqualTo("Fixture salt");
+        assertThat(dish.saltEstimated()).isFalse();
+        assertThat(dish.reference().omega3Milligrams()).isEqualByComparingTo("4");
+        assertThat(dish.omega3Milligrams()).isEqualByComparingTo("23");
+        assertThat(dish.nutrientSource().split("; ")).containsExactly("Fixture label", "Comparable cooked beans");
+        assertThat(dish.nutrientsEstimated()).isTrue();
+        assertThat(dish.fiberGrams()).isEqualByComparingTo("28.75");
+        assertThat(dish.fiberSource()).isEqualTo("Cooked bean fiber data");
+        assertThat(dish.fiberEstimated()).isTrue();
+        assertThat(beans.getReferenceOmega3Milligrams()).isNull();
+        assertThat(beans.getReferenceFiberGrams()).isNull();
+        assertThat(beans.getReferenceCalories()).isEqualTo(101);
+    }
+
+    @Test void standaloneCatalogFoodRequiresCompatibleIdentityUnitsAndReferenceBasis() {
+        var beans = new CatalogFood();
+        setFood(beans, "White beans", "100", DishUnit.GRAM);
+        beans.setReferenceOmega3Milligrams(null);
+        when(catalog.findByUserAndNormalizedName(owner, "white beans")).thenReturn(Optional.of(beans));
+        ObjectNode input = json.valueToTree(Food.from(beans));
+        input.put("catalogName", "White beans").put("quantity", 575).put("name", "Lentils");
+        ((ObjectNode) input.get("reference")).put("omega3Milligrams", 4);
+        assertThatThrownBy(() -> service.prepare(owner, draft(List.of(json.convertValue(input, Food.class)), List.of()), key))
+            .isInstanceOf(BadRequestException.class).hasMessageContaining("White beans");
+
+        input.put("name", "White beans").put("unit", "MILLILITRE");
+        assertThatThrownBy(() -> service.prepare(owner, draft(List.of(json.convertValue(input, Food.class)), List.of()), key))
+            .isInstanceOf(BadRequestException.class).hasMessageContaining("GRAM");
+        input.put("unit", "GRAM");
+        ((ObjectNode) input.get("reference")).put("quantity", 575);
+        assertThatThrownBy(() -> service.prepare(owner, draft(List.of(json.convertValue(input, Food.class)), List.of()), key))
+            .isInstanceOf(BadRequestException.class).hasMessageContaining("100").hasMessageContaining("reference");
+    }
+
+    @Test void preservesAnExplicitFruitClassificationForTheConsumedCatalogFood() {
+        var pear = new CatalogFood();
+        setFood(pear, "Pear", "100", DishUnit.GRAM);
+        when(catalog.findByUserAndNormalizedName(owner, "pear")).thenReturn(Optional.of(pear));
+        ObjectNode input = json.valueToTree(Food.from(pear));
+        input.put("fruit", true);
+        var meal = service.prepare(owner, draft(List.of(json.convertValue(input, Food.class)), List.of()), key);
+        assertThat(meal.dishes().getFirst().fruit()).isTrue();
+        assertThat(pear.isFruit()).isFalse();
+    }
+
+    @Test void conflictingEstimateCannotSupplyProvenanceForADifferentSavedValue() {
+        var beans = new CatalogFood();
+        setFood(beans, "White beans", "100", DishUnit.GRAM);
+        beans.setFiberSource(null);
+        when(catalog.findByUserAndNormalizedName(owner, "white beans")).thenReturn(Optional.of(beans));
+        ObjectNode input = json.valueToTree(Food.from(beans));
+        input.put("quantity", 575).put("fiberSource", "Estimate for a different fiber value");
+        ((ObjectNode) input.get("reference")).put("fiberGrams", 8);
+        assertThatThrownBy(() -> service.prepare(owner, draft(List.of(json.convertValue(input, Food.class)), List.of()), key))
+            .isInstanceOf(BadRequestException.class).hasMessageContaining("fiberSource").hasMessageContaining("fiberGrams");
     }
 
     @Test void rejectsFutureDateAndEmptyRoster() {

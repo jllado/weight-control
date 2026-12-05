@@ -6,9 +6,13 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.jllado.weightcontrol.api.dto.MealDtos.CoachMealRequest;
+import com.jllado.weightcontrol.api.dto.MealDtos.MealDishRequest;
+import com.jllado.weightcontrol.api.dto.MealDtos.MealDishResponse;
 import com.jllado.weightcontrol.api.dto.MealPreparationDtos.Draft;
+import com.jllado.weightcontrol.api.dto.MealPreparationDtos.Food;
 import com.jllado.weightcontrol.api.dto.MealPreparationDtos.PendingPreviewMatch;
 import com.jllado.weightcontrol.domain.CoachMealDraft;
+import com.jllado.weightcontrol.domain.MealSource;
 import com.jllado.weightcontrol.domain.MealType;
 import com.jllado.weightcontrol.domain.User;
 import com.jllado.weightcontrol.repository.CoachMealDraftRepository;
@@ -50,6 +54,7 @@ class CoachMealPreviewPersistenceTest {
     @Autowired CoachMealDraftRepository drafts;
     @Autowired CoachMealCreateService creates;
     @Autowired MealService meals;
+    @Autowired CatalogFoodService catalog;
     @Autowired UserRepository users;
     @Autowired ObjectMapper mapper;
     @Autowired JdbcTemplate jdbc;
@@ -83,6 +88,71 @@ class CoachMealPreviewPersistenceTest {
         assertThat(count("coach_meal_drafts", owner)).isZero();
         assertThrows(NotFoundException.class, () -> previews.confirm(owner, preview.previewId(), true));
         assertThat(count("meals", owner)).isZero();
+    }
+
+    @Test void preparesConfirmsAndReadsBackTheEightFoodDinnerWithOneCatalogConflict() throws Exception {
+        var owner = user();
+        var base = (ObjectNode) mapper.valueToTree(draft().foods().getFirst());
+        var beans = dinnerFood(base, "White beans with vegetables", 575, "GRAM", 575, 437);
+        var catalogEntry = beans.deepCopy();
+        var catalogReference = (ObjectNode) catalogEntry.get("reference");
+        catalogReference.remove(List.of("epaDhaMilligrams", "alaMilligrams"));
+        catalogEntry.setAll(catalogReference);
+        catalogEntry.remove(List.of("epaDhaSource", "epaDhaEstimated", "alaSource", "alaEstimated", "catalogName", "addToCatalog"));
+        catalog.create(owner, mapper.treeToValue(catalogEntry, MealDishRequest.class));
+        var original = catalog.findAll(owner).getFirst();
+
+        ((ObjectNode) beans.get("reference")).put("calories", 460).put("epaDhaMilligrams", 0).put("alaMilligrams", 300);
+        beans.put("nutrientSource", "Estimated beans").put("nutrientsEstimated", true)
+            .put("epaDhaSource", "Synthetic plant-based estimate").put("epaDhaEstimated", true)
+            .put("alaSource", "Comparable cooked beans").put("alaEstimated", true);
+        var foods = List.of(
+            dinnerFood(base, "Small pear", 1, "UNIT", 1, 45).put("fruit", true),
+            dinnerFood(base, "Plum", 1, "UNIT", 1, 30).put("fruit", true),
+            dinnerFood(base, "Chicken nuggets", 5, "UNIT", 1, 50), beans,
+            dinnerFood(base, "Skimmed milk with vitamin D", 250, "MILLILITRE", 100, 34),
+            dinnerFood(base, "BIG protein powder", 15, "GRAM", 100, 413),
+            dinnerFood(base, "Mixed nuts", 7, "GRAM", 100, 657),
+            dinnerFood(base, "Sugar-free wholegrain flakes", 60, "GRAM", 100, 380));
+        var date = LocalDate.of(2020, 12, 4);
+        var time = LocalTime.of(18, 30);
+        var request = new Draft(date, MealType.DINNER, time, MealSource.MANUAL, 30, null,
+            foods.stream().map(food -> mapper.convertValue(food, Food.class)).toList(),
+            List.of(), List.of("Bean fatty-acid subtypes are estimates."));
+
+        var preview = previews.prepare(owner, request);
+        assertThat(preview.estimatedCalories()).isEqualTo(1183);
+        assertThat(preview.catalogAdditions()).isEmpty();
+        assertThat(count("meals", owner)).isZero();
+        assertThat(previews.confirm(owner, preview.previewId(), true).created()).isTrue();
+        assertThat(previews.confirm(owner, preview.previewId(), true).created()).isFalse();
+        var readback = creates.findByRequestKey(owner, date, date, preview.previewId());
+        assertThat(readback).hasSize(1);
+        var saved = readback.getFirst();
+        assertThat(saved.mealTime()).isEqualTo(time);
+        assertThat(saved.calories()).isEqualTo(1183);
+        assertThat(saved.dishes()).extracting(MealDishResponse::name)
+            .containsExactlyElementsOf(foods.stream().map(food -> food.get("name").asText()).toList());
+        assertThat(saved.dishes()).extracting(food -> food.quantity().stripTrailingZeros().toPlainString())
+            .containsExactly("1", "1", "5", "575", "250", "15", "7", "60");
+        var savedBeans = saved.dishes().get(3);
+        assertThat(savedBeans.calories()).isEqualTo(437);
+        assertThat(savedBeans.nutrientSource()).isEqualTo(original.nutrientSource());
+        assertThat(savedBeans.nutrientsEstimated()).isFalse();
+        assertThat(savedBeans.epaDhaMilligrams()).isZero();
+        assertThat(savedBeans.epaDhaEstimated()).isTrue();
+        assertThat(savedBeans.alaMilligrams()).isEqualByComparingTo("300");
+        assertThat(savedBeans.alaEstimated()).isTrue();
+        assertThat(savedBeans.alaSource()).isEqualTo("Comparable cooked beans");
+        assertThat(catalog.findAll(owner)).containsExactly(original);
+        assertThat(count("meals", owner)).isOne();
+        assertThat(count("coach_meal_create_receipts", owner)).isOne();
+    }
+
+    private ObjectNode dinnerFood(ObjectNode base, String name, int quantity, String unit, int referenceQuantity, int calories) {
+        var food = base.deepCopy().put("name", name).put("quantity", quantity).put("unit", unit).put("addToCatalog", false);
+        ((ObjectNode) food.get("reference")).put("quantity", referenceQuantity).put("calories", calories);
+        return food;
     }
 
     @Test void recoveryReturnsOnlyTheOwnersExactFrozenPreviewUntilConfirmation() throws Exception {

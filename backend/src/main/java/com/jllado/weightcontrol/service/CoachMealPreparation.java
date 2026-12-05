@@ -33,6 +33,9 @@ public class CoachMealPreparation {
         new Nutrients("saltSource", "saltEstimated", "saltGrams"),
         new Nutrients("saturatedFatSource", "saturatedFatEstimated", "saturatedFatGrams"));
 
+    private static final String RECIPE_SUBSTITUTION = "For a substitution, remove the affected recipe from draft.recipes, "
+        + "list all its actually eaten foods and portions once in draft.foods, and retry automatically using the user's details.";
+
     private final DishRecipeRepository recipes;
     private final CatalogFoodRepository catalog;
     private final MealRepository meals;
@@ -60,14 +63,16 @@ public class CoachMealPreparation {
             var name = food.catalogName() != null ? food.catalogName() : food.name();
             if (name == null || name.isBlank()) throw new BadRequestException("Supply a food name or catalogName");
             if (recipeNames.contains(normalized(name))) {
-                throw problem(name, "already belongs to the selected recipe; use ingredientTotals for the total across all servings");
+                throw problem(name, "already belongs to the selected recipe. Put its total across servings in ingredientTotals "
+                    + "and remove the duplicate food. " + RECIPE_SUBSTITUTION);
             }
             if (food.quantity() == null) throw problem(name, "quantity is required");
             var saved = lookup(user, name).orElse(null);
             if (food.catalogName() != null && saved == null) throw problem(name, "catalog food is no longer available");
-            if (saved != null && (Boolean.TRUE.equals(food.addToCatalog())
-                || (food.name() != null && !normalized(food.name()).equals(normalized(saved.getName()))))) {
-                throw problem(name, "use the existing catalog food with no catalog addition");
+            if (saved != null) {
+                if (food.name() != null && !normalized(food.name()).equals(normalized(saved.getName())))
+                    throw problem(name, "catalogName must identify the food eaten. Use its own matching catalog entry or supply the actual food independently in draft.foods and retry.");
+                if (Boolean.TRUE.equals(food.addToCatalog())) throw problem(name, "use the existing catalog food with no catalog addition");
             }
             dishes.add(portion(saved == null ? name.trim() : saved.getName(), food.quantity(), saved, food, List.of()));
         }
@@ -87,14 +92,16 @@ public class CoachMealPreparation {
 
     private void expand(User user, Recipe selection, List<CoachMealDishRequest> output) {
         var recipe = recipes.findByUserAndNormalizedName(user, normalized(selection.name()))
-            .orElseThrow(() -> problem(selection.name(), "saved recipe is no longer available"));
+            .orElseThrow(() -> problem(selection.name(), "saved recipe is no longer available. Remove this recipe, "
+                + "list the known foods and portions once in draft.foods, and retry automatically."));
         var totals = new LinkedHashMap<String, IngredientTotal>();
         for (var override : selection.ingredientTotals()) {
             String name = normalized(override.ingredientName());
             if (override.quantity() == null && override.nutrition() == null) throw problem(name, "supply an ingredient total or missing nutrition");
             if (totals.putIfAbsent(name, override) != null) throw problem(name, "specify just one total across all servings");
             long matches = recipe.getIngredients().stream().filter(i -> normalized(i.getName()).equals(name)).count();
-            if (matches != 1) throw problem(override.ingredientName(), "ingredientTotal must match one existing ingredient in " + selection.name());
+            if (matches != 1) throw problem(override.ingredientName(),
+                "ingredientTotal must match one existing ingredient in " + selection.name() + ". " + RECIPE_SUBSTITUTION);
         }
         for (var ingredient : recipe.getIngredients()) {
             var override = totals.get(normalized(ingredient.getName()));
@@ -135,7 +142,7 @@ public class CoachMealPreparation {
         var name = ingredient.getName();
         if ((patch.name() != null && !normalized(patch.name()).equals(normalized(name)))
             || (patch.catalogName() != null && !normalized(patch.catalogName()).equals(normalized(name)))) {
-            throw problem(name, "ingredient patch names a different food");
+            throw problem(name, "ingredient patch names a different food. " + RECIPE_SUBSTITUTION);
         }
         if (patch.quantity() != null && patch.quantity().compareTo(total) != 0)
             throw problem(name, "ingredient quantity must match the total across all selected servings");
@@ -191,8 +198,10 @@ public class CoachMealPreparation {
         var old = data(saved == null ? null : Food.from(saved));
         var patch = data(supplied);
         var unit = saved == null ? supplied.unit() : saved.getUnit();
-        if (unit == null || (supplied != null && supplied.unit() != null && unit != supplied.unit())) {
-            throw problem(name, "supply the matching reference unit");
+        if (unit == null) throw problem(name, "supply the food's reference unit");
+        if (supplied != null && supplied.unit() != null && unit != supplied.unit()) {
+            throw problem(name, "use the saved unit " + unit + " for both the eaten quantity and reference. "
+                + (saved instanceof RecipeIngredient ? RECIPE_SUBSTITUTION : "Retry with the portions expressed in that unit."));
         }
         Boolean fruit = supplied != null && supplied.fruit() != null ? supplied.fruit() : saved == null ? null : Boolean.valueOf(saved.isFruit());
         if (fruit == null) throw problem(name, "fruit classification is required");
@@ -200,10 +209,22 @@ public class CoachMealPreparation {
         dish.put("name", name).put("quantity", quantity).put("unit", unit.name()).put("fruit", fruit)
             .put("addToCatalog", supplied != null && Boolean.TRUE.equals(supplied.addToCatalog()));
         var reference = dish.putObject("reference");
-        var refQuantity = authoritative(name, "quantity", old.path("reference"), patch.path("reference"));
+        var savedQuantity = saved == null ? null : saved.getReferenceQuantity();
+        var suppliedQuantity = supplied != null && supplied.reference() != null ? supplied.reference().quantity() : null;
+        if (savedQuantity != null && suppliedQuantity != null && savedQuantity.compareTo(suppliedQuantity) != 0)
+            throw problem(name, "use the saved reference quantity of " + savedQuantity + " " + unit
+                + " for missing nutrient values. Keep the eaten quantity in quantity and retry automatically.");
+        var refQuantity = savedQuantity != null ? savedQuantity : suppliedQuantity;
         if (refQuantity == null || refQuantity.signum() <= 0) throw problem(name, "positive reference quantity is required");
         reference.put("quantity", refQuantity);
-        for (var group : GROUPS) completeGroup(name, group, old, patch, evidence, reference, dish);
+        var missing = new LinkedHashSet<String>();
+        for (var group : GROUPS) completeGroup(name, group, old, patch, evidence, reference, dish, saved instanceof CatalogFood, missing);
+        if (!missing.isEmpty()) {
+            var destination = saved instanceof RecipeIngredient ? "the matching ingredientTotals entry's nutrition" : "this draft.foods entry";
+            throw problem(name, "missing " + String.join(", ", missing) + " for " + refQuantity.toPlainString() + " " + unit
+                + ". Fill only the missing fields in " + destination + " using supported values or sourced, labeled estimates for that reference,"
+                + " then retry automatically with the user's existing foods and portions.");
+        }
         valid(mapper.convertValue(reference, DishReference.class), name + " reference");
         for (var group : GROUPS) {
             for (var field : group.fields()) {
@@ -223,21 +244,26 @@ public class CoachMealPreparation {
     }
 
     private static void completeGroup(String name, Nutrients group, ObjectNode old, ObjectNode patch, List<ObjectNode> evidence,
-        ObjectNode reference, ObjectNode dish) {
+        ObjectNode reference, ObjectNode dish, boolean catalogFood, Set<String> missing) {
         var knownRef = old.path("reference");
         var suppliedRef = patch.path("reference");
         var savedSource = text(old, group.source());
         var savedFlag = flag(old, group.estimated());
         var suppliedSource = text(patch, group.source());
         var suppliedFlag = flag(patch, group.estimated());
-        if (savedFlag != null && suppliedFlag != null && !savedFlag.equals(suppliedFlag) && group.fields().stream().allMatch(knownRef::hasNonNull))
+        boolean differentFlag = savedFlag != null && suppliedFlag != null && !savedFlag.equals(suppliedFlag);
+        if (!catalogFood && differentFlag && group.fields().stream().allMatch(knownRef::hasNonNull))
             throw problem(name, "saved " + group.estimated() + " flag changed");
 
         var sources = new LinkedHashSet<String>();
         boolean estimated = false;
         for (var field : group.fields()) {
             boolean hasSavedValue = knownRef.hasNonNull(field);
-            var value = authoritative(name, field, knownRef, suppliedRef);
+            var suppliedValue = suppliedRef.hasNonNull(field) ? suppliedRef.get(field).decimalValue() : null;
+            var value = hasSavedValue ? knownRef.get(field).decimalValue() : suppliedValue;
+            boolean differentValue = hasSavedValue && suppliedValue != null && value.compareTo(suppliedValue) != 0;
+            if (differentValue && !catalogFood)
+                throw problem(name, "saved reference " + field + " changed. Omit known values from the ingredient's nutrition and retry. " + RECIPE_SUBSTITUTION);
             String source = hasSavedValue ? savedSource : null;
             Boolean estimate = hasSavedValue ? savedFlag : null;
             if (source == null || estimate == null) {
@@ -249,14 +275,18 @@ public class CoachMealPreparation {
                     if (source == null) source = text(row, group.source());
                     if (estimate == null) estimate = flag(row, group.estimated());
                 } else {
-                    if (estimate != null && suppliedFlag != null && !estimate.equals(suppliedFlag))
-                        throw problem(name, "saved " + group.estimated() + " flag changed");
-                    if (source == null) source = suppliedSource;
-                    if (estimate == null) estimate = suppliedFlag;
+                    boolean incompatibleFlag = hasSavedValue && differentFlag;
+                    if (incompatibleFlag && !catalogFood) throw problem(name, "saved " + group.estimated() + " flag changed");
+                    if (!incompatibleFlag && !differentValue) {
+                        if (source == null) source = suppliedSource;
+                        if (estimate == null) estimate = suppliedFlag;
+                    }
                 }
             }
-            if (value == null) throw problem(name, "missing " + field + " for its reference portion");
-            if (source == null || estimate == null) throw problem(name, "supply " + group.source() + " and " + group.estimated() + " for " + field);
+            if (value == null) missing.add("reference." + field);
+            if (source == null) missing.add(group.source() + " for " + field);
+            if (estimate == null) missing.add(group.estimated() + " for " + field);
+            if (value == null || source == null || estimate == null) continue;
             putAmount(name, reference, field, value);
             sources.add(source);
             estimated |= estimate;
@@ -264,12 +294,6 @@ public class CoachMealPreparation {
         dish.put(group.source(), String.join("; ", sources)).put(group.estimated(), estimated);
     }
 
-    private static BigDecimal authoritative(String name, String field, JsonNode known, JsonNode supplied) {
-        var saved = known.hasNonNull(field) ? known.get(field).decimalValue() : null;
-        var next = supplied.hasNonNull(field) ? supplied.get(field).decimalValue() : null;
-        if (saved != null && next != null && saved.compareTo(next) != 0) throw problem(name, "saved reference " + field + " changed");
-        return saved == null ? next : saved;
-    }
     private static BigDecimal scaled(JsonNode reference, String field, BigDecimal quantity) {
         return reference.get(field).decimalValue().multiply(quantity).divide(reference.get("quantity").decimalValue(),
             field.equals("calories") ? 0 : 2, RoundingMode.HALF_UP);
