@@ -140,16 +140,15 @@
           <span class="error">{{ exercise_errors.name }}</span>
         </div>
         <div class="p-field p-mb-4">
-          <label for="exercise-mode" class="p-d-block p-mb-2">{{ $t('Mode') }}</label>
+          <label id="exercise-mode-label" for="exercise-mode" class="p-d-block p-mb-2">{{ $t('Mode') }}</label>
           <InputText v-if="exercise_form.exerciseType === ExerciseType.STRETCHING" id="exercise-mode" value="Time or breaths" readonly />
-          <Dropdown v-else inputId="exercise-mode" v-model="exercise_form.trackingMode" :options="tracking_mode_options" optionLabel="label" optionValue="value" />
+          <Dropdown v-else aria-labelledby="exercise-mode-label" inputId="exercise-mode" v-model="exercise_form.trackingMode" :options="tracking_mode_options" optionLabel="label" optionValue="value" />
           <span class="error">{{ exercise_errors.trackingMode }}</span>
         </div>
-        <div class="p-field p-mb-4">
-          <label for="exercise-estimated-seconds" class="p-d-block p-mb-2">{{ $t('Estimated time per set/interval (seconds)') }}</label>
-          <InputNumber :locale="$displayLocale()" inputId="exercise-estimated-seconds" v-model="exercise_form.estimatedSecondsPerSet" :useGrouping="false" :maxFractionDigits="2" :inputProps="{'aria-describedby': 'exercise-estimated-seconds-help exercise-estimated-seconds-error', 'aria-invalid': !!exercise_errors.estimatedSecondsPerSet}" />
-          <small id="exercise-estimated-seconds-help" class="p-d-block p-mt-2">{{ $t('Optional override. Automatic estimates use planned duration, 3 seconds per repetition, or 45 seconds otherwise. Rough active time only, excluding rest. Clear to use automatic estimates; changes apply to new guided workouts.') }}</small>
-          <span id="exercise-estimated-seconds-error" class="error" role="alert">{{ exercise_errors.estimatedSecondsPerSet }}</span>
+        <div v-if="exercise_form.trackingMode !== ExerciseTrackingMode.CARDIO" class="p-field p-mb-4">
+          <label id="exercise-estimated-seconds-label" for="exercise-estimated-seconds" class="p-d-block p-mb-2">{{ $t('Estimated time per set') }}</label>
+          <Dropdown inputId="exercise-estimated-seconds" aria-labelledby="exercise-estimated-seconds-label" v-model="exercise_form.estimatedSecondsPerSet" :options="estimateOptions" optionLabel="label" optionValue="value" :placeholder="estimateOptions[0].label" :inputProps="{'aria-describedby': 'exercise-estimated-seconds-help'}" />
+          <small id="exercise-estimated-seconds-help" class="p-d-block p-mt-2">{{ $t('Used to forecast active time in new workouts. Timed holds count down for the duration you enter.') }}</small>
         </div>
         <div v-if="exercise_form.exerciseType === ExerciseType.TRAINING && exercise_form.trackingMode && exercise_form.trackingMode !== ExerciseTrackingMode.CARDIO" class="p-field p-mb-4">
           <label id="exercise-primary-muscle-groups-label" for="exercise-primary-muscle-groups" class="p-d-block p-mb-2">{{ $t('Primary muscle groups') }}</label>
@@ -201,7 +200,7 @@ import StretchingSetList from './StretchingSetList.vue';
 import workoutService from '../services/WorkoutService';
 import exerciseService from '../services/WorkoutExerciseService';
 import WorkoutForm from "@/components/WorkoutForm.vue";
-import WorkoutExercise, { ExerciseTrackingMode, ExerciseType, exerciseTypeLabel, trackingModeLabel, primaryMuscleGroupOptions } from "@/model/WorkoutExercise";
+import WorkoutExercise, { ExerciseTrackingMode, ExerciseType, exerciseTypeLabel, trackingModeLabel, primaryMuscleGroupOptions, defaultSetEstimateSeconds, setEstimatePresets } from "@/model/WorkoutExercise";
 import WorkoutRecordBadges from "@/components/WorkoutRecordBadges.vue";
 import WorkoutAssessment from './WorkoutAssessment.vue';
 
@@ -260,6 +259,11 @@ export default {
   },
   beforeUnmount() { this.diary_media.removeEventListener('change', this.updateDiaryLayout); window.removeEventListener('timed-workout-saved', this.refreshTimedWorkout); this.clearPictureDraft(); },
   computed: {
+    estimateOptions() {
+      const duration = seconds => this.formatDuration(seconds).replace(/^0/, '');
+      const defaultTime = duration(defaultSetEstimateSeconds(this.exercise_form.exerciseType));
+      return [{label: i18nText('Default ({0})', defaultTime), value: null}, ...setEstimatePresets.map(value => ({label: duration(value), value}))];
+    },
     strengthExercises() {
       return this.exercises.filter(exercise => exercise.exerciseType === ExerciseType.TRAINING && exercise.trackingMode !== ExerciseTrackingMode.CARDIO);
     },
@@ -416,6 +420,7 @@ export default {
     editExercise(exercise) {
       this.clearPictureDraft();
       this.exercise_form = new WorkoutExercise(exercise).toObject();
+      if (!setEstimatePresets.includes(this.exercise_form.estimatedSecondsPerSet)) this.exercise_form.estimatedSecondsPerSet = null;
       this.exercise_form.primaryMuscleGroups = this.exercise_form.muscleGroups.filter(item => item.role === 'PRIMARY').map(item => item.muscleGroup);
       this.exercise_form.secondaryMuscleGroups = this.exercise_form.muscleGroups.filter(item => item.role === 'SECONDARY').map(item => item.muscleGroup);
       this.exercise_errors = {};
@@ -433,9 +438,8 @@ export default {
       if (!this.exercise_form.description.trim()) {
         errors.description = i18nText('Description is required');
       }
-      if (this.exercise_form.estimatedSecondsPerSet !== null && (!Number.isInteger(this.exercise_form.estimatedSecondsPerSet) || this.exercise_form.estimatedSecondsPerSet <= 0 || this.exercise_form.estimatedSecondsPerSet > 2147483647)) errors.estimatedSecondsPerSet = i18nText('Enter a positive whole number of seconds or leave it blank');
       this.exercise_errors = errors;
-      const invalidField = [['name', 'exercise-name'], ['trackingMode', 'exercise-mode'], ['estimatedSecondsPerSet', 'exercise-estimated-seconds'], ['primaryMuscleGroups', 'exercise-primary-muscle-groups'], ['description', 'exercise-description']].find(([key]) => errors[key]);
+      const invalidField = [['name', 'exercise-name'], ['trackingMode', 'exercise-mode'], ['primaryMuscleGroups', 'exercise-primary-muscle-groups'], ['description', 'exercise-description']].find(([key]) => errors[key]);
       if (invalidField) this.$nextTick(() => {
         const input = document.getElementById(invalidField[1]);
         input.focus();

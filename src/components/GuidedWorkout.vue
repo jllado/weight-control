@@ -22,7 +22,7 @@ import {formatForecastDuration, formatMadridWorkoutEnd, madridWallDate} from '@/
 import WorkoutEditor from './WorkoutEditor.vue';
 import {userState} from '@/state';
 import workoutService from '@/services/WorkoutService';
-import {guidedWorkoutState, guidedPhaseKey, guidedWorkoutSteps, unfinishedGuidedSteps, guidedWorkoutProgressLabel, guidedWorkoutExerciseProgress, selectGuidedWorkoutAccount, openGuidedWorkoutEditor, closeGuidedWorkoutEditor, createGuidedWorkoutDraft, estimateGuidedWorkout, guidedWorkoutFinished, remainingGuidedWorkoutSeconds, guidedStepTransition, waitsForRestChoice, needsPreparationAfterRest, beginGuidedPreparation, finishGuidedPreparation, preparationMilliseconds, setPreparationPaused, guidedDefaultRestSeconds, ensureGuidedDraftIdentity, applyGuidedWorkoutEdit, prepareManualWorkoutTransfer, exerciseDurationMilliseconds, saveGuidedWorkoutDraft, discardGuidedWorkoutDraft, discardSavedGuidedWorkoutDraft} from '@/services/GuidedWorkoutService';
+import {guidedWorkoutState, guidedPhaseKey, guidedWorkoutSteps, unfinishedGuidedSteps, guidedWorkoutProgressLabel, guidedWorkoutExerciseProgress, selectGuidedWorkoutAccount, openGuidedWorkoutEditor, closeGuidedWorkoutEditor, createGuidedWorkoutDraft, restoreLegacyGuidedEstimates, guidedSetEstimateSeconds, guidedWorkoutFinished, remainingGuidedWorkoutSeconds, guidedStepTransition, waitsForRestChoice, needsPreparationAfterRest, beginGuidedPreparation, finishGuidedPreparation, preparationMilliseconds, setPreparationPaused, guidedDefaultRestSeconds, ensureGuidedDraftIdentity, applyGuidedWorkoutEdit, prepareManualWorkoutTransfer, exerciseDurationMilliseconds, saveGuidedWorkoutDraft, discardGuidedWorkoutDraft, discardSavedGuidedWorkoutDraft} from '@/services/GuidedWorkoutService';
 import {workoutPhases, phaseMilliseconds, formatElapsed as formatElapsedValue, pausePhaseTimer, switchPhaseTimer, roundedPhaseMinutes} from '@/services/WorkoutTimerService';
 import {createScreenWakeLockController} from '@/services/ScreenWakeLockService';
 import {loadWorkoutRecordContext, metricRecords, loadMetricRecords, segmentMetricRecords, formatRecordValue} from '@/services/WorkoutRecordContext';
@@ -67,10 +67,12 @@ export default {
     plannedSegment() { return this.currentStep ? this.guidedWorkoutState.draft.plannedTargetsBySegmentKey?.[this.currentSegment.guidedSegmentKey] || null : null; },
     nextPlannedSegment() { return this.nextStep ? this.guidedWorkoutState.draft.plannedTargetsBySegmentKey?.[this.nextLine.segments[this.nextStep.segmentIndex].guidedSegmentKey] || null : null; },
     currentSetEstimate() { return formatElapsedValue(this.currentSetTargetMilliseconds); },
-    nextSetEstimate() { return formatElapsedValue(this.guidedWorkoutState.draft.estimatedSecondsByLine[this.nextStep.lineIndex][this.nextStep.segmentIndex] * 1000); },
+    nextSetEstimate() { return formatElapsedValue(guidedSetEstimateSeconds(this.guidedWorkoutState.draft, this.nextStep.lineIndex, this.nextStep.segmentIndex) * 1000); },
     currentExerciseEstimate() {
-      const estimates = this.guidedWorkoutState.draft.estimatedSecondsByLine[this.currentStep.lineIndex];
-      return formatElapsedValue(this.currentLine.segments.reduce((sum, segment, index) => sum + (segment.skipped ? 0 : estimates[index]), 0) * 1000);
+      const draft = this.guidedWorkoutState.draft;
+      const seconds = this.currentLine.segments.reduce((sum, segment, index) =>
+        sum + (segment.skipped ? 0 : guidedSetEstimateSeconds(draft, this.currentStep.lineIndex, index)), 0);
+      return formatElapsedValue(seconds * 1000);
     },
     preparationActive() { return !!this.guidedWorkoutState.draft?.preparation; },
     preparationSecondsRemaining() { return this.preparationActive ? Math.ceil(preparationMilliseconds(this.guidedWorkoutState.draft.preparation, this.now) / 1000) : 0; },
@@ -171,7 +173,7 @@ export default {
     actionClockLabel() { return this.actionClock?.label; },
     actionClockValue() { return this.actionClock?.value; },
     currentSetTargetMilliseconds() {
-      return (this.currentDurationBased ? this.plannedSegment.durationSeconds : this.guidedWorkoutState.draft.estimatedSecondsByLine[this.currentStep.lineIndex][this.currentStep.segmentIndex]) * 1000;
+      return (this.currentDurationBased ? this.plannedSegment.durationSeconds : guidedSetEstimateSeconds(this.guidedWorkoutState.draft, this.currentStep.lineIndex, this.currentStep.segmentIndex)) * 1000;
     },
     setTimeStatus() {
       const target = this.currentInterval ? this.currentSegment.durationSeconds * 1000 : this.currentSetTargetMilliseconds;
@@ -273,8 +275,7 @@ export default {
         guidedWorkoutState.draft.workout.lines.forEach(line => Object.assign(line, {exerciseDurationMilliseconds: (line.exerciseDurationSeconds || 0) * 1000, exerciseElapsedBySegment: [], omitFromActual: false}));
       }
       if (guidedWorkoutState.draft && !guidedWorkoutState.draft.estimatedSecondsByLine) {
-        guidedWorkoutState.draft.estimatedSecondsByLine = estimateGuidedWorkout(guidedWorkoutState.draft.workout);
-        guidedWorkoutState.draft.catalogSetSeconds = Object.fromEntries(guidedWorkoutState.draft.workout.lines.map(line => [line.exerciseId, null]));
+        restoreLegacyGuidedEstimates(guidedWorkoutState.draft);
       }
       if (guidedWorkoutState.draft) {
         ensureGuidedDraftIdentity(guidedWorkoutState.draft);

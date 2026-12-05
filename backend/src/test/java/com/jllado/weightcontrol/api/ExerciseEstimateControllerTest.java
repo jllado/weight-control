@@ -46,18 +46,34 @@ class ExerciseEstimateControllerTest {
         verifyNoInteractions(exercises);
     }
 
-    @ParameterizedTest @ValueSource(strings = {"0", "-1", "1.5", "2147483648", "\"60\""})
-    void rejectsInvalidWholeSecondsWithoutCallingTheService(String value) throws Exception {
+    @ParameterizedTest @ValueSource(strings = {"0", "-1", "59", "61", "190", "1.5", "2147483648", "\"60\""})
+    void rejectsUnsupportedEstimatesWithoutCallingTheService(String value) throws Exception {
         mvc.perform(put("/api/workout-exercises/1").with(user("owner").roles("OWNER")).contentType(MediaType.APPLICATION_JSON)
             .content(request(",\"estimatedSecondsPerSet\":" + value))).andExpect(status().isBadRequest());
         verifyNoInteractions(exercises);
     }
 
-    @Test void acceptsPositiveSecondsAndOptionalOrClearedEstimates() throws Exception {
+    @ParameterizedTest @ValueSource(ints = {60, 90, 120, 150, 180})
+    void acceptsEachPreset(int seconds) throws Exception {
+        when(exercises.create(any())).thenAnswer(call -> response(call.getArgument(0)));
+        mvc.perform(post("/api/workout-exercises").with(user("owner").roles("OWNER")).contentType(MediaType.APPLICATION_JSON)
+            .content(request(",\"estimatedSecondsPerSet\":" + seconds))).andExpect(status().isOk())
+            .andExpect(jsonPath("$.estimatedSecondsPerSet").value(seconds));
+    }
+
+    @Test void cardioTakesItsDurationFromTheInterval() throws Exception {
+        String cardio = "{\"name\":\"Walking\",\"description\":\"Walk\",\"trackingMode\":\"CARDIO\",\"exerciseType\":\"TRAINING\",\"estimatedSecondsPerSet\":%s}";
+        mvc.perform(post("/api/workout-exercises").with(user("owner").roles("OWNER")).contentType(MediaType.APPLICATION_JSON)
+            .content(cardio.formatted(120))).andExpect(status().isBadRequest());
+        verifyNoInteractions(exercises);
+        when(exercises.create(any())).thenAnswer(call -> response(call.getArgument(0)));
+        mvc.perform(post("/api/workout-exercises").with(user("owner").roles("OWNER")).contentType(MediaType.APPLICATION_JSON)
+            .content(cardio.formatted("null"))).andExpect(status().isOk()).andExpect(jsonPath("$.estimatedSecondsPerSet").isEmpty());
+    }
+
+    @Test void acceptsOptionalOrClearedEstimates() throws Exception {
         when(exercises.create(any())).thenAnswer(call -> response(call.getArgument(0)));
         when(exercises.update(eq(1L), any())).thenAnswer(call -> response(call.getArgument(1)));
-        mvc.perform(post("/api/workout-exercises").with(user("owner").roles("OWNER")).contentType(MediaType.APPLICATION_JSON)
-            .content(request(",\"estimatedSecondsPerSet\":60"))).andExpect(status().isOk()).andExpect(jsonPath("$.estimatedSecondsPerSet").value(60));
         mvc.perform(post("/api/workout-exercises").with(user("owner").roles("OWNER")).contentType(MediaType.APPLICATION_JSON)
             .content(request(""))).andExpect(status().isOk()).andExpect(jsonPath("$.estimatedSecondsPerSet").isEmpty());
         mvc.perform(put("/api/workout-exercises/1").with(user("owner").roles("OWNER")).contentType(MediaType.APPLICATION_JSON)

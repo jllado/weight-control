@@ -18,6 +18,12 @@ export const ExerciseType = {
     STRETCHING: 'STRETCHING'
 };
 
+export const setEstimatePresets = [60, 90, 120, 150, 180];
+
+export function defaultSetEstimateSeconds(exerciseType) {
+    return exerciseType === ExerciseType.STRETCHING ? 60 : 120;
+}
+
 export function defaultsToNoRest(type) {
     return type === ExerciseType.WARM_UP || type === ExerciseType.STRETCHING;
 }

@@ -2,7 +2,7 @@
 import {t as i18nText} from '../i18n/language.js';
 import {reactive} from 'vue';
 import dayjs from 'dayjs';
-import {defaultsToNoRest} from '../model/WorkoutExercise';
+import {defaultSetEstimateSeconds, defaultsToNoRest, setEstimatePresets} from '../model/WorkoutExercise';
 import {readWorkoutDraft, loadLockedWorkoutDraft, moveWorkoutDraft, touchesWorkoutDraft} from './WorkoutDraftHandoff';
 import {timerState, createPhaseTimer, pausePhaseTimer, switchPhaseTimer, workoutPhases, roundedPhaseMinutes} from './WorkoutTimerService';
 
@@ -71,7 +71,12 @@ export function guidedPhaseKey(line) {
     return line.trackingMode === 'CARDIO' ? 'cardioMinutes' : 'trainingMinutes';
 }
 
-function estimatedSetSeconds(line, segment, override) {
+function estimatedSetSeconds(line, segment, catalogSeconds) {
+    if (line.trackingMode === 'CARDIO') return segment.durationSeconds;
+    return setEstimatePresets.includes(catalogSeconds) ? catalogSeconds : defaultSetEstimateSeconds(line.exerciseType);
+}
+
+function legacyEstimatedSetSeconds(line, segment, override) {
     if (override != null) return override;
     if (line.stretchingUnit === 'BREATHS') return 45;
     if (segment.durationSeconds > 0) return segment.durationSeconds;
@@ -79,8 +84,16 @@ function estimatedSetSeconds(line, segment, override) {
     return 45;
 }
 
-export function estimateGuidedWorkout(workout, overrides = []) {
-    return workout.plannedTargets.map((line, index) => line.segments.map(segment => estimatedSetSeconds(line, segment, overrides[index])));
+export function restoreLegacyGuidedEstimates(draft) {
+    draft.estimatedSecondsByLine = draft.workout.plannedTargets.map(line => line.segments.map(segment => legacyEstimatedSetSeconds(line, segment)));
+    draft.catalogSetSeconds = Object.fromEntries(draft.workout.lines.map(line => [line.exerciseId, null]));
+}
+
+export function guidedSetEstimateSeconds(draft, lineIndex, segmentIndex) {
+    const snapshot = draft.estimatedSecondsByLine[lineIndex][segmentIndex];
+    if (draft.estimateVersion !== 2) return snapshot;
+    const line = draft.workout.lines[lineIndex];
+    return estimatedSetSeconds(line, line.segments[segmentIndex], snapshot);
 }
 
 export function guidedWorkoutSteps(workout) {
@@ -168,10 +181,14 @@ export function guidedDefaultRestSeconds(email) {
     return Number(stored ?? 60);
 }
 
-function workoutSetSeconds(line, target, estimate) {
+function legacyGuidedForecastSeconds(draft, line, step) {
+    const segment = line.segments[step.segmentIndex];
     const timed = line.trackingMode === 'CARDIO' || line.trackingMode === 'SECONDS';
-    if (timed && line.stretchingUnit !== 'BREATHS' && target.durationSeconds > 0) return target.durationSeconds;
-    return estimatedSetSeconds(line, target, estimate);
+    if (timed && line.stretchingUnit !== 'BREATHS' && segment.durationSeconds > 0) return segment.durationSeconds;
+    const catalogSeconds = draft.catalogSetSeconds?.[line.exerciseId];
+    // Before catalog overrides were captured separately, drafts stored only the resulting estimates.
+    const estimate = catalogSeconds === undefined ? draft.estimatedSecondsByLine?.[step.lineIndex]?.[step.segmentIndex] : catalogSeconds;
+    return legacyEstimatedSetSeconds(line, segment, estimate);
 }
 
 export function guidedStepTransition(workout, step, nextStep, defaultRestSeconds) {
@@ -201,7 +218,7 @@ function workoutDurationSeconds(workout, steps, defaultRestSeconds, setSeconds) 
 export function plannedWorkoutDurationSeconds(session, exerciseCatalog, defaultRestSeconds = 60) {
     const estimates = new Map(exerciseCatalog.map(exercise => [exercise.id, exercise.estimatedSecondsPerSet]));
     return workoutDurationSeconds(session, guidedWorkoutSteps(session), defaultRestSeconds, (line, step) =>
-        workoutSetSeconds(line, line.segments[step.segmentIndex], estimates.get(line.exerciseId)));
+        estimatedSetSeconds(line, line.segments[step.segmentIndex], estimates.get(line.exerciseId)));
 }
 
 export function guidedWorkoutFinished(draft, unfinished) {
@@ -217,11 +234,8 @@ export function remainingGuidedWorkoutSeconds(draft, now = Date.now()) {
     const ordered = unfinished.indexOf(current) > 0 ? [current, ...unfinished.filter(step => step !== current)] : unfinished;
     const defaultRest = draft.defaultRestSeconds ?? 60;
     const work = workoutDurationSeconds(draft.workout, ordered, defaultRest, (line, step) => {
-        const segment = line.segments[step.segmentIndex];
-        // Legacy snapshots contain the resulting estimate but do not identify a catalog override.
-        const catalogSeconds = draft.catalogSetSeconds?.[line.exerciseId];
-        const estimate = catalogSeconds === undefined ? draft.estimatedSecondsByLine?.[step.lineIndex]?.[step.segmentIndex] : catalogSeconds;
-        const seconds = workoutSetSeconds(line, segment, estimate);
+        const seconds = draft.estimateVersion === 2 ? guidedSetEstimateSeconds(draft, step.lineIndex, step.segmentIndex)
+            : legacyGuidedForecastSeconds(draft, line, step);
         if (step !== current || !draft.exerciseTimer) return seconds;
         const {pendingMilliseconds, startedAt} = draft.exerciseTimer;
         const elapsed = (pendingMilliseconds ?? 0) + (startedAt == null ? 0 : Math.max(0, now - startedAt));
@@ -266,7 +280,7 @@ export function guidedWorkoutExerciseProgress(draft) {
 
 export function createGuidedWorkoutDraft(workout, now = Date.now(), defaultRestSeconds = 60) {
     const overrides = workout.estimatedSecondsPerSetByLine ?? [];
-    const estimatedSecondsByLine = estimateGuidedWorkout(workout, overrides);
+    const estimatedSecondsByLine = workout.lines.map((line, index) => line.segments.map(segment => estimatedSetSeconds(line, segment, overrides[index])));
     const catalogSetSeconds = {};
     delete workout.estimatedSecondsPerSetByLine;
     Object.assign(workout, {startTime: dayjs(now).format('HH:mm'), endTime: null, durationMinutes: null,
@@ -282,6 +296,7 @@ export function createGuidedWorkoutDraft(workout, now = Date.now(), defaultRestS
     guidedWorkoutState.draft = {
         workout,
         defaultRestSeconds,
+        estimateVersion: 2,
         estimatedSecondsByLine,
         catalogSetSeconds,
         currentStep: 0,
@@ -322,10 +337,10 @@ export function ensureGuidedDraftIdentity(draft) {
     }
 }
 
-function guidedEditEstimate(line, segment, planned) {
+function legacyGuidedEditEstimate(line, segment, planned) {
     if (planned?.durationSeconds > 0) return planned.durationSeconds;
     if (planned?.repetitions > 0) return planned.repetitions * 3;
-    return estimatedSetSeconds(line, segment);
+    return legacyEstimatedSetSeconds(line, segment);
 }
 
 function editedCatalogSetSeconds(draft, form) {
@@ -412,7 +427,9 @@ function reconcileGuidedEdit(draft, form, now) {
     const estimateByLine = lines.map(line => line.segments.map(segment => {
         const original = oldSegmentByKey.get(segment.guidedSegmentKey);
         if (original) return original.estimate;
-        return catalogSetSeconds[line.exerciseId] ?? guidedEditEstimate(line, segment, draft.plannedTargetsBySegmentKey[segment.guidedSegmentKey]);
+        const catalogSeconds = catalogSetSeconds[line.exerciseId];
+        if (draft.estimateVersion === 2) return estimatedSetSeconds(line, segment, catalogSeconds);
+        return catalogSeconds ?? legacyGuidedEditEstimate(line, segment, draft.plannedTargetsBySegmentKey[segment.guidedSegmentKey]);
     }));
     lines.forEach(line => {
         line.exerciseElapsedBySegment = line.segments.map(segment => oldSegmentByKey.get(segment.guidedSegmentKey)?.elapsed || 0);
