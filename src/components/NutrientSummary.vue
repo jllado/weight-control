@@ -1,17 +1,20 @@
 <template>
   <section class="nutrient-summary" :class="{compact, daily}" :aria-label="daily ? $t('Daily nutrients') : compact ? $t('Meal nutrients') : $t('Food nutrients')">
-    <dl><div v-for="field in fields" :key="field.key"><dt>{{ field.label }}</dt><dd>
-      <button type="button" class="nutrient-value" :class="targetStatus(field)?.className" :aria-label="$t('{0} details: {1}{2}', field.label, valueLabel(field), targetStatus(field) ? '; ' + targetStatus(field).label : '')" aria-haspopup="dialog" @click="openDetails(field, $event)">{{ valueLabel(field) }}</button>
-      <template v-if="daily && field.key === 'saturatedFatGrams'">
-        <small v-if="saturatedFatStatus" class="daily-limit">{{ saturatedFatStatus.label }}</small>
-        <small v-if="summary.saturatedFatCoverage?.estimatedFoods || mealEstimates(field).length" class="daily-limit">{{ $t('Includes estimates.') }}</small>
-      </template>
-    </dd></div></dl>
+    <dl v-for="group in fieldGroups" :key="group.name" :class="group.name">
+      <div v-for="field in group.fields" :key="field.key">
+        <dt>{{ field.label }}</dt>
+        <dd>
+          <button type="button" class="nutrient-value" :class="targetStatus(field)?.className"
+                  :aria-label="$t('{0} details: {1}{2}', field.label, valueLabel(field), targetStatus(field) ? '; ' + targetStatus(field).label : '')"
+                  aria-haspopup="dialog" @click="openDetails(field, $event)">{{ valueLabel(field) }}</button>
+        </dd>
+      </div>
+    </dl>
     <Dialog v-if="selectedField" :header="$t('{0} details', selectedField.label)" :visible="true" modal appendTo="body" :style="{width: 'min(24rem, 95vw)'}" @update:visible="closeDetails">
       <p v-if="definition(selectedField)">{{ definition(selectedField) }}</p>
-      <p v-if="summary[selectedField.key] == null">{{ $t('No value recorded.') }}</p>
-      <p v-else>{{ partial(selectedField) ? $t('Partial total:') : $t('Total:') }} {{ format(summary[selectedField.key]) }} {{ selectedField.unit }}</p>
-      <p>{{ summary[selectedField.coverageKey]?.foodsWithValues ?? 0 }} {{ $t('of') }} {{ summary.totalFoods }} {{ $t('foods have a value.') }}</p>
+      <p v-if="fieldValue(selectedField) == null">{{ $t('No value recorded.') }}</p>
+      <p v-else>{{ partial(selectedField) ? $t('Partial total:') : $t('Total:') }} {{ format(fieldValue(selectedField)) }} {{ selectedField.unit }}</p>
+      <p v-if="selectedField.kind !== 'macro'">{{ summary[selectedField.coverageKey]?.foodsWithValues ?? 0 }} {{ $t('of') }} {{ summary.totalFoods }} {{ $t('foods have a value.') }}</p>
       <p v-if="targetStatus(selectedField)">{{ targetStatus(selectedField).label }}</p>
       <p v-if="daily && selectedField.key === 'saturatedFatGrams' && saturatedFatStatus">{{ $t('Daily limit based on {0}% of {1} kcal.', saturatedFatPercentage, format(dailyCalories)) }}</p>
       <dl v-if="daily && selectedField.key === 'omega3Milligrams' && targets" class="omega-references">
@@ -19,9 +22,10 @@
       </dl>
       <p v-if="daily && selectedField.key === 'omega3Milligrams' && targets?.omega3?.value != null">{{ $t('Historical total target:') }} {{ format(targets.omega3.value) }} {{ $t('mg/day; separate from the overall assessment.') }}</p>
       <p v-if="summary[selectedField.coverageKey]?.estimatedFoods || mealEstimates(selectedField).length">{{ $t('Includes estimates.') }}</p>
-      <p v-if="summary.mealsWithoutFoods">{{ summary.mealsWithoutFoods }} {{ $t('meal(s) have no foods recorded.') }}</p>
+      <p v-if="selectedField.kind !== 'macro' && summary.mealsWithoutFoods">{{ summary.mealsWithoutFoods }} {{ $t('meal(s) have no foods recorded.') }}</p>
       <section v-for="group in contributions" :key="group.label" class="nutrient-meal" :aria-label="group.label">
         <h3>{{ group.label }}</h3>
+        <p v-if="selectedField.kind === 'macro'">{{ group.amount == null ? $t('No value recorded.') : $t('Meal total: {0} g', (group.partial ? '≥ ' : '') + format(group.amount)) }}</p>
         <ul v-if="group.foods.length">
           <li v-for="(food, index) in group.foods" :key="index">
             <span>{{ food.name }}</span>
@@ -37,6 +41,7 @@
 <script>
 import {t as i18nText} from '../i18n/language.js';
 
+import {dailyMacroRows, macroMealContributions} from '../model/DailyMacros';
 import {madridDate} from '../model/PlanningWeek';
 import mealService from '../services/MealService';
 import {formatMealType} from '../model/Meal';
@@ -45,10 +50,24 @@ import {dailyNutrientStatus, dailySaturatedFatStatus, saturatedFatPercent} from 
 import {saturatedFatField, nutrientFields, totalOmega3Field, dailyNutrientFields, formatNutritionValue} from '../model/Dish';
 export default {
   props: {include_total: Boolean, date: {type: [String, Date], default: null}, summary: {type: Object, required: true}, meals: {type: Array, required: true}, compact: {type: Boolean, default: false}, daily: {type: Boolean, default: false}, completed: {type: Boolean, default: false}},
-  data() { return {selectedField: null, detailTrigger: null, targets: null, limits: [], requestId: 0}; },
+  data() { return {selectedKey: null, detailTrigger: null, targetResponse: null, limits: [], requestId: 0}; },
   computed: {
     fields() { return this.daily ? dailyNutrientFields : this.include_total ? [...nutrientFields, totalOmega3Field] : nutrientFields; },
+    targets() { return this.targetResponse?.targets; },
+    fieldGroups() {
+      const nutrients = {name: 'nutrient-fields', fields: this.fields};
+      if (!this.daily) return [nutrients];
+      return [{name: 'daily-macros', fields: dailyMacroRows(this.meals, this.targetResponse, this.completed)}, nutrients];
+    },
+    selectedField() {
+      return this.fieldGroups.flatMap(group => group.fields).find(field => field.key === this.selectedKey);
+    },
     contributions() {
+      if (this.selectedField.kind === 'macro') {
+        return macroMealContributions(this.meals, this.selectedField).map(({meal, foods, amount, partial}) => ({
+          label: formatMealType(meal.mealType, meal.mealSequence), foods, amount, partial
+        }));
+      }
       const {key, estimatedKey = 'nutrientsEstimated'} = this.selectedField;
       return this.meals.map(meal => ({
         label: formatMealType(meal.mealType, meal.mealSequence),
@@ -74,11 +93,12 @@ export default {
     format: formatNutritionValue,
     targetStatus(field) {
       if (!this.daily) return null;
+      if (field.kind === 'macro') return field.status;
       return field.key === 'saturatedFatGrams' ? this.saturatedFatStatus : dailyNutrientStatus(this.summary, field, this.targets, this.completed);
     },
     async loadTargets() {
       const requestId = ++this.requestId;
-      this.targets = null;
+      this.targetResponse = null;
       this.limits = [];
       if (!this.daily) return;
       const [response, limits] = await Promise.all([
@@ -86,20 +106,22 @@ export default {
         mealService.get_saturated_fat_limits(this.dateKey).catch(() => [])
       ]);
       if (requestId === this.requestId) {
-        this.targets = response?.targets ?? null;
+        this.targetResponse = response;
         this.limits = limits;
       }
     },
     openDetails(field, event) {
       this.detailTrigger = event.currentTarget;
-      this.selectedField = field;
+      this.selectedKey = field.key;
     },
     closeDetails() {
-      this.selectedField = null;
+      this.selectedKey = null;
       this.$nextTick(() => this.detailTrigger.focus());
     },
     mealEstimates(field) { return field.key === 'saturatedFatGrams' ? this.summary.unitemizedSaturatedFatEstimates ?? [] : []; },
+    fieldValue(field) { return field.kind === 'macro' ? field.value : this.summary[field.key]; },
     partial(field) {
+      if (field.kind === 'macro') return field.partial;
       return this.summary.mealsWithoutFoods > this.mealEstimates(field).length
         || (this.summary[field.coverageKey]?.foodsWithValues ?? 0) < this.summary.totalFoods;
     },
@@ -110,7 +132,10 @@ export default {
       return '';
     },
     valueLabel(field) {
-      return this.summary[field.key] == null ? '—' : `${this.partial(field) ? '≥ ' : ''}${this.format(this.summary[field.key])} ${field.unit}`;
+      const value = this.fieldValue(field);
+      if (value == null) return '—';
+      const share = field.percentage == null ? '' : ` (${field.percentage}%)`;
+      return `${this.partial(field) ? '≥ ' : ''}${this.format(value)} ${field.unit}${share}`;
     }
   }
 };
@@ -136,14 +161,18 @@ dd { margin: .25rem 0 0; }
 .nutrient-meal li span:first-child, .nutrient-meal p { overflow-wrap: anywhere; }
 .nutrient-meal li span:last-child { text-align: right; }
 .nutrient-meal p { margin: .4rem 0 0; }
-.daily dl { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: .75rem; }
-.daily dl > div { min-width: 0; }
-.daily-limit { display: block; white-space: normal; }
+.daily > dl { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; }
+.daily > dl > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: .75rem; min-width: 0; padding: .45rem 0; border-bottom: 1px solid #e6edf1; }
+.daily-macros > div { position: relative; }
+.daily-macros .nutrient-value::after { content: ''; position: absolute; inset: 0; }
+.daily-macros .nutrient-value:focus-visible { outline: none; }
+.daily-macros .nutrient-value:focus-visible::after { outline: 2px solid var(--primary-color); outline-offset: -2px; }
+.daily > .nutrient-fields > div:last-child { border-bottom: 0; }
 .daily dt { overflow-wrap: anywhere; }
-@container (max-width: 64rem) {
-  .daily dl { grid-template-columns: minmax(0, 1fr); gap: 0; }
-  .daily dl > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: .75rem; padding: .45rem 0; border-bottom: 1px solid #e6edf1; }
-  .daily dl > div:last-child { border-bottom: 0; }
-  .daily dd { margin: 0; text-align: right; white-space: nowrap; }
+.daily dd { margin: 0; text-align: right; white-space: nowrap; }
+@container (width > 64rem) {
+  .daily > .nutrient-fields { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: .75rem; }
+  .daily > .nutrient-fields > div { display: block; padding: 0; border: 0; }
+  .daily > .nutrient-fields dd { margin: .25rem 0 0; text-align: start; white-space: normal; }
 }
 </style>

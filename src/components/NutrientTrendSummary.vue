@@ -24,13 +24,12 @@ import {madridDate} from '../model/PlanningWeek';
 import nutritionService from '../services/NutritionService';
 import mealService from '../services/MealService';
 import {saturatedFatField, trendNutrientFields} from '../model/Dish';
+import {macroFields} from '../model/DailyMacros';
 import {hasPartialPoints, coveredNutrientDays, partialNutrientDays, nutrientCoverage, averageNutrientLabel, nutrientChangeLabel,
   macroTargetStatus, nutrientTargetStatus, saturatedFatTrendStatus} from '../model/NutrientTrends';
 
 const fields = [
-  {key: 'proteinGrams', get label() { return i18nText('Protein'); }, unit: 'g', kind: 'macro', targetKey: 'protein'},
-  {key: 'carbohydrateGrams', get label() { return i18nText('Carbs'); }, unit: 'g', kind: 'macro', targetKey: 'carbohydrate'},
-  {key: 'fatGrams', get label() { return i18nText('Fat'); }, unit: 'g', kind: 'macro', targetKey: 'fat'},
+  ...macroFields,
   saturatedFatField,
   ...trendNutrientFields
 ];

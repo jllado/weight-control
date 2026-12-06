@@ -16,15 +16,18 @@ export function nutrientCoverage(item, field) {
     });
 }
 
+function saturatedFatCovered(item, field) {
+    const nutrients = item.nutrients;
+    const estimatedMeals = nutrients.unitemizedSaturatedFatEstimates?.length ?? 0;
+    return (nutrients.totalFoods > 0 || estimatedMeals > 0) && nutrients.mealsWithoutFoods === estimatedMeals
+        && nutrientCoverage(item, field)?.foodsWithValues === nutrients.totalFoods;
+}
+
 export function isNutrientCovered(item, field) {
     if (!item?.completed || nutrientValue(item, field) == null) return false;
     if (field.kind === 'macro') return item.macrosComplete;
+    if (field.key === 'saturatedFatGrams') return saturatedFatCovered(item, field);
     const nutrients = item.nutrients;
-    if (field.key === 'saturatedFatGrams') {
-        const estimatedMeals = nutrients.unitemizedSaturatedFatEstimates?.length ?? 0;
-        return (nutrients.totalFoods > 0 || estimatedMeals > 0) && nutrients.mealsWithoutFoods === estimatedMeals
-            && nutrientCoverage(item, field)?.foodsWithValues === nutrients.totalFoods;
-    }
     return nutrients.totalFoods > 0 && nutrientCoverage(item, field)?.foodsWithValues === nutrients.totalFoods
         && nutrients.mealsWithoutFoods === 0;
 }
@@ -85,8 +88,7 @@ export function dailySaturatedFatStatus(row, field, limits) {
     const value = nutrientValue(row, field);
     if (value == null) return {className: '', label: i18nText('Limit {0} g', grams)};
     const above = cents(value) * 9n > allowance;
-    if (!row.completed) return {className: '', label: i18nText('Limit so far {0} g', grams)};
-    if (!above && !isNutrientCovered(row, field)) return {className: '', label: i18nText('Partial total · Limit {0} g', grams)};
+    if (!above && !saturatedFatCovered(row, field)) return {className: '', label: i18nText('Partial total · Limit {0} g', grams)};
     return {className: above ? 'target-missed' : 'target-met',
         label: above ? i18nText('Above {0} g limit', grams) : i18nText('Within {0} g limit', grams)};
 }

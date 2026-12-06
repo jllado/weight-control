@@ -14,13 +14,23 @@ test('saturated fat compares actual calories with the percentage effective that 
     assert.deepEqual(dailySaturatedFatStatus(row, field, limits), {className: 'target-met', label: 'Within 25 g limit'});
     assert.equal(dailySaturatedFatStatus({...row, date: '2026-08-12'}, field, limits).label, 'Within 20 g limit');
     assert.equal(dailySaturatedFatStatus({...row, calories: 1799}, field, limits).className, 'target-missed');
-    assert.equal(dailySaturatedFatStatus({...row, completed: false}, field, limits).className, '');
+    assert.equal(dailySaturatedFatStatus({...row, completed: false}, field, limits).className, 'target-met');
     assert.equal(dailySaturatedFatStatus({...row, calories: null}, field, limits), null);
     assert.equal(dailySaturatedFatStatus(row, field, []), null);
     assert.equal(dailySaturatedFatStatus(day('2026-08-11', null), field, limits).label, 'Limit 25 g');
     const exact = [day('2026-08-11', 30), day('2026-08-12', 15)];
     assert.equal(saturatedFatTrendStatus(exact, field, limits).className, 'target-met');
     assert.equal(saturatedFatTrendStatus([exact[0], day('2026-08-12', 15.01)], field, limits).className, 'target-missed');
+});
+
+test('open-day saturated fat updates live with logged calories and incomplete food coverage', () => {
+    const lunch = {...day('2026-08-11', 23), completed: false, calories: 1800};
+    assert.equal(dailySaturatedFatStatus(lunch, field, limits).className, 'target-missed');
+    assert.equal(dailySaturatedFatStatus({...lunch, calories: 2250}, field, limits).className, 'target-met');
+    const partial = {...lunch, nutrients: {...lunch.nutrients, totalFoods: 2}};
+    assert.equal(dailySaturatedFatStatus(partial, field, limits).className, 'target-missed');
+    assert.equal(dailySaturatedFatStatus({...partial, calories: 2250}, field, limits).className, '');
+    assert.equal(dailySaturatedFatStatus({...day('2026-08-11', 0), calories: 0, completed: false}, field, limits).className, 'target-met');
 });
 
 test('saturated fat trend weights the dated calorie allowances alongside the recorded grams', () => {
