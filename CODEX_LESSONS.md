@@ -1,5 +1,7 @@
 # Weight Control lessons
 
+- A coaching goal can start after its workout schedule. Measure elapsed plan days from the workout start and count strength sessions from the later start date. Test the interval before the goal begins. At archive, preserve the last confirmed goal or the then-current goal if it had already started, and verify that changing the live goal leaves the archived view intact.
+
 - An unchecked action once displayed zero after Madrid midnight while the owner was still finishing the previous dashboard day. For active actions, use the owner’s dashboard date and completion cutoff alongside Madrid today. Keep only the consecutive run ending immediately before an open day. Verify Home and Manage on the same date, close and reopen the day without navigating, and check a genuine gap and a later check-in.
 
 - A request to weight recent entries once replaced numeric dashboard trends with a sustained-change classifier that hid available scores. For a weighting change, preserve the displayed units, numeric result and comparison periods. Verify a sparse case with a computable result, all calendar band boundaries, and a historical date with later records present. Check actual recorded totals and clinical stages separately.

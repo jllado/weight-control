@@ -9,11 +9,7 @@
       <CompactAction v-if="!compact && !readOnly" :disabled="saving" icon="pi pi-pencil" :aria-label="$t('Edit ') + row.wording" @click="$emit('edit', attempt)" />
     </div>
     <div class="action-progress" aria-live="polite"><strong>{{ row.streak }} / {{ row.targetDays }}</strong> {{ $t('consecutive days') }}<span v-if="row.status === 'SCHEDULED'">{{ ' ' + $t('· Starts') }} {{ row.startDate }}</span><span v-else> · {{ statusLabel }}</span></div>
-    <div class="action-streak-bar" :class="'action-streak-bar--' + progressBand" role="progressbar"
-      :aria-label="row.percentage + $t('% of target')" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="row.percentage">
-      <span class="action-streak-fill" :style="{width: row.percentage + '%'}" />
-      <strong class="action-streak-label">{{ row.percentage }}%</strong>
-    </div>
+    <PercentageBar :value="row.percentage" :label="row.percentage + $t('% of target')" />
     <div v-if="!compact" class="action-days" :aria-label="$t('Recent check-ins')">
       <div v-for="day in recentDays" :key="day.date" :class="{'action-day--checked': day.checked}"><span>{{ day.label }}</span><strong>{{ day.checked ? '✓' : '—' }}</strong></div>
     </div>
@@ -50,20 +46,16 @@
 import {t as i18nText} from '../i18n/language.js';
 
 import dayjs from 'dayjs';
+import PercentageBar from './PercentageBar.vue';
 import confetti from 'canvas-confetti';
 import actionService, {actionToday} from '../services/ActionService';
 export default {
+  components: {PercentageBar},
   props: {attempt: {type: Object, required: true}, date: {type: String, required: true}, compact: Boolean, readOnly: Boolean, refresh: {type: Function, required: true}},
   emits: ['busy', 'edit', 'restart'],
   data() { return {correctionDate: this.date, showStop: false, stopping: false, saving: false, completion: null, finishCelebration: null, celebrationTimer: null, burst: null}; },
   computed: {
     row() { return this.completion || this.attempt; },
-    progressBand() {
-      const percent = this.row.percentage;
-      if (percent === 0) return 'empty';
-      if (percent === 100) return 'emerald';
-      return ['red', 'orange', 'amber', 'lime', 'green'][Math.floor(percent / 20)];
-    },
     statusLabel() { return {ACTIVE: i18nText('Active'), COMPLETED: i18nText('Completed'), STOPPED: i18nText('Stopped'), SCHEDULED: i18nText('Scheduled')}[this.row.status]; },
     canCheck() { return !this.readOnly && this.date >= this.row.startDate && (!this.row.stoppedDate || this.date <= this.row.stoppedDate) && (!this.row.completedDate || this.date <= this.row.completedDate || this.row.checked); },
     correctionMax() { return this.row.stoppedDate || actionToday(); },
@@ -134,16 +126,6 @@ export default {
 .action-source { margin: .35rem 0; color: #63717b; font-size: .85rem; }
 .action-progress { margin: .65rem 0 .3rem; color: #63717b; font-size: .9rem; }
 .action-progress strong { color: #21313c; }
-.action-streak-bar { position: relative; display: grid; place-items: center; width: 100%; height: 30px; border-radius: 15px; background: #e8edef; color: #142b32; }
-.action-streak-fill { position: absolute; inset: 0 auto 0 0; border-radius: inherit; background: var(--streak-color); }
-.action-streak-label { position: relative; font-size: 1rem; font-variant-numeric: tabular-nums; }
-.action-streak-bar--empty { --streak-color: transparent; }
-.action-streak-bar--red { --streak-color: #cf4146; }
-.action-streak-bar--orange { --streak-color: #ed792f; }
-.action-streak-bar--amber { --streak-color: #efb332; }
-.action-streak-bar--lime { --streak-color: #accc43; }
-.action-streak-bar--green { --streak-color: #57a968; }
-.action-streak-bar--emerald { --streak-color: #087451; color: white; }
 .action-confetti { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; }
 @media (prefers-reduced-motion: no-preference) {
   .action-card--completed { animation: action-card-fade .35s ease-in 1s forwards; }

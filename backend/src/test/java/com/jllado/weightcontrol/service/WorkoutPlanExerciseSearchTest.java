@@ -14,7 +14,7 @@ import org.junit.jupiter.api.Test;
 
 class WorkoutPlanExerciseSearchTest {
     private final ExerciseService exercises = mock(ExerciseService.class);
-    private final WorkoutPlanService plans = new WorkoutPlanService(mock(WorkoutPlanRepository.class), mock(UserRepository.class), exercises);
+    private final WorkoutPlanService plans = new WorkoutPlanService(mock(WorkoutPlanRepository.class), mock(UserRepository.class), exercises, mock(WorkoutPlanProgressService.class));
 
     @Test void findsCaseInsensitiveNamesAndReturnsOnlyMatchingIds() {
         when(exercises.findAll()).thenReturn(List.of(exercise(1, "Push-up"), exercise(2, "Pull-up"), exercise(3, "Incline push-up")));

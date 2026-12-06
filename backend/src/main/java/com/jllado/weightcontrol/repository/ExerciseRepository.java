@@ -1,6 +1,7 @@
 package com.jllado.weightcontrol.repository;
 
 import com.jllado.weightcontrol.domain.Exercise;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import jakarta.persistence.LockModeType;
@@ -12,6 +13,10 @@ public interface ExerciseRepository extends JpaRepository<Exercise, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select e from Exercise e where e.id = :id")
     Optional<Exercise> findForUpdateById(Long id);
+
+    @Lock(LockModeType.PESSIMISTIC_READ)
+    @Query("select e.id from Exercise e where e.id in :ids order by e.id")
+    List<Long> findIdsForPlanRestore(Collection<Long> ids);
 
     List<Exercise> findAllByOrderByNameAsc();
     boolean existsByNameIgnoreCaseAndIdNot(String name, Long id);

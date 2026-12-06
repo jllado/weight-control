@@ -42,6 +42,16 @@ class WorkoutPlanControllerTest {
         mvc.perform(put("/api/chatgpt-actions/coach/active-plan?target=WORKOUT").header("Authorization", "Bearer plan-test-token").contentType("application/json").content("{}")).andExpect(status().isBadRequest());
         verifyNoInteractions(plans, notifications);
     }
+    @Test void requiresAnOwnerSessionAndValidArchiveOrRestoreFields() throws Exception {
+        for (String action : java.util.List.of("archive", "restore")) {
+            mvc.perform(post("/api/workout-plans/1/" + action).contentType("application/json").content("{}"))
+                .andExpect(status().isForbidden());
+            mvc.perform(post("/api/workout-plans/1/" + action).with(user("owner").roles("OWNER"))
+                .contentType("application/json").content("{}")).andExpect(status().isBadRequest());
+        }
+        verifyNoInteractions(plans);
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"-1", "1.5", "2147483648"})
     void rejectsInvalidRestSecondsBeforeAppOrCoachWrites(String restSeconds) throws Exception {

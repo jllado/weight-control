@@ -2899,6 +2899,12 @@ test('dashboard shows the numeric overall score and contribution details', async
         const summaryBounds = await summary.boundingBox();
         expect(summaryBounds.width).toBeGreaterThanOrEqual(44);
         expect(summaryBounds.height).toBeGreaterThanOrEqual(44);
+        const shortcut = overview.getByRole('link', {name: 'Plan progress', exact: true});
+        await expect(shortcut).toHaveAttribute('href', '/plan/progress');
+        const shortcutBounds = await shortcut.boundingBox();
+        expect(shortcutBounds.height).toBeGreaterThanOrEqual(44);
+        expect(shortcutBounds.width).toBeGreaterThanOrEqual(44);
+        expect(shortcutBounds.x + shortcutBounds.width).toBeLessThanOrEqual(summaryBounds.x);
         const titleBounds = await overview.locator('h2').boundingBox();
         expect(summaryBounds.y).toBeLessThan(titleBounds.y + titleBounds.height);
         await expect(overview.getByText(/rounded to a score from 0 to 100/)).not.toBeVisible();
@@ -11158,7 +11164,21 @@ async function mockWeeklyPlans(page, initial = null, {currentRecords = []} = {})
             return route.fulfill({json: {items: archive, page: 0, totalElements: archive.length, totalPages: archive.length ? 1 : 0}});
         }
         if (failSave) return route.fulfill({status: 409, body: 'The workout plan changed. Reload it and review your changes before saving again.'});
-        const payload = request.postDataJSON(), plan = request.method() === 'POST' ? payload : payload.plan;
+        const payload = request.postDataJSON();
+        if (url.pathname.endsWith('/archive')) {
+            if (current?.updateToken !== payload.updateToken) return route.fulfill({status: 409});
+            archive.unshift({...current, archivedAt: '2026-09-12T06:00:00Z'});
+            current = null;
+            return route.fulfill({json: archive[0]});
+        }
+        if (url.pathname.endsWith('/restore')) {
+            if ((current?.updateToken ?? null) !== payload.replaceCurrentToken) return route.fulfill({status: 409});
+            const source = archive.find(plan => plan.id === Number(url.pathname.split('/').at(-2)));
+            if (current) archive.unshift({...current, archivedAt: '2026-10-12T06:00:00Z'});
+            current = {...source, startDate: payload.startDate, reviewDate: payload.reviewDate, archivedAt: null, id: ++revision, updateToken: `token-${++revision}`};
+            return route.fulfill({json: current});
+        }
+        const plan = request.method() === 'POST' ? payload : payload.plan;
         if (request.method() === 'POST' && current) archive.unshift({...current, archivedAt: '2026-09-12T06:00:00Z'});
         const previous = current;
         current = {...plan, id: request.method() === 'POST' ? ++revision : current.id, updateToken: `token-${++revision}`, createdAt: '2026-09-12T06:00:00Z', updatedAt: '2026-09-12T06:00:00Z', archivedAt: null,
@@ -11570,6 +11590,79 @@ test('weekly workout plan creates detailed days, copies, preserves failed drafts
     await expect(section.getByRole('button', {name: 'Add session', exact: true})).toHaveCount(0);
     await section.getByRole('button', {name: 'Current plan', exact: true}).click();
     await expect(section).toContainText('Next commitment');
+});
+
+for (const width of [390, 1280]) {
+    test(`weekly plan archive and restore preserve the whole week at ${width}px`, async ({page}, testInfo) => {
+        const days = ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY'].map(day => ({day, rest: true, note: 'Recovery', sessions: []}));
+        days[1] = {day: 'TUESDAY', rest: false, note: null, sessions: [{name: 'Morning', note: 'Session detail', saunaSession: true, saunaRoundsMinutes: [6, 8],
+            lines: [{exerciseId: 1, exerciseName: 'Archived squat', exerciseDescription: 'Archived instructions', exerciseType: 'TRAINING', trackingMode: 'REPS',
+                restSeconds: 0, segments: [{weight: 10, repetitions: 4}, {weight: 15, repetitions: 3}]}]}]};
+        const state = await mockWeeklyPlans(page, {id: 1, startDate: '2026-08-03', reviewDate: '2026-09-03', days, updateToken: 'original', notes: 'Original commitment'});
+        await page.setViewportSize({width, height: 900});
+        await page.route(url => url.pathname === '/workouts', route => route.fulfill({path: path.resolve(__dirname, '../../dist/index.html')}));
+        await page.goto('/workouts?tab=plan');
+        const section = page.getByRole('region', {name: 'Weekly workout plan'});
+        const archiveDialog = page.getByRole('dialog', {name: 'Archive plan', exact: true});
+        await section.getByRole('button', {name: 'Archive plan', exact: true}).click();
+        await expect(archiveDialog).toContainText('leaves you without an active workout plan');
+        await archiveDialog.getByRole('button', {name: 'Cancel', exact: true}).click();
+        expect(state.archive).toHaveLength(0);
+        await section.getByRole('button', {name: 'Archive plan', exact: true}).click();
+        await archiveDialog.getByRole('button', {name: 'Archive plan', exact: true}).click();
+        await expect(section).toContainText('No weekly plan yet');
+        await section.getByRole('button', {name: 'Previous plans', exact: true}).click();
+        await page.getByRole('dialog', {name: 'Previous plans'}).getByRole('button', {name: 'View'}).click();
+        await expect(page).toHaveURL(/planId=1/);
+        await page.reload();
+        await expect(section.getByRole('heading', {name: 'Previous weekly plan'})).toBeVisible();
+        const tuesday = section.locator('[data-weekday="TUESDAY"]');
+        await tuesday.locator('.plan-day-toggle').click();
+        await expect(tuesday).toContainText('Archived instructions');
+        await expect(tuesday).toContainText('Rest between sets: 0 s');
+        await expect(tuesday).toContainText('15 kg × 3 reps');
+        const restoreDialog = page.getByRole('dialog', {name: 'Restore as new plan', exact: true});
+        await section.getByRole('button', {name: 'Restore as new plan', exact: true}).click();
+        await restoreDialog.getByLabel('Start date', {exact: true}).fill('2026-11-02');
+        await restoreDialog.getByLabel('Review date', {exact: true}).fill('2026-11-30');
+        const restoreRequest = page.waitForRequest(request => request.url().endsWith('/1/restore') && request.method() === 'POST');
+        await restoreDialog.getByRole('button', {name: 'Restore as new plan', exact: true}).click();
+        expect((await restoreRequest).postDataJSON()).toEqual({startDate: '2026-11-02', reviewDate: '2026-11-30', replaceCurrentToken: null});
+        await expect(section.getByRole('button', {name: 'Edit plan', exact: true})).toBeVisible();
+        expect(state.current.days).toEqual(days);
+        const firstCopy = state.current;
+        await section.getByRole('button', {name: 'Previous plans', exact: true}).click();
+        await page.getByRole('dialog', {name: 'Previous plans'}).getByRole('button', {name: 'View'}).click();
+        await section.getByRole('button', {name: 'Restore as new plan', exact: true}).click();
+        await expect(restoreDialog).toContainText('Restoring this week will archive your current plan.');
+        await expect(restoreDialog).toContainText('02/11/2026');
+        await expect(restoreDialog).toContainText('30/11/2026');
+        await page.screenshot({path: testInfo.outputPath(`restore-week-${width}.png`), animations: 'disabled'});
+        expect(await restoreDialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+        const replaceRequest = page.waitForRequest(request => request.url().endsWith('/1/restore') && request.method() === 'POST');
+        await restoreDialog.getByRole('button', {name: 'Archive current and restore'}).click();
+        expect((await replaceRequest).postDataJSON().replaceCurrentToken).toBe(firstCopy.updateToken);
+        await expect(restoreDialog).toBeHidden();
+        expect(state.archive.map(plan => plan.id)).toEqual([firstCopy.id, 1]);
+    });
+}
+
+test('weekly plan restore names missing catalog exercises before activation', async ({page}) => {
+    const days = ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY'].map(day => ({day, rest: true, sessions: []}));
+    days[6] = {day: 'SUNDAY', rest: false, sessions: [{name: 'Session', lines: [{exerciseId: 700, exerciseName: 'Retired exercise', exerciseDescription: 'Stored instructions',
+        exerciseType: 'TRAINING', trackingMode: 'REPS', segments: [{weight: 10, repetitions: 8}]}]}]};
+    const state = await mockWeeklyPlans(page);
+    state.archive.push({id: 71, startDate: '2026-08-03', reviewDate: '2026-09-03', archivedAt: '2026-09-11T23:30:00Z', days});
+    await openSpaRoute(page, '/workouts?tab=plan&planId=71');
+    const section = page.getByRole('region', {name: 'Weekly workout plan'});
+    await expect(section).toContainText('Archived 12/09/2026');
+    await section.getByRole('button', {name: 'Restore as new plan', exact: true}).click();
+    const dialog = page.getByRole('dialog', {name: 'Restore as new plan'});
+    await expect(dialog.getByRole('alert')).toHaveText('Unavailable exercises: Retired exercise');
+    await expect(dialog.getByRole('button', {name: 'Restore as new plan', exact: true})).toBeDisabled();
+    await dialog.getByRole('button', {name: 'Cancel'}).click();
+    await section.getByRole('button', {name: 'Plan progress', exact: true}).click();
+    await expect(page).toHaveURL(/\/plan\/progress\?planId=71/);
 });
 
 test('weekly plan copies sauna-only sessions and preserves stretching in a sauna session', async ({page}, testInfo) => {

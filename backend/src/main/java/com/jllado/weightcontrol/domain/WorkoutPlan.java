@@ -22,6 +22,8 @@ public class WorkoutPlan {
     @Column(name = "updated_at", nullable = false) private Instant updatedAt;
     @Column(name = "archived_at") private Instant archivedAt;
     @Column(name = "update_token", nullable = false, length = 36) private String updateToken;
+    @Embedded private WorkoutPlanMilestone milestone;
+    @Column(name = "archived_progress_json", columnDefinition = "longtext") private String archivedProgressJson;
     @ElementCollection
     @CollectionTable(name = "workout_plan_versions", joinColumns = @JoinColumn(name = "plan_id"))
     @OrderColumn(name = "version_index")

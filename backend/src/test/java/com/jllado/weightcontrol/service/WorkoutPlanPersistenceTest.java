@@ -57,6 +57,153 @@ class WorkoutPlanPersistenceTest {
     @Autowired com.jllado.weightcontrol.repository.CoachingPlanRepository coachingPlans;
     @Autowired com.jllado.weightcontrol.repository.WorkoutPlanRepository workoutPlans;
 
+    @Autowired WorkoutPlanProgressService progress;
+    @Autowired CoachingPlanService coaching;
+
+    @Test void confirmsDatedStrengthEvidenceAndFreezesItWhenThePlanEnds() {
+        var owner = user();
+        var other = user();
+        var strength = exercise(ExerciseTrackingMode.REPS, ExerciseType.TRAINING);
+        var offPlan = exercise(ExerciseTrackingMode.REPS, ExerciseType.TRAINING);
+        var base = week(List.of(new WorkoutPlanLineRequest(strength.getId(), List.of(reps(8)), null)));
+        var start = LocalDate.of(2021, 10, 4); // Monday, inside the owner's Saturday planning week.
+        var finish = start.plusDays(26);
+        var plan = service.create(owner, new WorkoutPlanRequest(start, start.plusWeeks(1), null, base.days()));
+        jdbc.update("update workout_plans set created_at = ?, updated_at = ? where id = ?",
+            "2021-10-01 10:00:00", "2021-10-01 10:00:00", plan.id());
+        var goal = new com.jllado.weightcontrol.api.dto.CoachingPlanDtos.CoachingPlanRequest(
+            "Synthetic strength goal", List.of(), List.of(), List.of(), start, null, null);
+        coaching.replace(owner, goal);
+        var proposal = progress.current(owner).orElseThrow();
+        assertFalse(proposal.confirmed());
+        assertEquals(4, proposal.targetWeeks());
+        assertNull(proposal.plannedFinishDate());
+        assertTrue(proposal.weeks().isEmpty());
+        var confirmation = new WorkoutMilestoneRequest(goal.goal(), start, start, finish, 2, true);
+        assertThrows(NotFoundException.class, () -> progress.save(other, plan.id(), confirmation));
+        assertThrows(BadRequestException.class, () -> progress.save(owner, plan.id(),
+            new WorkoutMilestoneRequest(goal.goal(), start, start, finish, 2, false)));
+        assertThrows(BadRequestException.class, () -> progress.save(owner, plan.id(),
+            new WorkoutMilestoneRequest(goal.goal(), start, start, start.minusDays(1), 2, true)));
+        assertThrows(ResponseStatusException.class, () -> progress.save(owner, plan.id(),
+            new WorkoutMilestoneRequest("Different goal", start, start, finish, 2, true)));
+
+        // Two dates plus a same-day repeat cannot turn an adjacent pair into a qualifying week.
+        for (int offset : List.of(0, 0, 1, 5, 6, 7, 12, 14)) logProgressWorkout(owner, start.plusDays(offset), strength);
+        logProgressWorkout(owner, start.plusDays(20), offPlan);
+        // The same band exercise logged as an independent work break has no saved plan prescription.
+        workouts.create(owner, new WorkoutRequest(start.plusDays(21), null,
+            List.of(new WorkoutLineRequest(strength.getId(), null, null, List.of(reps(8)), null)), null, null, null, null, null, null));
+        // A planned session earns no strength credit when only an extra exercise was performed.
+        var skipped = new WorkoutSegmentRequest(null, null, null, null, null, null, null, null, null, null, true);
+        workouts.create(owner, new WorkoutRequest(start.plusDays(22), null,
+            List.of(new WorkoutLineRequest(strength.getId(), null, null, List.of(skipped), null),
+                new WorkoutLineRequest(offPlan.getId(), null, null, List.of(reps(8)), null)),
+            null, null, null, null, null, null, null, List.of(progressTarget(strength))));
+        logProgressWorkout(other, start.plusDays(3), strength);
+        var saved = progress.save(owner, plan.id(), confirmation);
+        assertEquals(saved, progress.get(owner, plan.id()));
+        assertEquals(27L, saved.totalDays().longValue());
+        assertEquals(27, saved.elapsedDays());
+        assertEquals(2, saved.qualifyingWeeks());
+        assertEquals(2, saved.bestStreak());
+        assertEquals(0, saved.currentStreak());
+        assertEquals(start.plusDays(14), saved.achievedDate());
+        assertEquals(5, saved.weeks().size());
+        var first = saved.weeks().getFirst();
+        assertTrue(first.partial());
+        assertEquals(List.of(start, start.plusDays(1)), first.trainingDates());
+        assertFalse(first.qualifies());
+        assertEquals(start.plusDays(7), saved.weeks().get(1).qualifyingDate());
+        assertEquals(List.of(start.plusDays(20), start.plusDays(21), start.plusDays(22)), saved.weeks().get(3).workoutDates());
+        assertTrue(saved.weeks().get(3).trainingDates().isEmpty());
+        assertTrue(saved.weeks().getLast().workoutDates().isEmpty());
+
+        coaching.replace(owner, new com.jllado.weightcontrol.api.dto.CoachingPlanDtos.CoachingPlanRequest(
+            "Changed goal", List.of(), List.of(), List.of(), start.plusDays(10), null, null));
+        var pending = progress.current(owner).orElseThrow();
+        assertFalse(pending.confirmed());
+        assertEquals("Changed goal", pending.goal());
+        var replacement = service.create(owner, base);
+        var archived = progress.get(owner, plan.id());
+        assertNotNull(archived.actualFinishDate());
+        assertEquals(saved.goal(), archived.goal());
+        assertEquals(saved.weeks(), archived.weeks());
+        logProgressWorkout(owner, start.plusDays(3), strength);
+        assertEquals(archived, progress.get(owner, plan.id()));
+        assertThrows(NotFoundException.class, () -> progress.get(other, plan.id()));
+        assertThrows(ResponseStatusException.class, () -> progress.save(owner, plan.id(), confirmation));
+        assertFalse(progress.current(owner).orElseThrow().confirmed());
+        service.archiveCurrent(owner, replacement.id(), replacement.updateToken());
+        var unconfirmed = progress.get(owner, replacement.id());
+        assertEquals("Changed goal", unconfirmed.goal());
+        assertEquals(start.plusDays(10), unconfirmed.goalStartDate());
+        assertFalse(unconfirmed.confirmed());
+        assertEquals(4, unconfirmed.targetWeeks());
+        assertNull(unconfirmed.plannedFinishDate());
+        assertTrue(unconfirmed.weeks().isEmpty());
+
+        var nextPlan = service.create(owner, base);
+        coaching.replace(owner, new com.jllado.weightcontrol.api.dto.CoachingPlanDtos.CoachingPlanRequest(
+            "Future goal", List.of(), List.of(), List.of(), LocalDate.now(com.jllado.weightcontrol.util.DateTimes.USER_ZONE).plusWeeks(1), null, null));
+        service.archiveCurrent(owner, nextPlan.id(), nextPlan.updateToken());
+        var future = progress.get(owner, nextPlan.id());
+        assertNull(future.goal());
+        assertNull(future.goalStartDate());
+        assertFalse(future.confirmed());
+        assertEquals(unconfirmed, progress.get(owner, replacement.id()));
+    }
+
+    @Test void archivesAnUntimedStrengthLogSavedOnTheMadridFinishDate() {
+        var owner = user();
+        var strength = exercise(ExerciseTrackingMode.REPS, ExerciseType.TRAINING);
+        var base = week(List.of(new WorkoutPlanLineRequest(strength.getId(), List.of(reps(8)), null)));
+        var today = LocalDate.now(com.jllado.weightcontrol.util.DateTimes.USER_ZONE);
+        var start = today.minusWeeks(1);
+        var plan = service.create(owner, new WorkoutPlanRequest(start, today, null, base.days()));
+        jdbc.update("update workout_plans set created_at = ?, updated_at = ? where id = ?",
+            start.minusDays(1).atStartOfDay(), start.minusDays(1).atStartOfDay(), plan.id());
+        var futureGoalStart = today.plusDays(2);
+        coaching.replace(owner, new com.jllado.weightcontrol.api.dto.CoachingPlanDtos.CoachingPlanRequest(
+            "Upcoming strength goal", List.of(), List.of(), List.of(), futureGoalStart, null, null));
+        var request = new WorkoutMilestoneRequest("Upcoming strength goal", futureGoalStart, start, today.plusWeeks(3), 2, true);
+        logProgressWorkout(owner, start, strength);
+        var beforeGoal = progress.save(owner, plan.id(), request);
+        assertEquals(8, beforeGoal.elapsedDays());
+        assertEquals(29L, beforeGoal.totalDays().longValue());
+        assertEquals(futureGoalStart, beforeGoal.trackingStartDate());
+        assertTrue(beforeGoal.weeks().isEmpty());
+        var revisedStart = start.plusDays(2);
+        var revisedGoal = "Revised strength goal";
+        coaching.replace(owner, new com.jllado.weightcontrol.api.dto.CoachingPlanDtos.CoachingPlanRequest(
+            revisedGoal, List.of(), List.of(), List.of(), revisedStart, null, null));
+        progress.save(owner, plan.id(), new WorkoutMilestoneRequest(revisedGoal, revisedStart, start, today.plusWeeks(2), 3, true));
+        logProgressWorkout(owner, today, strength);
+
+        service.archiveCurrent(owner, plan.id(), plan.updateToken());
+        var archived = progress.get(owner, plan.id());
+        assertEquals(revisedGoal, archived.goal());
+        assertEquals(revisedStart, archived.trackingStartDate());
+        assertEquals(revisedStart, archived.weeks().getFirst().fromDate());
+        assertEquals(8, archived.elapsedDays());
+        assertEquals(22L, archived.totalDays().longValue());
+        assertEquals(3, archived.targetWeeks());
+        assertEquals(today, archived.actualFinishDate());
+        assertEquals(today, archived.throughDate());
+        assertEquals(List.of(today), archived.weeks().getLast().trainingDates());
+    }
+
+    private void logProgressWorkout(User owner, LocalDate date, Exercise exercise) {
+        workouts.create(owner, new WorkoutRequest(date, null,
+            List.of(new WorkoutLineRequest(exercise.getId(), null, null, List.of(reps(8)), null)), null, null, null, null, null, null,
+            null, List.of(progressTarget(exercise))));
+    }
+
+    private PlannedTargetRequest progressTarget(Exercise exercise) {
+        return new PlannedTargetRequest(exercise.getName(), exercise.getDescription(), exercise.getTrackingMode(),
+            exercise.getExerciseType(), exercise.getCardioMetric(), StretchingUnit.SECONDS, List.of(reps(8)));
+    }
+
     @Test void preservesPerSessionRestAndZeroThroughAppAndCoachReplacement() throws Exception {
         var owner = user();
         var training = exercise(ExerciseTrackingMode.REPS, ExerciseType.TRAINING);
@@ -308,6 +455,80 @@ class WorkoutPlanPersistenceTest {
         var legacy = new WorkoutPlanDaysJsonConverter().convertToEntityAttribute("[{\"day\":\"MONDAY\",\"rest\":true,\"note\":\"Recovery\",\"lines\":[]}]");
         assertTrue(legacy.getFirst().sessions().isEmpty());
         assertEquals("Recovery", legacy.getFirst().note());
+    }
+
+    @Test void archivesWithoutReplacementAndRestoresAnIndependentCompleteWeek() {
+        var owner = user();
+        var press = exercise(ExerciseTrackingMode.REPS, ExerciseType.TRAINING);
+        var stretch = exercise(ExerciseTrackingMode.SECONDS, ExerciseType.STRETCHING);
+        var request = week(List.of());
+        var days = new ArrayList<>(request.days());
+        var pressTarget = new WorkoutPlanLineRequest(press.getId(), List.of(reps(8), reps(6)), null, "a1", 45);
+        var breath = new WorkoutSegmentRequest(null, null, null, null, null, null, null, null, 3);
+        var stretchTarget = new WorkoutPlanLineRequest(stretch.getId(), List.of(breath, breath), StretchingUnit.BREATHS, "a1", 0);
+        days.set(0, new WorkoutPlanDayRequest(DayOfWeek.MONDAY, false, null, null, List.of(
+            new WorkoutPlanSessionRequest("Early", "First session", List.of(pressTarget, stretchTarget)),
+            new WorkoutPlanSessionRequest("Evening", "Sauna", List.of(), true, List.of(6, 8)))));
+        var plan = service.create(owner, new WorkoutPlanRequest(request.startDate(), request.reviewDate(), request.notes(), days));
+        var target = new PlannedTargetRequest(press.getName(), press.getDescription(), ExerciseTrackingMode.REPS, ExerciseType.TRAINING,
+            null, StretchingUnit.SECONDS, List.of(reps(8)));
+        var logged = workouts.create(owner, new WorkoutRequest(LocalDate.now().minusDays(1), "Logged result",
+            List.of(new WorkoutLineRequest(press.getId(), null, null, List.of(reps(7)), null)), null, null, null, null, null, null,
+            "Early", List.of(target)));
+        exercises.update(press.getId(), new ExerciseRequest("Renamed " + UUID.randomUUID(), "New catalog instructions",
+            ExerciseTrackingMode.REPS, ExerciseType.TRAINING, PrimaryMuscleGroup.CORE));
+        var loggedBefore = WorkoutResponse.from(workouts.requireOwned(owner, logged.getId()));
+        var other = user();
+        var start = LocalDate.now().plusDays(1);
+        var dates = new WorkoutPlanRestoreRequest(start, start.plusWeeks(4), null);
+        assertThrows(BadRequestException.class, () -> service.restore(owner, plan.id(), dates));
+        assertThrows(NotFoundException.class, () -> service.archiveCurrent(other, plan.id(), plan.updateToken()));
+        assertThrows(ResponseStatusException.class, () -> service.archiveCurrent(owner, plan.id(), "old-token"));
+        var originalDays = service.current(owner).orElseThrow().days();
+        service.archiveCurrent(owner, plan.id(), plan.updateToken());
+        var archived = service.get(owner, plan.id());
+        assertNotNull(archived.archivedAt());
+        assertTrue(service.current(owner).isEmpty());
+        assertEquals(originalDays, archived.days());
+        assertEquals(List.of(plan.id()), service.archive(owner, 0, 10).items().stream().map(WorkoutPlanSummary::id).toList());
+        assertThrows(NotFoundException.class, () -> service.restore(other, plan.id(), dates));
+        assertThrows(BadRequestException.class, () -> service.restore(owner, plan.id(), new WorkoutPlanRestoreRequest(start, start.minusDays(1), null)));
+
+        var copy = service.restore(owner, plan.id(), dates);
+        assertNotEquals(plan.id(), copy.id());
+        assertNotEquals(plan.updateToken(), copy.updateToken());
+        assertNull(copy.archivedAt());
+        assertEquals(start, copy.startDate());
+        assertEquals(start.plusWeeks(4), copy.reviewDate());
+        assertEquals(archived.notes(), copy.notes());
+        assertEquals(archived.days(), service.current(owner).orElseThrow().days());
+        assertThrows(ResponseStatusException.class, () -> service.restore(owner, plan.id(), dates));
+
+        service.update(owner, copy.id(), new WorkoutPlanUpdateRequest(request, copy.updateToken()));
+        assertThrows(ResponseStatusException.class, () -> service.restore(owner, plan.id(),
+            new WorkoutPlanRestoreRequest(start, start.plusWeeks(4), copy.updateToken())));
+        var edited = service.current(owner).orElseThrow();
+        var replacement = service.restore(owner, plan.id(), new WorkoutPlanRestoreRequest(start, start.plusWeeks(4), edited.updateToken()));
+        assertNotEquals(edited.id(), replacement.id());
+        assertEquals(archived.days(), replacement.days());
+        assertEquals(edited.days(), service.get(owner, edited.id()).days());
+        assertNotNull(service.get(owner, edited.id()).archivedAt());
+        assertEquals(archived, service.get(owner, archived.id()));
+        assertEquals(loggedBefore, WorkoutResponse.from(workouts.requireOwned(owner, logged.getId())));
+    }
+
+    @Test void unavailableArchivedExercisesPreventActivationAndKeepTheCurrentPlan() {
+        var owner = user();
+        var exercise = exercise(ExerciseTrackingMode.REPS, ExerciseType.TRAINING);
+        var source = service.create(owner, week(List.of(new WorkoutPlanLineRequest(exercise.getId(), List.of(reps(8)), null))));
+        var current = service.create(owner, week(List.of()));
+        var archived = service.get(owner, source.id());
+        exercises.delete(exercise.getId());
+        var failure = assertThrows(BadRequestException.class, () -> service.restore(owner, archived.id(),
+            new WorkoutPlanRestoreRequest(current.startDate(), current.reviewDate(), current.updateToken())));
+        assertTrue(failure.getMessage().contains(exercise.getName()));
+        assertEquals(current.id(), service.current(owner).orElseThrow().id());
+        assertEquals(archived, service.get(owner, archived.id()));
     }
 
     @Test void concurrentNewPlansLeaveOneCurrentAndOneArchive() throws Exception {
