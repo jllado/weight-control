@@ -6529,16 +6529,16 @@ test('Status meal ratings show each selected-date meal without opening Nutrition
     const row = name => ratings.locator('.status-meal-rating').filter({has: page.locator('dt').filter({hasText: new RegExp(`^${name}$`)})});
     await expect(page.locator('.home-panels-tabs').getByRole('tab', {name: 'Status', exact: true})).toHaveAttribute('aria-selected', 'true');
     await expect(ratings.locator('dt')).toHaveText(['Lunch', 'Dinner', 'Snack 1', 'Snack 2']);
-    await expect(row('Lunch').locator('dd')).toHaveText('6/10');
+    await expect(row('Lunch').locator('dd')).toHaveText('— · 6/10');
     await row('Lunch').getByRole('button', {name: 'Lunch rating details: 6/10'}).click();
     const details = page.getByRole('dialog', {name: 'Meal rating'});
     await expect(details).toContainText('539 kcal over budget');
     await expect(details).toContainText('90.2 g over budget');
     await page.keyboard.press('Escape');
-    await expect(row('Dinner').locator('dd')).toHaveText('9/10');
+    await expect(row('Dinner').locator('dd')).toHaveText('— · 9/10');
     await expect(row('Dinner').getByRole('button')).toHaveCount(0);
-    await expect(row('Snack 1').locator('dd')).toHaveText('Not rated');
-    await expect(row('Snack 2').locator('dd')).toHaveText('1/10');
+    await expect(row('Snack 1').locator('dd')).toHaveText('— · Not rated');
+    await expect(row('Snack 2').locator('dd')).toHaveText('— · 1/10');
     for (const width of [376, 390, 575, 640, 960, 1280]) {
         await page.setViewportSize({width, height: 900});
         await expect(row('Lunch').locator('dd')).toBeVisible();
@@ -6550,13 +6550,55 @@ test('Status meal ratings show each selected-date meal without opening Nutrition
     }
     meals = meals.map(meal => meal.id === 1 ? {...meal, rating: 7} : meal);
     await page.reload();
-    await expect(row('Lunch').locator('dd')).toHaveText('7/10');
+    await expect(row('Lunch').locator('dd')).toHaveText('— · 7/10');
     await page.getByRole('button', {name: 'Previous Day', exact: true}).click();
     await expect(ratings.locator('dt')).toHaveText(['Lunch']);
-    await expect(row('Lunch').locator('dd')).toHaveText('10/10');
+    await expect(row('Lunch').locator('dd')).toHaveText('— · 10/10');
     await page.getByRole('button', {name: 'Previous Day', exact: true}).click();
     await expect(ratings).toContainText('No meals recorded.');
     await expect(ratings.locator('.status-meal-rating')).toHaveCount(0);
+});
+
+test('dashboard meals follow recorded start times after a meal edit in both daily lists', async ({page}) => {
+    const date = '2026-08-12';
+    const initialMeals = [
+        {id: 1, mealType: 'BREAKFAST', mealTime: null},
+        {id: 2, mealType: 'LUNCH', mealTime: '13:15:00', rating: 8, ratingExplanation: 'Lunch rating details.'},
+        {id: 3, mealType: 'DINNER', mealTime: '19:30:00'},
+        {id: 4, mealType: 'SNACK', mealTime: '08:05:00'},
+        {id: 5, mealType: 'SNACK', mealSequence: 2, mealTime: '08:05:00'}
+    ].map(meal => ({date, mealSequence: 1, durationMinutes: 30, calories: 500, proteinGrams: null,
+        carbohydrateGrams: null, fatGrams: null, source: 'MANUAL', dishes: [], ...meal}));
+    await mockAuthenticatedDashboard(page, date, {initialMeals});
+    await openSpaRoute(page, '/');
+
+    const tabs = page.locator('.home-panels-tabs');
+    const ratings = page.getByRole('region', {name: 'Meal ratings', exact: true});
+    const rows = page.locator('.meal-entry-summary');
+    const initialOrder = ['Snack 1', 'Snack 2', 'Lunch', 'Dinner', 'Breakfast'];
+    await expect(ratings.locator('dt')).toHaveText(initialOrder);
+    await expect(ratings.locator('dd')).toHaveText(['08:05 · Not rated', '08:05 · Not rated', '13:15 · 8/10', '19:30 · Not rated', '— · Not rated']);
+    await tabs.getByRole('tab', {name: 'Nutrition', exact: true}).click();
+    await expect(rows.locator('strong')).toHaveText(initialOrder);
+    await expect(rows.nth(2)).toContainText(/Lunch\s*13:15.*8\/10.*500 kcal/);
+    await expect(rows.last()).toContainText('—');
+    await rows.nth(2).getByRole('button', {name: 'Lunch rating details: 8/10'}).click();
+    await expect(page.getByRole('dialog', {name: 'Meal rating'})).toContainText('Lunch rating details.');
+    await page.keyboard.press('Escape');
+
+    await page.locator('.meal-entry').filter({hasText: 'Dinner'}).getByRole('button', {name: 'Edit', exact: true}).click();
+    const form = page.locator('#meal-form');
+    await form.getByLabel('Start time (optional)', {exact: true}).fill('07:10');
+    await form.getByLabel('Start time (optional)', {exact: true}).press('Tab');
+    await form.getByRole('button', {name: 'Save', exact: true}).click();
+    const changedOrder = ['Dinner', 'Snack 1', 'Snack 2', 'Lunch', 'Breakfast'];
+    await expect(rows.locator('strong')).toHaveText(changedOrder);
+    await expect(rows.first()).toContainText('07:10');
+    await tabs.getByRole('tab', {name: 'Status', exact: true}).click();
+    await expect(ratings.locator('dt')).toHaveText(changedOrder);
+    await expect(ratings.locator('dd').first()).toHaveText('07:10 · 9/10');
+    await openSpaRoute(page, '/calories?tab=meals');
+    await expect(page.getByRole('tabpanel', {name: 'Meals', exact: true}).locator('tbody tr td:nth-child(2)')).toHaveText(['Breakfast', 'Lunch', 'Dinner', 'Snack 1', 'Snack 2']);
 });
 
 test('Status meal ratings distinguish loading and failure and refresh with pending feedback', async ({page}, testInfo) => {
@@ -6598,7 +6640,7 @@ test('Status meal ratings distinguish loading and failure and refresh with pendi
     }
     finishRequest();
     await expect(ratings.locator('dt')).toHaveText(['Lunch']);
-    await expect(ratings.locator('dd')).toHaveText(['9/10']);
+    await expect(ratings.locator('dd')).toHaveText(['— · 9/10']);
     await expect(ratings.getByRole('alert')).toHaveCount(0);
     await expect(ratings.getByRole('status')).toHaveCount(0);
     await expect(ratings.getByRole('button')).toHaveCount(0);
@@ -6614,7 +6656,7 @@ test('dashboard records meal calories and optional macronutrients', async ({page
     const panel = tabs.locator('.p-tabview-panel:visible');
     await expect(panel.locator('.meal-total')).toContainText('Daily totals');
     await expect(panel.locator('.meal-total')).toContainText('0 kcal');
-    await expect(panel.locator('.meal-total-macros')).toHaveCount(0);
+    await expect(panel.locator('.daily-macros button')).toHaveText(['—', '—', '—']);
     await panel.getByRole('button', {name: 'New', exact: true}).click();
     let dialog = page.locator('#meal-form');
     await dialog.locator('#meal-type').click();
@@ -6644,7 +6686,12 @@ test('dashboard records meal calories and optional macronutrients', async ({page
     await expect(lunch.locator('.meal-entry-main')).not.toContainText('P 42.5 g');
     await expect(lunch.locator('.meal-entry-macros')).toHaveText('P 42.5 g (25%) · C 80.25 g (48%) · F 20 g (27%)');
     await expect(panel.locator('.meal-total')).toContainText('925 kcal');
-    await expect(panel.locator('.meal-total-macros')).toHaveText('P 42.5 g (25%) · C 80.25 g (48%) · F 20 g (27%)');
+    await expect(panel.locator('.daily-macros button')).toHaveText(['42.5 g (25%)', '80.25 g (48%)', '20 g (27%)']);
+    await panel.locator('.daily-macros').getByRole('button', {name: /^Protein details:/}).click();
+    const proteinDetail = page.getByRole('dialog', {name: 'Protein details'});
+    await expect(proteinDetail.getByRole('region', {name: 'Lunch'})).toContainText('Meal total: 42.5 g');
+    await expect(proteinDetail).toContainText('No foods recorded.');
+    await page.keyboard.press('Escape');
     const totalBounds = await panel.locator('.meal-total').boundingBox();
     const caloriesBounds = await panel.locator('.meal-total span').boundingBox();
     expect(Math.abs(caloriesBounds.x + caloriesBounds.width - totalBounds.x - totalBounds.width)).toBeLessThanOrEqual(1);
@@ -6684,7 +6731,12 @@ test('dashboard records meal calories and optional macronutrients', async ({page
     const snack2 = panel.locator('.meal-entry').filter({hasText: 'Snack 2'});
     await expect(snack2).toContainText('250 kcal');
     await expect(panel.locator('.meal-total')).toContainText('1325 kcal');
-    await expect(panel.locator('.meal-total-macros')).toHaveText('P 42.5 g (25%) · C 80.25 g (48%) · F 20 g (27%)');
+    await expect(panel.locator('.daily-macros button')).toHaveText(['≥ 42.5 g', '≥ 80.25 g', '≥ 20 g']);
+    await panel.locator('.daily-macros').getByRole('button', {name: /^Protein details:/}).click();
+    const missingSnack = proteinDetail.getByRole('region', {name: 'Snack 2'});
+    await expect(missingSnack).toContainText('No value recorded.');
+    await expect(missingSnack).toContainText('No foods recorded.');
+    await page.keyboard.press('Escape');
 
     await lunch.getByRole('button', {name: 'Edit'}).click();
     dialog = page.locator('#meal-form');
@@ -6698,7 +6750,7 @@ test('dashboard records meal calories and optional macronutrients', async ({page
     await expect(details).not.toContainText(mealRatingExplanation);
     await page.keyboard.press('Escape');
     await expect(lunch).toContainText('P 45 g (26%)');
-    await expect(panel.locator('.meal-total-macros')).toHaveText('P 45 g (26%) · C 80.25 g (47%) · F 20 g (26%)');
+    await expect(panel.locator('.daily-macros button')).toHaveText(['≥ 45 g', '≥ 80.25 g', '≥ 20 g']);
 
     page.once('dialog', confirmation => confirmation.accept());
     const deleteRequest = page.waitForRequest(request => /\/api\/meals\/\d+$/.test(request.url()) && request.method() === 'DELETE');
@@ -6769,7 +6821,7 @@ test('formats meal macros and calorie summaries without floating tails', async (
     const panel = tabs.locator('.p-tabview-panel:visible');
     await expect(panel.locator('.meal-entry').filter({hasText: 'Lunch'}).locator('.meal-entry-macros')).toHaveText('P 47.39 g (82%) · C 10.5 g (18%) · F 0 g (0%)');
     await expect(panel.locator('.meal-total')).toContainText('103 kcal');
-    await expect(panel.locator('.meal-total-macros')).toHaveText('P 47.5 g (74%) · C 12 g (19%) · F 2 g (7%)');
+    await expect(panel.locator('.daily-macros button')).toHaveText(['47.5 g (74%)', '12 g (19%)', '2 g (7%)']);
     await expect(panel.getByText('Previous Week Calories:').locator('..')).toContainText('2213 kcal');
     await expect(panel.getByText('Trend Calories:').locator('..').locator('.trend-calorie-value')).toHaveText('629.38 kcal');
     await expect(panel.locator('.trend-target-status')).toContainText('Within target');
@@ -6780,7 +6832,7 @@ test('formats meal macros and calorie summaries without floating tails', async (
 
     for (const width of [390, 1280]) {
         await page.setViewportSize({width, height: 900});
-        await expect(panel.locator('.meal-total-macros')).toBeVisible();
+        await expect(panel.locator('.daily-macros')).toBeVisible();
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     }
 
@@ -12597,6 +12649,39 @@ test('calorie projection ignores stale plan responses after date navigation', as
     await expect(page.getByRole('dialog', {name: 'Planned calories', exact: true}).getByLabel(/Saturday/)).toHaveValue('2800');
 });
 
+test('daily macro colors refresh after editing the selected day’s calorie budget', async ({page}) => {
+    const date = '2026-08-12';
+    const initialMeals = [{id: 1, date, mealType: 'LUNCH', mealSequence: 1, calories: 1000, proteinGrams: 50,
+        carbohydrateGrams: 100, fatGrams: 65, dishes: []}];
+    await mockAuthenticatedDashboard(page, date, {initialMeals});
+    let budget = 1800;
+    await page.route('**/api/nutrition/targets?*', route => {
+        const response = nutrientTargetsForDate(date);
+        response.overrides.macros.fatPercentage = 30;
+        response.macroTargets.calorieBudget = budget;
+        response.macroTargets.fat.value = budget / 30;
+        return route.fulfill({json: response});
+    });
+    await page.route('**/api/weekly-calorie-plans/**', route => {
+        if (route.request().method() === 'GET') return route.fulfill({status: 204});
+        const data = route.request().postDataJSON();
+        budget = data.days.find(day => day.date === date).calories;
+        return route.fulfill({json: {...data, weekStart: '2026-08-08', revision: 1}});
+    });
+    await openSpaRoute(page, '/?tab=calories&date=' + date);
+    const fat = page.getByRole('region', {name: 'Daily totals'}).getByRole('button', {name: /^Fat details:/});
+    await expect(fat).toHaveClass(/target-missed/);
+    await page.locator('.week-status').getByRole('button', {name: 'Edit planned calories'}).click();
+    const editor = page.getByRole('dialog', {name: 'Planned calories'});
+    await editor.getByLabel(/Wednesday/).fill('2400');
+    await editor.getByLabel(/Wednesday/).press('Tab');
+    await editor.getByRole('button', {name: 'Save', exact: true}).click();
+    await expect(editor).toHaveCount(0);
+    await expect(fat).toHaveAccessibleName(/Pending/);
+    await expect(fat).not.toHaveClass(/target-missed/);
+    await expect(fat).toContainText('65 g');
+});
+
 test('planned calorie week keeps other days unchanged and saves the edited target', async ({page}, testInfo) => {
     const profileResponse = {...profile, typicalCaloriesPerDay: Object.fromEntries(Object.keys(profile.typicalCaloriesPerDay).map(day => [day, 2000]))};
     let savedPlan = null;
@@ -15103,7 +15188,7 @@ test('daily totals and sparse nutrient trends separate complete Omega-3 from par
     await page.locator('.home-panels-tabs').getByRole('tab', {name: 'Nutrition'}).click();
     const totals = page.getByRole('region', {name: 'Daily totals'});
     await expect(totals).toContainText('440 kcal');
-    await expect(totals.getByRole('region', {name: 'Daily nutrients'}).locator('dl > div')).toHaveCount(6);
+    await expect(totals.getByRole('region', {name: 'Daily nutrients'}).locator('dl > div')).toHaveCount(9);
     const omegaValue = totals.getByRole('button', {name: /^Omega-3 details:/});
     await expect(omegaValue).toHaveText('≥ 100 mg');
     await omegaValue.click();
@@ -15143,7 +15228,7 @@ test('daily totals and sparse nutrient trends separate complete Omega-3 from par
                 left: element.getBoundingClientRect().left, top: element.getBoundingClientRect().top
             })));
             expect(new Set(boxes.map(box => Math.round(box.left))).size).toBe(1);
-            expect(new Set(boxes.map(box => Math.round(box.top))).size).toBe(6);
+            expect(new Set(boxes.map(box => Math.round(box.top))).size).toBe(9);
         }
         await totals.screenshot({path: testInfo.outputPath(`daily-totals-${width}.png`)});
         await trends.screenshot({path: testInfo.outputPath(`nutrient-trends-${width}.png`)});
@@ -15642,6 +15727,72 @@ test('an open dashboard day keeps the action streak until check-in or day comple
     await page.goBack();
     await page.reload();
     await expectProgress(4, 29, 'Checked');
+});
+
+test('daily macro assessments follow completion and stay current when dinner is logged', async ({page}) => {
+    const date = '2026-08-12';
+    const previous = '2026-08-11';
+    const selected = {...dashboard, anchorDate: date, dailyStatus: dashboardDailyStatus(date), lastCompletedDashboardDate: previous};
+    const lunch = {calories: 200, proteinGrams: 20, carbohydrateGrams: 30, fatGrams: 12};
+    await mockAuthenticatedDashboard(page, date, {dashboardResponse: selected, initialMeals: [
+        {...lunch, id: 1, date, mealType: 'LUNCH', mealSequence: 1, dishes: [
+            {...lunch, name: 'Lunch bowl', quantity: 1, unit: 'SERVING', saturatedFatGrams: 5, saturatedFatSource: 'Food label'}
+        ]}
+    ]});
+    await page.route('**/api/nutrition/targets?*', route => route.fulfill({json: {
+        ...nutrientTargetsForDate(date), overrides: {macros: {proteinGrams: 100, fatPercentage: 30}},
+        macroTargets: {calorieBudget: 1200, protein: {value: 100}, carbohydrate: {value: 110}, fat: {value: 40}}
+    }}));
+    await page.route('**/api/dashboard/completion', route => {
+        selected.lastCompletedDashboardDate = route.request().postDataJSON().completed ? date : previous;
+        return route.fulfill({json: selected});
+    });
+    await openSpaRoute(page, '/');
+    const tabs = page.locator('.home-panels-tabs');
+    await tabs.getByRole('tab', {name: 'Nutrition'}).click();
+    const daily = page.getByRole('region', {name: 'Daily nutrients'});
+    const protein = daily.getByRole('button', {name: /^Protein details:/});
+    const carbs = daily.getByRole('button', {name: /^Carbs details:/});
+    const fat = daily.getByRole('button', {name: /^Fat details:/});
+    const saturated = daily.getByRole('button', {name: /^Saturated fat details:/});
+    await expect(saturated).toHaveClass(/target-missed/);
+    await expect(protein).toHaveAccessibleName(/Pending/);
+    await expect(carbs).toHaveAccessibleName(/Pending/);
+    await expect(fat).toHaveAccessibleName(/Pending/);
+
+    await page.getByRole('button', {name: 'Mark Completed Day', exact: true}).click();
+    await expect(protein).toHaveClass(/target-missed/);
+    await expect(carbs).toHaveClass(/target-met/);
+    await expect(fat).toHaveClass(/target-met/);
+    await page.getByRole('button', {name: 'Undo Completed Day', exact: true}).click();
+    await expect(protein).toHaveAccessibleName(/Pending/);
+    await expect(carbs).toHaveAccessibleName(/Pending/);
+    await expect(fat).toHaveAccessibleName(/Pending/);
+
+    const panel = tabs.locator('.p-tabview-panel:visible');
+    await panel.getByRole('button', {name: 'New', exact: true}).click();
+    const form = page.locator('#meal-form');
+    await form.locator('#meal-type').click();
+    await page.getByRole('option', {name: 'Dinner', exact: true}).click();
+    await form.getByRole('button', {name: 'Add food'}).click();
+    const food = page.getByRole('dialog', {name: 'Food', exact: true});
+    await food.getByLabel('Food', {exact: true}).fill('Dinner bowl');
+    await enterFoodNutrients(food);
+    for (const [label, value] of [['Calories', '700'], ['Protein (g)', '90'], ['Carbohydrates (g)', '90'], ['Fat (g)', '2'],
+        ['Saturated fat (g)', '0'], ['Saturated fat (g) source (when recorded)', 'Food label']]) {
+        await food.getByLabel(label, {exact: true}).fill(value);
+    }
+    await food.getByRole('button', {name: 'Apply', exact: true}).click();
+    await form.getByRole('button', {name: 'Save', exact: true}).click();
+    await expect(saturated).toHaveText('5 g');
+    await expect(saturated).toHaveClass(/target-met/);
+    await expect(protein).toHaveClass(/target-met/);
+    await expect(carbs).toHaveClass(/target-missed/);
+    await expect(fat).toHaveAccessibleName(/Pending/);
+    await carbs.click();
+    const detail = page.getByRole('dialog', {name: 'Carbs details'});
+    await expect(detail.getByRole('region', {name: 'Lunch'}).getByRole('listitem')).toHaveText('Lunch bowl30 g');
+    await expect(detail.getByRole('region', {name: 'Dinner'}).getByRole('listitem')).toHaveText('Dinner bowl90 g');
 });
 
 test('nutrient averages require completed days and refresh when completion changes', async ({page}) => {

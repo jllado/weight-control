@@ -152,7 +152,11 @@ For rolling 30-day trend averages, the most recent 7 calendar days have weight 1
 
 Overall progress compares its two adjacent 30-day periods on the original −2 to +2 scale. Each eligible metric contributes its established share of the available metric weight. Details show the contributions used for the displayed score.
 
-For saturated fat, each date uses its effective percentage and its recorded calories to calculate a gram limit. A completed day with complete coverage can establish either outcome. A partial food total can establish an excess when it already exceeds the applicable limit.
+Home’s Meal ratings and Nutrition meal lists use the recorded start time, earliest first on the selected day. Equal times follow the original order, and meals with an unknown time appear last.
+
+Daily totals show grams and calorie share for protein, carbs and fat. Each macro opens its recorded food contributions grouped by meal. On open days, reaching the protein minimum or exceeding a fat or carb ceiling sets the row color. Completing the day also assesses totals that were still pending.
+
+The daily saturated-fat color uses the selected date’s effective percentage and the calories logged so far. A complete food total can establish either outcome as meals are logged. A partial total can establish an excess when it already exceeds the current limit. The dialog gives the gram limit and estimate details.
 
 ### Dashboard entry warnings
 

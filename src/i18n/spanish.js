@@ -846,6 +846,7 @@ export default {
   "Meal ratings": "Valoraciones de comidas",
   "Meal saved": "Comida guardada",
   "Meal score:": "Puntuación de la comida:",
+  "Meal total: {0} g": "Total de la comida: {0} g",
   "Meals": "Comidas",
   "Meals to copy": "Comidas para copiar",
   "Measurement details": "Detalles de la medición",

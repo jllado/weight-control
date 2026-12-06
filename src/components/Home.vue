@@ -499,10 +499,10 @@
                   <ActionButton :label="$t('Refresh')" icon="pi pi-refresh" class="p-button-outlined" :action="() => load_dashboard_tab(0, true)" :busyLabel="$t('Refreshing…')" :disabled="is_dashboard_tab_loading('calories')" />
                 </div>
                 <template v-else-if="is_dashboard_tab_loaded('calories') && !is_dashboard_tab_loading('calories')">
-                  <dl v-if="get_meals_for(daily_status.date).length" class="status-meal-ratings-list">
-                    <div v-for="meal in get_meals_for(daily_status.date)" :key="meal.id" class="status-meal-rating">
+                  <dl v-if="meals_by_start_time.length" class="status-meal-ratings-list">
+                    <div v-for="meal in meals_by_start_time" :key="meal.id" class="status-meal-rating">
                       <dt>{{ meal.label() }}</dt>
-                      <dd><MealRating :meal="meal" /></dd>
+                      <dd>{{ meal.mealTimeFormat() }} · <MealRating :meal="meal" /></dd>
                     </div>
                   </dl>
                   <p v-else>{{ $t('No meals recorded.') }}</p>
@@ -850,12 +850,12 @@
                 </div>
               </template>
               <div class="meal-list">
-                <div v-if="get_meals_for(daily_status.date).length === 0" class="meal-list-empty">{{ $t('No meals recorded.') }}</div>
-                <div v-for="meal in get_meals_for(daily_status.date)" :key="meal.id" class="meal-entry">
+                <div v-if="!meals_by_start_time.length" class="meal-list-empty">{{ $t('No meals recorded.') }}</div>
+                <div v-for="meal in meals_by_start_time" :key="meal.id" class="meal-entry">
                   <div class="meal-entry-main">
                     <div class="meal-entry-summary">
                       <strong>{{ meal.label() }}</strong>
-                      <span>{{ format_nutrition_value(meal.calories) }} kcal<template v-if="meal.rating !== null || meal.ratingExplanation"> · <MealRating :meal="meal" /></template></span>
+                      <span>{{ meal.mealTimeFormat() }}<template v-if="meal.rating !== null || meal.ratingExplanation"> · <MealRating :meal="meal" /></template> · {{ format_nutrition_value(meal.calories) }} kcal</span>
                     </div>
                     <div class="meal-entry-actions action-group action-group--compact">
                       <CreateMeal :initial_date="daily_status.date" :meal="meal" :meals="meals" :fasting_periods="fasting_periods" fixed_date @onSave="load_all" />
@@ -874,8 +874,7 @@
                   <h3>{{ $t('Daily totals') }}</h3>
                   <span>{{ format_nutrition_value(get_meal_calories_total(daily_status.date)) }} kcal</span>
                 </div>
-                <span v-if="get_meal_macro_summary(daily_status.date)" class="meal-total-macros">{{ get_meal_macro_summary(daily_status.date) }}</span>
-                <NutrientSummary :summary="nutrient_summary(get_meals_for(daily_status.date))" :meals="get_meals_for(daily_status.date)" :date="daily_status.date" :completed="can_open_reflection()" daily />
+                <NutrientSummary ref="dailyNutrients" :summary="nutrient_summary(get_meals_for(daily_status.date))" :meals="get_meals_for(daily_status.date)" :date="daily_status.date" :completed="can_open_reflection()" daily />
               </section>
               <div class="p-grid">
                 <div class="p-col-5">{{ $t('Previous Week Calories:') }} </div>
@@ -1448,6 +1447,10 @@ export default {
     },
     back_pain_chart_today() { return madrid_date(this.fasting_duration_now); },
     selected_sleep() { return this.get_sleep_for(this.daily_status.date); },
+    meals_by_start_time() {
+      const start_time = meal => meal.mealTime?.getTime() ?? Number.MAX_SAFE_INTEGER;
+      return this.get_meals_for(this.daily_status.date).sort((a, b) => start_time(a) - start_time(b));
+    },
     previous_week_sleep() { return this.get_sleep_for(this.last_week_daily_status.date); },
     selected_weights() { return summaryService.get_measures_through(this.daily_status.date, this.weights); },
     selected_blood_pressures() { return summaryService.get_blood_pressures_through(this.daily_status.date, this.blood_pressures); },
@@ -2639,6 +2642,7 @@ export default {
       this.weekly_calorie_plan_request_id++;
       this.weekly_calorie_plan = plan;
       this.weekly_calorie_comparison_plans[plan.weekStart] = plan;
+      this.$refs.dailyNutrients?.loadTargets();
       if (this.loaded_dashboard_tabs.calories) this.load_calorie_trends();
     },
     format_week_typical_calories(date) {
@@ -2697,24 +2701,6 @@ export default {
       if (!ratings.length) return i18nText('Not rated');
       const average = ratings.reduce((total, rating) => total + rating, 0) / ratings.length;
       return i18nText(ratings.length === 1 ? '{0} / 10 ({1} rated meal)' : '{0} / 10 ({1} rated meals)', displayNumber(average, {maximumFractionDigits: 1}), ratings.length);
-    },
-    get_meal_macro_summary(date) {
-      const totals = this.get_meals_for(date).reduce((totals, meal) => ({
-        proteinGrams: totals.proteinGrams + (meal.proteinGrams ?? 0),
-        carbohydrateGrams: totals.carbohydrateGrams + (meal.carbohydrateGrams ?? 0),
-        fatGrams: totals.fatGrams + (meal.fatGrams ?? 0),
-        hasMacros: totals.hasMacros || meal.proteinGrams !== null || meal.carbohydrateGrams !== null || meal.fatGrams !== null
-      }), {proteinGrams: 0, carbohydrateGrams: 0, fatGrams: 0, hasMacros: false});
-      if (!totals.hasMacros) {
-        return null;
-      }
-      const totalMacroCalories = totals.proteinGrams * 4 + totals.carbohydrateGrams * 4 + totals.fatGrams * 9;
-      const formatMacro = (label, grams, caloriesPerGram) => `${label} ${formatNutritionValue(grams)} g (${totalMacroCalories === 0 ? 0 : Math.round(grams * caloriesPerGram * 100 / totalMacroCalories)}%)`;
-      return [
-        formatMacro('P', totals.proteinGrams, 4),
-        formatMacro('C', totals.carbohydrateGrams, 4),
-        formatMacro('F', totals.fatGrams, 9)
-      ].join(' · ');
     },
     get_back_pain_episodes_for(date) {
       return this.back_pain_episodes.filter(episode => dayjs(episode.date).isSame(date, 'day'));
@@ -4565,12 +4551,6 @@ class MeasureGraphData {
 }
 .meal-total h3 { margin: 0; font-size: 1rem; }
 .meal-total span { font-weight: 700; white-space: nowrap; }
-.meal-total-macros {
-  display: block;
-  margin: 0 0 0.5rem;
-  color: #666;
-  font-size: 0.875rem;
-}
 .meal-daily-totals { margin-bottom: 1rem; container-type: inline-size; }
 .routine-reminder-dialog {
   width: min(34rem, calc(100vw - 2rem));
