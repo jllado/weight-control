@@ -944,58 +944,62 @@
               </details>
               <div class="workout-comparison">
                 <section v-for="group in workout_session_groups" :key="group.title" class="workout-card" :aria-label="group.title">
-                  <div class="workout-card-title">{{ group.title }}</div>
-                  <div v-if="group.sessions.length" class="session-day-summary">
-                    <strong>{{ group.sessions.length }} {{ $t('session') }}{{ group.sessions.length === 1 ? '' : 's' }}</strong>
-                    <span>{{ session_day_summary(group.sessions) }}</span>
-                  </div>
-                  <details v-if="group.sessions.length" class="workout-day-details">
-                    <summary>{{ $t('Daily workload details') }}</summary>
-                    <p>{{ session_day_details(group.sessions) }}</p>
-                  </details>
-                  <p v-else>{{ $t('No sessions recorded.') }}</p>
-                  <p v-if="group.day?.assessment" class="daily-workout-assessment">
-                    <WorkoutAssessment :assessment="group.day.assessment" :date="group.day.workoutDateFormat" />
-                  </p>
-                  <article v-for="(session, sessionIndex) in group.sessions" :key="session.id" class="workout-session">
-                    <h4>{{ $t('Session') }} {{ sessionIndex + 1 }} · {{ session.summary() }} <Tag v-if="session.saunaSession" value="Sauna" class="sauna-tag" /></h4>
-                    <div class="workout-session-summary">
-                      <span>{{ session.workoutDateFormat }}</span>
-                      <span>{{ session.durationMinutes === null ? $t('Duration not logged') : $t('{0} min', session.durationMinutes) }}</span>
-                      <span v-if="session.lines.length">{{ session.lines.length }} {{ $t('exercise') }}{{ session.lines.length === 1 ? '' : 's' }}</span>
-                      <span v-if="session.saunaSession">{{ saunaSummary(session.saunaRoundsMinutes) }}</span>
-                    </div>
-                    <ul class="workout-exercise-names" :aria-label="$t('Exercises')">
-                      <li v-for="(line, index) in get_workout_lines(session)" :key="index">
-                        <span>{{ line.exerciseName }}</span>
-                        <span v-if="line.supersetGroupId" class="workout-superset-membership">{{ $t('Superset') }}</span>
-                      </li>
-                    </ul>
-                    <details class="workout-session-details">
-                      <summary>{{ $t('Session details') }}</summary>
-                      <WorkoutTiming :workout="session" />
-                      <p v-if="session.note">{{ session.note }}</p>
-                      <div class="workout-line-list">
-                        <div v-for="(line, index) in get_workout_lines(session)" :key="index" class="workout-line-item">
-                          <div class="workout-line-title">{{ line.exerciseName }}</div>
-                          <div v-if="line.trackingMode === 'REPS'">
-                            <div v-for="(set, setIndex) in line.sets" :key="setIndex" class="workout-line-detail">{{ format_workout_reps_set(set) }}<WorkoutRecordBadges :events="set.recordEvents" /></div>
-                          </div>
-                          <div v-else-if="line.trackingMode === 'SECONDS'">
-                            <div v-for="(set, setIndex) in line.sets" :key="setIndex" class="workout-line-detail">{{ format_workout_seconds_set(set, line) }}<WorkoutRecordBadges :events="set.recordEvents" /></div>
-                          </div>
-                          <div v-else>
-                            <div v-for="(interval, intervalIndex) in line.intervals" :key="intervalIndex" class="workout-line-detail">{{ format_workout_cardio_interval(interval) }}<WorkoutRecordBadges :events="interval.recordEvents" /></div>
-                            <div v-if="format_workout_line_footer(line)" class="workout-line-footer">{{ format_workout_line_footer(line) }}</div>
+                  <component :is="group.collapsible ? 'details' : 'div'" :key="group.previous ? dashboard_date_key : 'selected'">
+                    <component :is="group.collapsible ? 'summary' : 'header'" :class="{'previous-workouts-toggle': group.collapsible}">
+                      <span class="workout-card-title">{{ group.title }}</span>
+                      <span v-if="group.sessions.length" class="session-day-summary">
+                        <strong>{{ $t(group.sessions.length === 1 ? '{0} session' : '{0} sessions', group.sessions.length) }}</strong>
+                        <span>{{ session_day_summary(group.sessions) }}</span>
+                      </span>
+                      <span v-else class="workout-card-empty">{{ $t('No sessions recorded.') }}</span>
+                    </component>
+                    <details v-if="group.sessions.length" class="workout-day-details">
+                      <summary>{{ $t('Daily workload details') }}</summary>
+                      <p>{{ session_day_details(group.sessions) }}</p>
+                    </details>
+                    <p v-if="group.day?.assessment" class="daily-workout-assessment">
+                      <WorkoutAssessment :assessment="group.day.assessment" :date="group.day.workoutDateFormat" />
+                    </p>
+                    <article v-for="(session, sessionIndex) in group.sessions" :key="session.id" class="workout-session">
+                      <h4>{{ $t('Session') }} {{ sessionIndex + 1 }} · {{ session.summary() }} <Tag v-if="session.saunaSession" value="Sauna" class="sauna-tag" /></h4>
+                      <div class="workout-session-summary">
+                        <span>{{ session.workoutDateFormat }}</span>
+                        <span>{{ session.durationMinutes === null ? $t('Duration not logged') : $t('{0} min', session.durationMinutes) }}</span>
+                        <span v-if="session.lines.length">{{ session.lines.length }} {{ $t('exercise') }}{{ session.lines.length === 1 ? '' : 's' }}</span>
+                        <span v-if="session.saunaSession">{{ saunaSummary(session.saunaRoundsMinutes) }}</span>
+                      </div>
+                      <ul class="workout-exercise-names" :aria-label="$t('Exercises')">
+                        <li v-for="(line, index) in get_workout_lines(session)" :key="index">
+                          <span>{{ line.exerciseName }}</span>
+                          <span v-if="line.supersetGroupId" class="workout-superset-membership">{{ $t('Superset') }}</span>
+                        </li>
+                      </ul>
+                      <details class="workout-session-details">
+                        <summary>{{ $t('Session details') }}</summary>
+                        <WorkoutTiming :workout="session" />
+                        <p v-if="session.note">{{ session.note }}</p>
+                        <div class="workout-line-list">
+                          <div v-for="(line, index) in get_workout_lines(session)" :key="index" class="workout-line-item">
+                            <div class="workout-line-title">{{ line.exerciseName }}</div>
+                            <div v-if="line.trackingMode === 'REPS'">
+                              <div v-for="(set, setIndex) in line.sets" :key="setIndex" class="workout-line-detail">{{ format_workout_reps_set(set) }}<WorkoutRecordBadges :events="set.recordEvents" /></div>
+                            </div>
+                            <div v-else-if="line.trackingMode === 'SECONDS'">
+                              <div v-for="(set, setIndex) in line.sets" :key="setIndex" class="workout-line-detail">{{ format_workout_seconds_set(set, line) }}<WorkoutRecordBadges :events="set.recordEvents" /></div>
+                            </div>
+                            <div v-else>
+                              <div v-for="(interval, intervalIndex) in line.intervals" :key="intervalIndex" class="workout-line-detail">{{ format_workout_cardio_interval(interval) }}<WorkoutRecordBadges :events="interval.recordEvents" /></div>
+                              <div v-if="format_workout_line_footer(line)" class="workout-line-footer">{{ format_workout_line_footer(line) }}</div>
+                            </div>
                           </div>
                         </div>
+                      </details>
+                      <div class="session-actions action-group action-group--compact">
+                        <CreateWorkout :initial_date="session.workoutDate" :workout="session" fixed_date @onSave="refresh_workout_status" />
+                        <CompactAction icon="pi pi-trash" :action="() => delete_workout_session(session)" :busyLabel="$t('Deleting…')" :aria-label="$t('Delete')" destructive />
                       </div>
-                    </details>
-                    <div class="session-actions action-group action-group--compact">
-                      <CreateWorkout :initial_date="session.workoutDate" :workout="session" fixed_date @onSave="refresh_workout_status" />
-                      <CompactAction icon="pi pi-trash" :action="() => delete_workout_session(session)" :busyLabel="$t('Deleting…')" :aria-label="$t('Delete')" destructive />
-                    </div>
-                  </article>
+                    </article>
+                  </component>
                 </section>
               </div>
             </Panel>
@@ -1547,8 +1551,11 @@ export default {
       const previousDate = date === this.selectedWeek.end || comparableDay > this.previousWeek.end ? this.previousWeek.end : comparableDay;
       return [
         {title: i18nText('Selected day workouts'), sessions: this.current_workouts, workoutDate: date},
-        {title: i18nText('Previous week workouts'), sessions: this.previous_week_workouts, workoutDate: previousDate}
-      ].map(group => ({...group, day: this.workout_days.find(day => day.workoutDate === group.workoutDate)}));
+        {title: i18nText('Previous week workouts'), sessions: this.previous_week_workouts, workoutDate: previousDate, previous: true}
+      ].map(group => {
+        const day = this.workout_days.find(day => day.workoutDate === group.workoutDate);
+        return {...group, day, collapsible: group.previous && (group.sessions.length > 0 || !!day?.assessment)};
+      });
     },
     workout_status_summary() {
       const selectedWeek = this.coach_metrics.selectedWeek;
@@ -4867,9 +4874,15 @@ class MeasureGraphData {
   padding: 1rem;
 }
 .workout-card-title {
+  display: block;
   font-weight: 700;
   margin-bottom: 0.75rem;
 }
+.previous-workouts-toggle { cursor: pointer; color: #245b83; overflow-wrap: anywhere; }
+.previous-workouts-toggle .workout-card-title { display: inline; }
+.workout-card-empty { display: block; }
+.previous-workouts-toggle .session-day-summary { flex-direction: row; flex-wrap: wrap; gap: .25rem .75rem; margin: .25rem 0 0; color: var(--text-color); }
+.previous-workouts-toggle:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 3px; }
 .workout-status-summary {
   margin-bottom: 1rem;
 }

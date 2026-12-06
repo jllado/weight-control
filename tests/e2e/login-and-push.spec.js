@@ -12958,12 +12958,14 @@ test('workout dashboard keeps compact titles and exercise names visible across w
         {exerciseId: 1, supersetGroupId: 'pair-a', segments: [{repetitions: 8, weight: 40}]},
         {exerciseId: 2, supersetGroupId: 'pair-a', segments: [{durationSeconds: 30}]}
     ]}, exercises);
-    const previousTraining = workoutResponse(2, {workoutDate: '2026-08-05', lines: [
+    const previousTraining = workoutResponse(2, {workoutDate: '2026-08-05', durationMinutes: 45, lines: [
         {exerciseId: 3, segments: [{repetitions: 10}]},
         {exerciseId: 1, segments: [{repetitions: 8, weight: 35}]}
     ]}, exercises);
-    const previousWarmup = workoutResponse(3, {workoutDate: '2026-08-05', lines: [{exerciseId: 3, segments: [{repetitions: 10}]}]}, exercises);
-    await mockAuthenticatedDashboard(page, '2026-08-12', {initialWorkouts: [selected, previousTraining, previousWarmup], workoutExercises: exercises});
+    previousTraining.assessment = {goalAlignmentScore: 8, estimatedTrainingDemandScore: 7, rationale: 'Completed the planned strength work.'};
+    const previousWarmup = workoutResponse(3, {workoutDate: '2026-08-05', durationMinutes: 11, lines: [{exerciseId: 3, segments: [{repetitions: 10}]}]}, exercises);
+    const previousStretch = workoutResponse(4, {workoutDate: '2026-08-05', durationMinutes: 20, lines: [{exerciseId: 2, segments: [{durationSeconds: 30}]}]}, exercises);
+    await mockAuthenticatedDashboard(page, '2026-08-12', {initialWorkouts: [selected, previousTraining, previousWarmup, previousStretch], workoutExercises: exercises});
     await openSpaRoute(page, '/');
     await page.setViewportSize({width: 390, height: 844});
     await page.locator('.home-panels-tabs').getByRole('tab', {name: /^Workout/}).click();
@@ -12982,11 +12984,6 @@ test('workout dashboard keeps compact titles and exercise names visible across w
     await expect(details.locator('.workout-line-detail').first()).toBeHidden();
     await selectedGroup.screenshot({path: testInfo.outputPath('compact-workout-selected-mobile.png')});
 
-    const previousGroup = page.getByRole('region', {name: 'Previous week workouts'});
-    await expect(previousGroup.locator('.workout-session').nth(0).getByRole('heading', {name: 'Session 1 · Squat with a deliberately long descriptive exercise name'})).toBeVisible();
-    await expect(previousGroup.locator('.workout-session').nth(1).getByRole('heading', {name: 'Session 2 · Shoulder circles'})).toBeVisible();
-    await expect(previousGroup.locator('.workout-session').nth(1).locator('.workout-exercise-names li').first()).toContainText('Shoulder circles');
-
     await details.locator('summary').focus();
     await page.keyboard.press('Enter');
     await expect(details).toHaveAttribute('open', '');
@@ -12996,7 +12993,81 @@ test('workout dashboard keeps compact titles and exercise names visible across w
     await expect(details).toContainText('00:30');
     await page.setViewportSize({width: 1280, height: 900});
     await selectedGroup.screenshot({path: testInfo.outputPath('compact-workout-selected-desktop.png')});
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+
+    const previousGroup = page.getByRole('region', {name: 'Previous week workouts'});
+    const toggle = previousGroup.locator('summary').filter({hasText: 'Previous week workouts'});
+    const sessions = previousGroup.locator('article');
+    const assessment = previousGroup.getByRole('button', {name: /Training day assessment/});
+    const workload = previousGroup.getByText('Daily workload details', {exact: true});
+    for (const width of [390, 1280]) {
+        await page.setViewportSize({width, height: 900});
+        await expect(toggle.getByText('3 sessions', {exact: true})).toBeVisible();
+        await expect(toggle.getByText('Logged duration: 76 min', {exact: true})).toBeVisible();
+        await expect(sessions.first()).toBeHidden();
+        await expect(workload).toBeHidden();
+        await expect(assessment).toBeHidden();
+        await expect(selectedSession.getByRole('button', {name: 'Edit', exact: true})).toBeVisible();
+        await previousGroup.screenshot({path: testInfo.outputPath(`previous-week-collapsed-${width}.png`)});
+
+        if (width === 390) await toggle.click();
+        else await toggle.press('Enter');
+        await expect(sessions).toHaveCount(3);
+        await expect(sessions.nth(0).getByRole('heading', {name: 'Session 1 · Squat with a deliberately long descriptive exercise name'})).toBeVisible();
+        await expect(sessions.nth(1).getByRole('heading', {name: 'Session 2 · Shoulder circles'})).toBeVisible();
+        await expect(sessions.nth(1).locator('.workout-exercise-names li').first()).toHaveText('Shoulder circles');
+        await expect(sessions.nth(2).getByRole('heading', {name: 'Session 3 · Wall calf stretch'})).toBeVisible();
+        await expect(workload).toBeVisible();
+        await expect(assessment).toContainText('8/10');
+        await expect(assessment).toBeVisible();
+        await expect(sessions.first().getByRole('button', {name: 'Edit', exact: true})).toBeVisible();
+        await expect(sessions.first().getByRole('button', {name: 'Delete', exact: true})).toBeVisible();
+        const sessionDetails = sessions.first().getByText('Session details', {exact: true});
+        await sessionDetails.click();
+        await expect(sessions.first().getByText('35 kg x 8 reps', {exact: true})).toBeVisible();
+        await previousGroup.screenshot({path: testInfo.outputPath(`previous-week-expanded-${width}.png`)});
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+        await sessionDetails.click();
+        await toggle.press('Space');
+        await expect(sessions.first()).toBeHidden();
+        await expect(toggle).toBeFocused();
+    }
+});
+
+test('previous week workouts reset on reload and date changes and preserve partial and empty summaries', async ({page}) => {
+    const session = (id, workoutDate, durationMinutes) => workoutResponse(id, {workoutDate, durationMinutes, plannedSessionName: 'Mobility', lines: []}, []);
+    await mockAuthenticatedDashboard(page, '2026-08-12', {initialWorkouts: [
+        session(1, '2026-08-05', 15), session(2, '2026-08-05', null), session(3, '2026-08-04', 20)
+    ]});
+    const previousDates = ['2026-08-11', '2026-08-10'];
+    await page.route('**/api/dashboard/retreat', route => {
+        const anchorDate = previousDates.shift();
+        return route.fulfill({json: {...dashboard, anchorDate, dailyStatus: dashboardDailyStatus(anchorDate)}});
+    });
+    await openSpaRoute(page, '/');
+    const workoutTab = page.locator('.home-panels-tabs').getByRole('tab', {name: /^Workout/});
+    await workoutTab.click();
+    const previousGroup = page.getByRole('region', {name: 'Previous week workouts'});
+    const toggle = previousGroup.locator('summary').filter({hasText: 'Previous week workouts'});
+    const sessionHeading = previousGroup.getByRole('heading', {name: 'Session 1 · Mobility'});
+    await expect(toggle.getByText('Logged duration: 15 min (incomplete)', {exact: true})).toBeVisible();
+    await toggle.press('Space');
+    await expect(previousGroup.getByText('Duration not logged', {exact: true})).toBeVisible();
+    await page.reload();
+    await workoutTab.click();
+    await expect(toggle.getByText('2 sessions', {exact: true})).toBeVisible();
+    await expect(sessionHeading).toBeHidden();
+    await toggle.click();
+    await expect(sessionHeading).toBeVisible();
+    const previousDay = page.getByRole('button', {name: 'Previous Day', exact: true});
+    await previousDay.click();
+    await expect(toggle.getByText('1 session', {exact: true})).toBeVisible();
+    await expect(toggle.getByText('Logged duration: 20 min', {exact: true})).toBeVisible();
+    await expect(sessionHeading).toBeHidden();
+    await toggle.click();
+    await expect(sessionHeading).toBeVisible();
+    await previousDay.click();
+    await expect(previousGroup.getByText('No sessions recorded.', {exact: true})).toBeVisible();
+    await expect(toggle).toHaveCount(0);
 });
 
 test('weekly workout plan preserves breath targets through editing and archives', async ({page}, testInfo) => {
