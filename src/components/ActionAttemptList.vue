@@ -16,10 +16,11 @@ import actionService from '../services/ActionService';
 
 export default {
   components: {ActionCard},
-  props: {date: {type: String, required: true}, view: {type: String, default: 'ACTIVE'}, compact: Boolean, readOnly: Boolean, limit: Number},
+  props: {date: {type: String, required: true}, view: {type: String, default: 'ACTIVE'}, compact: Boolean, readOnly: Boolean, limit: Number, dayCompleted: Boolean},
   emits: ['loaded', 'edit', 'restart'],
   data() { return {attempts: [], loading: true, error: null, generation: 0, busyIds: new Set()}; },
   computed: {visibleAttempts() { return this.attempts.slice(0, this.limit); }},
+  watch: {dayCompleted() { this.load(); }},
   mounted() { this.$emit('loaded', []); this.load(); },
   beforeUnmount() { this.generation++; },
   methods: {

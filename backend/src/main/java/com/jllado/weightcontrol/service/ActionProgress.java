@@ -5,8 +5,9 @@ import java.util.Set;
 
 public record ActionProgress(int streak, int bestStreak, int percentage, LocalDate completedDate, boolean checked, String status) {
     public static ActionProgress calculate(LocalDate start, int target, Set<LocalDate> checks, LocalDate stopped,
-        LocalDate selected, LocalDate today) {
-        LocalDate end = stopped != null && stopped.isBefore(selected) ? stopped : selected;
+        LocalDate selected, LocalDate today, LocalDate dashboardAnchor, LocalDate lastCompletedDashboardDate) {
+        boolean stoppedBySelectedDate = stopped != null && !stopped.isAfter(selected);
+        LocalDate end = stoppedBySelectedDate ? stopped : selected;
         int run = 0;
         int best = 0;
         LocalDate previous = null;
@@ -18,9 +19,12 @@ public record ActionProgress(int streak, int bestStreak, int percentage, LocalDa
             previous = date;
         }
         boolean checked = checks.contains(selected);
-        LocalDate anchor = end.equals(today) && !checks.contains(end) ? end.minusDays(1) : end;
-        int streak = previous != null && (previous.equals(end) || previous.equals(anchor)) ? run : 0;
-        String status = stopped != null && !stopped.isAfter(selected) ? "STOPPED"
+        boolean pending = stoppedBySelectedDate ? end.equals(today)
+            : (selected.equals(today) || selected.equals(dashboardAnchor))
+                && (lastCompletedDashboardDate == null || selected.isAfter(lastCompletedDashboardDate));
+        LocalDate streakEnd = pending && !checks.contains(end) ? end.minusDays(1) : end;
+        int streak = streakEnd.equals(previous) ? run : 0;
+        String status = stoppedBySelectedDate ? "STOPPED"
             : start.isAfter(selected) ? "SCHEDULED"
             : completion != null ? "COMPLETED" : "ACTIVE";
         if (completion != null && !status.equals("STOPPED")) streak = target;

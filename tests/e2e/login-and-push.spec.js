@@ -15555,6 +15555,60 @@ test('nutrient charts follow the selected date and ignore stale summary response
     await expect(page.getByLabel('All', {exact: true})).toBeChecked();
 });
 
+test('an open dashboard day keeps the action streak until check-in or day completion', async ({page}, testInfo) => {
+    const date = '2026-12-05';
+    const previous = '2026-12-04';
+    const selected = {...dashboard, anchorDate: date, dailyStatus: dashboardDailyStatus(date), lastCompletedDashboardDate: previous};
+    const wording = 'Prioritize the phone-free bedtime routine.';
+    const savedDates = ['2026-12-02', '2026-12-03', previous];
+    let checked = false;
+    await page.clock.setFixedTime(new Date('2026-12-06T09:00:00Z'));
+    await mockAuthenticatedDashboard(page, date, {dashboardResponse: selected});
+    const action = () => {
+        const streak = checked ? 4 : selected.lastCompletedDashboardDate === date ? 0 : 3;
+        return {id: 1, wording, startDate: savedDates[0], targetDays: 14, status: 'ACTIVE', checked,
+            streak, bestStreak: checked ? 4 : 3, percentage: Math.round(100 * streak / 14), checkinDates: checked ? [...savedDates, date] : savedDates};
+    };
+    await page.route('**/api/actions?*', route => {
+        expect(new URL(route.request().url()).searchParams.get('date')).toBe(date);
+        return route.fulfill({json: [action()]});
+    });
+    await page.route('**/api/dashboard/completion', route => {
+        selected.lastCompletedDashboardDate = route.request().postDataJSON().completed ? date : previous;
+        return route.fulfill({json: selected});
+    });
+    await page.route('**/api/actions/1/checkins/' + date, route => {
+        checked = route.request().method() === 'PUT';
+        return route.fulfill({json: {...action(), newlyCompleted: false}});
+    });
+    await page.goto('/');
+    const card = page.getByRole('article', {name: wording});
+    async function expectProgress(streak, percent, checkLabel) {
+        await expect(card).toContainText(streak + ' / 14');
+        await expect(card.getByRole('progressbar')).toHaveAttribute('aria-valuenow', String(percent));
+        await expect(card.getByText(checkLabel, {exact: true})).toBeVisible();
+    }
+    await expectProgress(3, 21, 'Not checked');
+    for (const width of [390, 1280]) {
+        await page.setViewportSize({width, height: 900});
+        await card.screenshot({path: testInfo.outputPath('pending-action-' + width + '.png')});
+    }
+    await page.getByRole('button', {name: 'Mark Completed Day', exact: true}).click();
+    await expectProgress(0, 0, 'Not checked');
+    await page.reload();
+    await expectProgress(0, 0, 'Not checked');
+    await page.getByRole('button', {name: 'Undo Completed Day', exact: true}).click();
+    await expectProgress(3, 21, 'Not checked');
+    await page.getByRole('button', {name: 'Manage', exact: true}).click();
+    await expect(page.getByLabel('Progress date')).toHaveValue(date);
+    await expectProgress(3, 21, 'Not checked');
+    await card.getByRole('button', {name: 'Complete ' + wording, exact: true}).click();
+    await expectProgress(4, 29, 'Checked');
+    await page.goBack();
+    await page.reload();
+    await expectProgress(4, 29, 'Checked');
+});
+
 test('nutrient averages require completed days and refresh when completion changes', async ({page}) => {
     const food = {name: 'Salmon', quantity: 100, unit: 'GRAM', calories: 200, proteinGrams: 20, carbohydrateGrams: 0, fatGrams: 10,
         vitaminDMicrograms: 14.99, omega3Milligrams: 1200, magnesiumMilligrams: 350, nutrientSource: 'Test composition', nutrientsEstimated: true};

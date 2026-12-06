@@ -2,7 +2,7 @@
 
 Plan → Actions provides Active, Suggestions and History. Home displays up to three selected-date attempts between Progress overview and Week Score without changing dashboard scores.
 
-Every Europe/Madrid calendar day is eligible from the start date. A pending check-in today preserves yesterday's streak. An unchecked past day breaks it. Progress rounds to the nearest whole percent and reaches 100% only when the streak meets the target. From the completion date onward, History shows the completed attempt and its check-in corrections. Earlier Active views retain the streak as of the selected date. Corrections recompute completion without deleting other checks. Stop preserves its original date and history. Goal and start date lock after the first check-in, even after undo. Starting again creates a separate attempt; there is no delete.
+Every Europe/Madrid calendar day is eligible from the start date. An unchecked action keeps the streak earned through the preceding day while the selected date is still open and is either today or the owner's current dashboard date. Completing the day ends that grace period. Undoing day completion restores it on the open dashboard date. An earlier gap still breaks the streak. Progress rounds to the nearest whole percent and reaches 100% only when the streak meets the target. From the completion date onward, History shows the completed attempt and its check-in corrections. Earlier Active views retain the streak as of the selected date. Corrections recompute completion without deleting other checks. Stop preserves its original date and history. Goal and start date lock after the first check-in, even after undo. Starting again creates a separate attempt; there is no delete.
 
 ## Recommendations
 

@@ -24,6 +24,59 @@ class ActionPersistenceTest {
     @Autowired com.jllado.weightcontrol.repository.SavedWeeklySummaryRepository summaries;
     @Autowired com.jllado.weightcontrol.repository.WeeklyReflectionRepository reflections;
     @Autowired ActionRecommendationService recommendations;
+    @Autowired DashboardService dashboard;
+
+    @Test void ownerDashboardDayPreservesOnlyTheImmediatelyPrecedingStreakUntilClosed() {
+        var today = LocalDate.now(com.jllado.weightcontrol.util.DateTimes.USER_ZONE);
+        var anchor = today.minusDays(2);
+        var owner = user("open-dashboard-action");
+        owner.setDashboardAnchorDate(anchor);
+        users.save(owner);
+        var other = user("other-dashboard-action");
+        other.setDashboardAnchorDate(today);
+        users.save(other);
+        var request = new ActionRequest("No phone in bed", anchor.minusDays(3), 14, null);
+        var attempt = actions.create(owner, request);
+        var otherAttempt = actions.create(other, request);
+        actions.check(owner, attempt.id(), anchor.minusDays(2), true);
+        actions.check(owner, attempt.id(), anchor.minusDays(1), true);
+        actions.check(other, otherAttempt.id(), anchor.minusDays(1), true);
+
+        var pending = actions.list(owner, anchor, "ACTIVE").getFirst();
+        assertEquals(2, pending.streak());
+        assertEquals(14, pending.percentage());
+        assertFalse(pending.checked());
+        assertEquals(0, actions.find(other, otherAttempt.id(), anchor).streak());
+        assertEquals(0, actions.find(owner, attempt.id(), today).streak());
+
+        dashboard.setDashboardCompletion(owner, true);
+        assertEquals(0, actions.find(owner, attempt.id(), anchor).streak());
+        assertEquals(2, actions.find(owner, attempt.id(), anchor).bestStreak());
+
+        dashboard.setDashboardCompletion(owner, false);
+        assertEquals(pending, actions.find(owner, attempt.id(), anchor));
+        assertEquals(1, actions.check(owner, attempt.id(), today, true).attempt().streak());
+        assertEquals(2, actions.find(owner, attempt.id(), anchor).streak());
+        actions.check(owner, attempt.id(), anchor, true);
+        var checked = actions.find(owner, attempt.id(), anchor);
+        assertTrue(checked.checked());
+        assertEquals(3, checked.streak());
+        assertEquals(21, checked.percentage());
+    }
+
+    @Test void madridTodayPreservesTheStreakOnlyWhileOpenEvenWhenTheAnchorIsElsewhere() {
+        var today = LocalDate.now(com.jllado.weightcontrol.util.DateTimes.USER_ZONE);
+        var owner = user("today-pending-action");
+        owner.setDashboardAnchorDate(today.minusDays(1));
+        users.save(owner);
+        var attempt = actions.create(owner, new ActionRequest("Take a walk", today.minusDays(1), 14, null));
+        assertEquals(1, actions.check(owner, attempt.id(), today.minusDays(1), true).attempt().streak());
+
+        owner.setLastCompletedDashboardDate(today);
+        users.save(owner);
+        assertEquals(0, actions.find(owner, attempt.id(), today).streak());
+        assertEquals(1, actions.find(owner, attempt.id(), today.minusDays(1)).streak());
+    }
 
     @Test void stoppingIsIdempotentAndDoesNotExtendTheCorrectionBoundary() {
         var owner = user("stop-original-date");

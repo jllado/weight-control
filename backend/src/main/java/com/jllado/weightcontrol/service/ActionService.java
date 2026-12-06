@@ -124,9 +124,10 @@ public class ActionService {
         if (date.isAfter(today())) throw new BadRequestException("Future check-ins and progress are unavailable");
     }
     private ActionProgress progress(ActionAttempt attempt, LocalDate date) {
+        var owner = attempt.getUser();
         return ActionProgress.calculate(attempt.getStartDate(), attempt.getTargetDays(),
             attempt.getCheckins().stream().map(ActionCheckin::getCheckinDate).collect(Collectors.toSet()),
-            attempt.getStoppedDate(), date, today());
+            attempt.getStoppedDate(), date, today(), owner.getDashboardAnchorDate(), owner.getLastCompletedDashboardDate());
     }
     private ActionResponse response(ActionAttempt attempt, LocalDate date) {
         var result = progress(attempt, date);

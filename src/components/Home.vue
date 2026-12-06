@@ -265,7 +265,7 @@
             <span>{{ $t('Review plan') }}</span><i class="pi pi-chevron-right" aria-hidden="true"></i>
           </router-link>
         </section>
-        <DashboardActions :date="action_date()" />
+        <DashboardActions :date="action_date()" :day-completed="can_open_reflection()" />
         <Panel :header="$t('Week Score')" class="week-status">
           <div class="p-grid p-mt-1" style="min-width: 1000px" >
             <div class="p-col-1" ></div>
