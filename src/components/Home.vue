@@ -214,7 +214,12 @@
           </div>
         </div>
         <section class="progress-overview-card" aria-labelledby="progress-overview-title">
-          <h2 id="progress-overview-title" class="progress-overview-title">{{ $t('Progress overview') }}</h2>
+          <div class="progress-overview-heading">
+            <h2 id="progress-overview-title" class="progress-overview-title">{{ $t('Progress overview') }}</h2>
+            <router-link class="plan-progress-shortcut" to="/plan/progress" :aria-label="$t('Plan progress')">
+              <span>{{ $t('Progress') }} <i class="pi pi-angle-right" aria-hidden="true" /></span>
+            </router-link>
+          </div>
           <div class="progress-overview-metrics">
             <section class="performance-score-card" aria-labelledby="performance-score-title">
               <h3 id="performance-score-title" class="performance-score-label">{{ $t('Performance Score') }}</h3>
@@ -4792,7 +4797,12 @@ class MeasureGraphData {
   border-radius: 6px;
   background: #fff;
 }
-.progress-overview-title { margin: 0 2.75rem 1rem 0; font-size: 1.1rem; }
+.progress-overview-heading { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .65rem; margin: -.5rem 2.75rem .5rem 0; }
+.progress-overview-title { margin: 0; font-size: 1.1rem; }
+.plan-progress-shortcut { display: inline-flex; align-items: center; min-height: 44px; color: #245b83; text-decoration: none; }
+.plan-progress-shortcut span { display: inline-flex; align-items: center; gap: .15rem; padding: .2rem .4rem; border: 1px solid currentColor; border-radius: 3px; font-size: .82rem; }
+.plan-progress-shortcut i { font-size: .7rem; }
+.plan-progress-shortcut:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 .progress-overview-metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .performance-score-card, .overall-progress-card { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); align-items: center; gap: .75rem; min-width: 0; }
 .performance-score-card { padding-right: 1.25rem; }

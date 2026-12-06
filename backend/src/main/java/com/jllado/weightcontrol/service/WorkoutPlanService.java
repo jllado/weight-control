@@ -10,6 +10,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.DayOfWeek;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.*;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
@@ -22,8 +23,9 @@ public class WorkoutPlanService {
     private final WorkoutPlanRepository repository;
     private final UserRepository users;
     private final ExerciseService exercises;
-    public WorkoutPlanService(WorkoutPlanRepository repository, UserRepository users, ExerciseService exercises) {
-        this.repository = repository; this.users = users; this.exercises = exercises;
+    private final WorkoutPlanProgressService progress;
+    public WorkoutPlanService(WorkoutPlanRepository repository, UserRepository users, ExerciseService exercises, WorkoutPlanProgressService progress) {
+        this.repository = repository; this.users = users; this.exercises = exercises; this.progress = progress;
     }
     public Optional<WorkoutPlanResponse> current(User user) { return repository.findByUserAndArchivedAtIsNull(user).map(WorkoutPlanResponse::from); }
     public WorkoutPlanResponse get(User user, Long id) { return WorkoutPlanResponse.from(requireOwned(user, id)); }
@@ -36,11 +38,49 @@ public class WorkoutPlanService {
         var owner = users.findByIdForUpdate(user.getId()).orElseThrow();
         var previous = repository.findByUserAndArchivedAtIsNull(owner);
         var days = snapshot(request, previous.map(WorkoutPlan::getDays).orElse(List.of()));
-        previous.ifPresent(plan -> { plan.setArchivedAt(Instant.now()); repository.saveAndFlush(plan); });
+        previous.ifPresent(this::retire);
         var plan = new WorkoutPlan();
         plan.setUser(owner); plan.setCreatedAt(Instant.now());
         apply(plan, request, days);
         return WorkoutPlanResponse.from(repository.saveAndFlush(plan));
+    }
+    public WorkoutPlanResponse archiveCurrent(User user, Long id, String token) {
+        users.findByIdForUpdate(user.getId()).orElseThrow();
+        var plan = requireOwned(user, id);
+        if (plan.getArchivedAt() != null) throw new ResponseStatusException(HttpStatus.CONFLICT, "The workout plan was already archived. Reload the current plan.");
+        checkToken(plan, token);
+        retire(plan);
+        return WorkoutPlanResponse.from(plan);
+    }
+    private void retire(WorkoutPlan plan) {
+        plan.setArchivedAt(Instant.now());
+        progress.freeze(plan);
+        repository.saveAndFlush(plan);
+    }
+    public WorkoutPlanResponse restore(User user, Long id, WorkoutPlanRestoreRequest request) {
+        var owner = users.findByIdForUpdate(user.getId()).orElseThrow();
+        var source = requireOwned(owner, id);
+        if (source.getArchivedAt() == null) throw new BadRequestException("Choose an archived workout plan to restore");
+        validateDates(request.startDate(), request.reviewDate());
+        var current = repository.findByUserAndArchivedAtIsNull(owner);
+        if (!Objects.equals(current.map(WorkoutPlan::getUpdateToken).orElse(null), request.replaceCurrentToken()))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "The current workout plan changed. Reload it before restoring.");
+        checkRestoreExercises(source);
+        current.ifPresent(this::retire);
+        var copy = new WorkoutPlan();
+        copy.setUser(owner); copy.setCreatedAt(Instant.now());
+        apply(copy, request.startDate(), request.reviewDate(), source.getNotes(), source.getDays());
+        return WorkoutPlanResponse.from(repository.saveAndFlush(copy));
+    }
+    private void checkRestoreExercises(WorkoutPlan source) {
+        var references = new LinkedHashMap<Long, String>();
+        for (var day : source.getDays()) {
+            for (var session : day.sessions()) {
+                for (var line : session.lines()) references.putIfAbsent(line.exerciseId(), line.exerciseName());
+            }
+        }
+        references.keySet().removeAll(exercises.availableIdsForPlanRestore(references.keySet()));
+        if (!references.isEmpty()) throw new BadRequestException("Unavailable exercises: " + String.join(", ", references.values()));
     }
     public WorkoutPlanResponse update(User user, Long id, WorkoutPlanUpdateRequest request) {
         users.findByIdForUpdate(user.getId()).orElseThrow();
@@ -83,15 +123,24 @@ public class WorkoutPlanService {
     private WorkoutPlan requireOwned(User user, Long id) { return repository.findByIdAndUser(id, user).orElseThrow(() -> new NotFoundException("Workout plan not found")); }
     private void checkEditable(WorkoutPlan plan, String token) {
         if (plan.getArchivedAt() != null) throw new BadRequestException("Archived workout plans cannot be edited");
+        checkToken(plan, token);
+    }
+    private void checkToken(WorkoutPlan plan, String token) {
         if (!plan.getUpdateToken().equals(token)) throw new ResponseStatusException(HttpStatus.CONFLICT, "The workout plan changed. Reload it and review your changes before saving again.");
     }
     private void apply(WorkoutPlan plan, WorkoutPlanRequest request, List<WorkoutPlanDay> days) {
+        apply(plan, request.startDate(), request.reviewDate(), request.notes(), days);
+    }
+    private void apply(WorkoutPlan plan, LocalDate start, LocalDate review, String notes, List<WorkoutPlanDay> days) {
         if (plan.getId() != null) plan.getPreviousVersions().add(plan.currentVersion());
-        plan.setStartDate(request.startDate()); plan.setReviewDate(request.reviewDate()); plan.setNotes(request.notes());
+        plan.setStartDate(start); plan.setReviewDate(review); plan.setNotes(notes);
         plan.setDays(days); plan.setUpdatedAt(Instant.now()); plan.setUpdateToken(UUID.randomUUID().toString());
     }
+    private void validateDates(LocalDate start, LocalDate review) {
+        if (review.isBefore(start)) throw new BadRequestException("Review date must not be before the start date");
+    }
     private List<WorkoutPlanDay> snapshot(WorkoutPlanRequest request, List<WorkoutPlanDay> previous) {
-        if (request.reviewDate().isBefore(request.startDate())) throw new BadRequestException("Review date must not be before the start date");
+        validateDates(request.startDate(), request.reviewDate());
         var weekdays = EnumSet.noneOf(DayOfWeek.class);
         for (var day : request.days()) {
             if (!weekdays.add(day.day())) throw new BadRequestException("Each weekday must appear once");

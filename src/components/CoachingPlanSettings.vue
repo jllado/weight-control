@@ -36,8 +36,9 @@
       </div>
     </div>
     </SaveFields>
-    <Button :label="(saving || loading) ? $t('Saving…') : $t('Save')" icon="pi pi-check" @click="save" :loading="saving || loading" :aria-busy="saving || loading" :disabled="saving || loading" />
+    <Button :label="(saving || loading) ? $t('Saving…') : $t('Save')" icon="pi pi-check" @click="save" :loading="saving || loading" :aria-busy="saving || loading" :disabled="saving || loading || milestoneSaving" />
   </Panel>
+  <PlanMilestoneSettings ref="milestone" :goal="plan.goal.trim()" :goal-start-date="goalStartDate" :goal-busy="loading || saving" @saving="milestoneSaving = $event" />
 </template>
 
 <script>
@@ -45,10 +46,15 @@ import {t as i18nText} from '../i18n/language.js';
 
 import dayjs from 'dayjs';
 import CoachingPlan from '../model/CoachingPlan';
+import PlanMilestoneSettings from './PlanMilestoneSettings.vue';
 import coachingPlanService from '../services/CoachingPlanService';
 
 export default {
   name: 'CoachingPlanSettings',
+  components: {PlanMilestoneSettings},
+  computed: {
+    goalStartDate() { return this.plan.startDate ? dayjs(this.plan.startDate).format('YYYY-MM-DD') : null; }
+  },
   data() {
     return {
       plan: new CoachingPlan(),
@@ -57,7 +63,8 @@ export default {
       actionsText: '',
       errors: {},
       loading: false,
-      saving: false
+      saving: false,
+      milestoneSaving: false
     };
   },
   async created() {
@@ -97,6 +104,7 @@ export default {
       try {
         this.setPlan(await coachingPlanService.save(plan));
         this.$toast.add({severity: 'success', summary: i18nText('Coaching plan saved'), life: 3000});
+        await this.$refs.milestone?.load();
       } catch (e) {
         this.handleError(e);
       } finally {

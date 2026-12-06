@@ -37,6 +37,24 @@ public final class WorkoutDtos {
     private WorkoutDtos() {
     }
 
+    public record WorkoutMilestoneRequest(
+        @NotBlank String goal, @NotNull LocalDate goalStartDate, @NotNull LocalDate planStartDate,
+        @NotNull LocalDate plannedFinishDate, @NotNull @jakarta.validation.constraints.Positive Integer targetWeeks,
+        boolean confirmed
+    ) {}
+
+    public record WorkoutPlanProgress(
+        long planId, LocalDate planStartDate, LocalDate reviewDate, LocalDate plannedFinishDate,
+        LocalDate actualFinishDate, String goal, LocalDate goalStartDate, boolean confirmed, int targetWeeks,
+        LocalDate trackingStartDate, LocalDate throughDate, long elapsedDays, Long totalDays,
+        int qualifyingWeeks, int currentStreak, int bestStreak, LocalDate achievedDate, List<WorkoutProgressWeek> weeks
+    ) {}
+
+    public record WorkoutProgressWeek(
+        LocalDate startDate, LocalDate endDate, LocalDate fromDate, LocalDate throughDate, boolean partial,
+        List<LocalDate> workoutDates, List<LocalDate> trainingDates, LocalDate qualifyingDate, boolean qualifies
+    ) {}
+
     public record WorkoutPlanRequest(
         @NotNull LocalDate startDate, @NotNull LocalDate reviewDate, @Size(max = 500) String notes,
         @NotNull @Size(min = 7, max = 7) List<@NotNull @jakarta.validation.Valid WorkoutPlanDayRequest> days
@@ -62,6 +80,8 @@ public final class WorkoutDtos {
         public WorkoutPlanLineRequest(Long exerciseId, List<WorkoutSegmentRequest> segments, StretchingUnit stretchingUnit) { this(exerciseId, segments, stretchingUnit, null, null); }
     }
     public record WorkoutPlanUpdateRequest(@NotNull @jakarta.validation.Valid WorkoutPlanRequest plan, @NotBlank String updateToken) { }
+    public record WorkoutPlanArchiveRequest(@NotBlank String updateToken) { }
+    public record WorkoutPlanRestoreRequest(@NotNull LocalDate startDate, @NotNull LocalDate reviewDate, String replaceCurrentToken) { }
     public record CoachWorkoutPlanUpdateRequest(
         @NotNull @jakarta.validation.Valid WorkoutPlanRequest plan, String updateToken,
         @NotNull @jakarta.validation.constraints.AssertTrue Boolean confirmed,

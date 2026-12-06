@@ -7,6 +7,7 @@ import com.jllado.weightcontrol.domain.ExerciseType;
 import com.jllado.weightcontrol.domain.CardioMetric;
 import com.jllado.weightcontrol.domain.ExerciseMuscleGroup;
 import com.jllado.weightcontrol.domain.MuscleGroupRole;
+import java.util.Collection;
 import java.util.LinkedHashSet;
 import com.jllado.weightcontrol.repository.ExerciseRepository;
 import com.jllado.weightcontrol.repository.StretchingSetEntryRepository;
@@ -33,6 +34,10 @@ public class ExerciseService {
 
     public List<Exercise> findAll() {
         return repository.findAllByOrderByNameAsc();
+    }
+
+    List<Long> availableIdsForPlanRestore(Collection<Long> ids) {
+        return repository.findIdsForPlanRestore(ids);
     }
 
     public Exercise create(ExerciseRequest request) {

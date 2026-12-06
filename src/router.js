@@ -25,6 +25,7 @@ import WeeklySummaries from "@/components/WeeklySummaries.vue";
 import DishRecipeEditor from '@/components/DishRecipeEditor.vue';
 
 const routes = [
+    {path: '/plan/progress', name: 'PlanProgress', component: () => import('@/components/PlanProgress.vue')},
     {path: '/actions', name: 'Actions', component: () => import('@/components/Actions.vue')},
     {path: '/workouts/guided', name: 'GuidedWorkoutPage', component: () => import('@/components/GuidedWorkoutPage.vue')},
     {path: '/wins', name: 'DecisionOutcomeHistory', component: () => import('@/components/DecisionOutcomeHistory.vue')},

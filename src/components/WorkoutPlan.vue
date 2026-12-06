@@ -3,8 +3,11 @@
     <div class="plan-toolbar">
       <h2>{{ draft ? (creating ? $t('New weekly plan') : $t('Edit weekly plan')) : viewed ? $t('Previous weekly plan') : $t('Weekly plan') }}</h2>
       <div class="plan-actions action-group" v-if="!draft">
-        <Button v-if="viewed" :label="$t('Current plan')" icon="pi pi-arrow-left" class="p-button-outlined" @click="viewed = null" />
+        <Button v-if="viewed" :label="$t('Current plan')" icon="pi pi-arrow-left" class="p-button-outlined" @click="showCurrent" />
         <Button v-else-if="current" :label="$t('Edit plan')" icon="pi pi-pencil" class="p-button-outlined" :disabled="loading" @click="edit" />
+        <Button v-if="viewed" :label="$t('Plan progress')" icon="pi pi-chart-bar" class="p-button-outlined" @click="$router.push({path: '/plan/progress', query: {planId: viewed.id}})" />
+        <Button v-if="viewed" :label="$t('Restore as new plan')" icon="pi pi-replay" :disabled="loading || !!loadError" @click="openPlanAction('restore')" />
+        <Button v-else-if="current" :label="$t('Archive plan')" icon="pi pi-folder" class="p-button-outlined" :disabled="loading || !!loadError" @click="openPlanAction('archive')" />
         <Button :label="$t('New plan')" icon="pi pi-plus" :disabled="loading" @click="newDialog = true" />
         <Button :label="$t('Previous plans')" icon="pi pi-history" class="p-button-outlined" :disabled="loading" @click="showArchive" />
       </div>
@@ -22,7 +25,7 @@
       </div>
       <template v-else>
         <p>{{ $t('Start') }} {{ date(displayed.startDate) }} {{ $t('· Review') }} {{ date(displayed.reviewDate) }} <Tag v-if="!viewed && reviewDue" value="Review due" severity="warning" /></p>
-        <p v-if="viewed">{{ $t('Archived') }} {{ date(viewed.archivedAt) }}</p>
+        <p v-if="viewed">{{ $t('Archived') }} {{ date(madridDate(new Date(viewed.archivedAt))) }}</p>
         <p v-if="displayed.notes" class="plan-note">{{ displayed.notes }}</p>
       </template>
       <p v-if="!draft && !viewed && !exercisesReady" class="plan-help" role="status">{{ exercisesLoading ? $t('Loading exercises…') : $t('Load exercises before starting a guided workout. Use Retry exercises above.') }}</p>
@@ -63,6 +66,7 @@
                 <strong>{{ line.exerciseName }}</strong><small> · {{ exerciseTypeLabel(line.exerciseType) }}</small>
                 <Tag v-if="line.supersetGroupId" value="Superset" severity="info" />
                 <p v-if="line.exerciseDescription" class="plan-help">{{ line.exerciseDescription }}</p>
+                <p v-if="line.restSeconds != null" class="plan-help">{{ $t('Rest between sets: {0} s', line.restSeconds) }}</p>
                 <ol><li v-for="(segment, segmentIndex) in line.segments" :key="segmentIndex">{{ target(line, segment) }}</li></ol>
               </div>
             </section>
@@ -81,6 +85,35 @@
     <Dialog :header="$t('New weekly plan')" appendTo="body" v-model:visible="newDialog" :modal="true" :style="{width: 'min(480px, 94vw)'}">
       <p v-if="current">{{ $t('Saving a new plan archives your current commitment. You can review it in Previous plans.') }}</p><p v-else>{{ $t('Choose a workout or rest for every weekday.') }}</p>
       <template #footer><div class="plan-actions action-group"><Button :label="$t('Start blank')" @click="create(false)" /><Button v-if="current" :label="$t('Copy current plan')" class="p-button-outlined" @click="create(true)" /><Button :label="$t('Cancel')" class="p-button-secondary" @click="newDialog = false" /></div></template>
+    </Dialog>
+    <Dialog :header="planAction === 'archive' ? $t('Archive plan') : $t('Restore as new plan')" appendTo="body" :visible="!!planAction" :modal="true"
+      :closable="!saving" :closeOnEscape="!saving" :style="{width: 'min(480px, 94vw)'}" @update:visible="planAction = null">
+      <SaveFields :saving="saving">
+        <p v-if="planAction === 'archive'">{{ $t('This moves your week to Previous plans and leaves you without an active workout plan.') }}</p>
+        <template v-else-if="planAction === 'restore'">
+          <div class="p-fluid p-formgrid p-grid">
+            <div class="p-field p-col-12 p-md-6"><label for="restore-plan-start">{{ $t('Start date') }}</label><input id="restore-plan-start" v-model="restoreDates.startDate" type="date" class="p-inputtext p-component" /></div>
+            <div class="p-field p-col-12 p-md-6"><label for="restore-plan-review">{{ $t('Review date') }}</label><input id="restore-plan-review" v-model="restoreDates.reviewDate" type="date" :min="restoreDates.startDate" class="p-inputtext p-component" /></div>
+          </div>
+          <p v-if="!exercisesReady" role="status">{{ exercisesLoading ? $t('Loading exercises…') : $t('Reload the exercise catalog before restoring this plan.') }}</p>
+          <p v-else-if="unavailableExercises.length" role="alert" class="error plan-note">{{ $t('Unavailable exercises: {0}', unavailableExercises.join(', ')) }}</p>
+          <p v-if="current">{{ $t('Restoring this week will archive your current plan.') }}</p>
+        </template>
+        <template v-if="current">
+          <strong>{{ $t('Current plan') }}</strong>
+          <p>{{ $t('Start') }} {{ date(current.startDate) }} {{ $t('· Review') }} {{ date(current.reviewDate) }}</p>
+          <p v-if="current.notes" class="plan-note">{{ current.notes }}</p>
+          <details>
+            <summary>{{ $t('Weekly workout plan') }}</summary>
+            <ul class="plan-note"><li v-for="day in current.days" :key="day.day"><strong>{{ dayLabel(day.day) }}</strong> · {{ summary(day) }}</li></ul>
+          </details>
+        </template>
+      </SaveFields>
+      <p v-if="actionError" class="error plan-note" role="alert">{{ actionError }}</p>
+      <template #footer><div class="action-group">
+        <Button :label="planAction === 'archive' ? $t('Archive plan') : current ? $t('Archive current and restore') : $t('Restore as new plan')" icon="pi pi-check" :loading="saving" :aria-busy="saving" :disabled="saving || (planAction === 'restore' && (!exercisesReady || unavailableExercises.length > 0))" @click="savePlanAction" />
+        <Button :label="$t('Cancel')" class="p-button-secondary" :disabled="saving" @click="planAction = null" />
+      </div></template>
     </Dialog>
     <Dialog :header="$t('Copy a day')" appendTo="body" :visible="copyIndex !== null" @update:visible="copyIndex = null" :modal="true" :style="{width: 'min(420px, 94vw)'}">
       <label for="plan-copy-source">{{ $t('Copy from') }}</label><Dropdown inputId="plan-copy-source" :aria-label="$t('Copy from')" v-model="copySource" :options="copyOptions" optionLabel="label" optionValue="value" :placeholder="$t('Select a day')" class="plan-copy-select" />
@@ -119,8 +152,17 @@ import WorkoutForecast from './WorkoutForecast.vue';
 export default {
   name: 'WeeklyWorkoutPlan', components: {ExercisePicture, WorkoutEditor, Tag, WorkoutForecast},
   props: {exercises: {type: Array, required: true}, exercisesReady: {type: Boolean, required: true}, exercisesLoading: {type: Boolean, required: true}},
-  data() { return {current: null, viewed: null, draft: null, guidedWorkoutState, creating: false, loading: false, saving: false, loadError: '', saveError: '', expanded: [], newDialog: false, dayIndex: null, sessionIndex: null, copyIndex: null, copySource: null, archiveDialog: false, archiveLoading: false, archiveError: '', archive: {items: [], page: 0, totalElements: 0}}; },
+  data() { return {current: null, viewed: null, draft: null, guidedWorkoutState, creating: false, loading: false, saving: false, loadError: '', saveError: '', expanded: [], newDialog: false, dayIndex: null, sessionIndex: null, copyIndex: null, copySource: null, planAction: null, restoreDates: null, actionError: '', archiveDialog: false, archiveLoading: false, archiveError: '', archive: {items: [], page: 0, totalElements: 0}}; },
   computed: {
+    unavailableExercises() {
+      if (this.planAction !== 'restore') return [];
+      const available = new Set(this.exercises.map(exercise => exercise.id));
+      const missing = new Map();
+      for (const day of this.viewed.days) for (const session of day.sessions) for (const line of session.lines) {
+        if (!available.has(line.exerciseId)) missing.set(line.exerciseId, line.exerciseName);
+      }
+      return [...missing.values()];
+    },
     displayed() { return this.draft || this.viewed || this.current; },
     displayWeek() {
       const date = this.viewed ? madridDate(new Date(this.viewed.archivedAt)) : madridDate();
@@ -137,9 +179,12 @@ export default {
     dayWorkout() { const day = this.draft.days[this.dayIndex], session = this.sessionIndex === null ? {name: null, note: '', lines: [], saunaSession: false, saunaRoundsMinutes: []} : day.sessions[this.sessionIndex]; return {workoutDate: this.draft.startDate, note: session.note || '', plannedSessionName: session.name, saunaSession: session.saunaSession, saunaRoundsMinutes: session.saunaRoundsMinutes, lines: session.lines.map(line => ({...line, sets: line.segments, intervals: line.segments}))}; },
     copyOptions() { return this.draft ? this.orderedDays.map(({day, index}) => ({label: dayLabel(day.day), value: index, ready: day.rest === true || day.sessions.length > 0})).filter(day => day.value !== this.copyIndex && day.ready) : []; }
   },
+  watch: {
+    '$route.query.planId'() { this.loadRouteArchive(); }
+  },
   async created() { await this.load(); },
   methods: {
-    dayLabel, exerciseTypeLabel, saunaSummary, periodLabel,
+    dayLabel, exerciseTypeLabel, saunaSummary, periodLabel, madridDate,
     date(value) { return dayjs(value).format('DD/MM/YYYY'); },
     picture(id) { return this.exercises.find(exercise => exercise.id === id)?.imageUrl; },
     startDuration(session) {
@@ -153,9 +198,69 @@ export default {
     sessionTitle(session, index) { return session.name || session.lines.find(line => (line.exerciseType || this.exercises.find(exercise => exercise.id === line.exerciseId)?.exerciseType) === 'TRAINING')?.exerciseName || session.lines[0]?.exerciseName || (session.saunaSession ? i18nText('Sauna') : i18nText('Session {0}', index + 1)); },
     summary(day) { if (day.rest === null) return i18nText('Choose workout or rest'); if (day.rest) return i18nText('Rest'); return day.sessions.map((session, index) => `${this.sessionTitle(session, index)}${session.saunaSession ? ` (${saunaSummary(session.saunaRoundsMinutes)})` : ''}`).join(' · '); },
     toggle(day) { this.expanded = this.expanded.includes(day) ? this.expanded.filter(value => value !== day) : [...this.expanded, day]; },
-    async load() { this.loading = true; this.loadError = ''; try { this.current = await service.current(); } catch (e) { this.loadError = e.message; } finally { this.loading = false; } },
+    async load() {
+      this.loading = true; this.loadError = '';
+      try { this.current = await service.current(); await this.loadRouteArchive(); }
+      catch (e) { this.loadError = e.message; }
+      finally { this.loading = false; }
+    },
+    async loadRouteArchive() {
+      const id = this.$route.query.planId;
+      if (id && String(this.viewed?.id) === id) return;
+      this.planAction = null;
+      this.viewed = null;
+      this.expanded = [];
+      if (!id) return;
+      try {
+        const plan = await service.get(id);
+        if (this.$route.query.planId !== id) return;
+        if (!plan.archivedAt) throw new Error(i18nText('This plan is not archived.'));
+        this.viewed = plan;
+      } catch (e) { if (this.$route.query.planId === id) this.loadError = e.message; }
+    },
+    showCurrent() {
+      this.viewed = null;
+      if (this.$route.query.planId) this.$router.replace({query: {...this.$route.query, planId: undefined}});
+    },
+    openPlanAction(action) {
+      this.actionError = '';
+      if (action === 'restore') {
+        const startDate = madridDate();
+        this.restoreDates = {startDate, reviewDate: dayjs(startDate).add(6, 'week').format('YYYY-MM-DD')};
+      }
+      this.planAction = action;
+    },
+    async savePlanAction() {
+      if (this.saving) return;
+      this.actionError = '';
+      if (this.planAction === 'restore') {
+        const {startDate, reviewDate} = this.restoreDates;
+        if (!startDate || !reviewDate || reviewDate < startDate) {
+          this.actionError = i18nText('Enter start and review dates, with review on or after start.');
+          return;
+        }
+      }
+      this.saving = true;
+      try {
+        if (this.planAction === 'archive') {
+          await service.archiveCurrent(this.current);
+          this.current = null;
+        } else {
+          this.current = await service.restore(this.viewed.id, this.restoreDates, this.current);
+          this.showCurrent();
+        }
+        this.planAction = null;
+        this.expanded = [];
+      } catch (e) {
+        this.actionError = e.message;
+        if (e.status === 409) {
+          this.planAction = null;
+          this.loadError = e.message;
+        }
+      } finally { this.saving = false; }
+    },
     edit() { this.draft = new WorkoutPlan(this.current); this.creating = false; this.saveError = ''; },
-    create(copy) { this.draft = new WorkoutPlan(copy ? this.current : undefined); if (copy) { const dates = new WorkoutPlan(); this.draft.startDate = dates.startDate; this.draft.reviewDate = dates.reviewDate; } this.creating = true; this.viewed = null; this.newDialog = false; this.saveError = ''; },
+    create(copy) { this.draft = new WorkoutPlan(copy ? this.current : undefined); if (copy) { const dates = new WorkoutPlan(); this.draft.startDate = dates.startDate; this.draft.reviewDate = dates.reviewDate; } this.creating = true; this.showCurrent(); this.newDialog = false; this.saveError = ''; },
     cancel() { this.draft = null; this.saveError = ''; },
     editDay(index, sessionIndex) { this.dayIndex = index; this.sessionIndex = sessionIndex; },
     addSession(index) { this.dayIndex = index; this.sessionIndex = null; },
@@ -180,7 +285,15 @@ export default {
     },
     async showArchive() { this.archiveDialog = true; await this.loadArchive(0); },
     async loadArchive(page) { this.archiveLoading = true; this.archiveError = ''; try { this.archive = await service.archive(page); } catch (e) { this.archiveError = e.message; } finally { this.archiveLoading = false; } },
-    async viewArchive(id) { this.archiveLoading = true; try { this.viewed = await service.get(id); this.archiveDialog = false; this.expanded = []; } catch (e) { this.archiveError = e.message; } finally { this.archiveLoading = false; } },
+    async viewArchive(id) {
+      this.archiveLoading = true; this.archiveError = '';
+      try {
+        this.viewed = await service.get(id);
+        this.archiveDialog = false; this.expanded = [];
+        await this.$router.push({query: {...this.$route.query, planId: String(id)}});
+      } catch (e) { this.archiveError = e.message; }
+      finally { this.archiveLoading = false; }
+    },
     target(line, segment) {
       const duration = seconds => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
       if (line.stretchingUnit === 'BREATHS') return `${segment.breaths} ${segment.breaths === 1 ? 'breath' : 'breaths'}`;
