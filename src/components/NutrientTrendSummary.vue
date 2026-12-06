@@ -11,7 +11,6 @@
           <span class="trend-sample sr-only">{{ sampleAccessibleLabel(field) }}</span>
           <span v-if="currentRows(field).length" class="trend-change" :title="changeAccessibleLabel(field)" :class="changeClass(field)"><span aria-hidden="true">{{ changeSummary(field) }}</span><span class="sr-only">{{ changeAccessibleLabel(field) }}</span></span>
           <span v-else class="trend-change-reason sr-only">{{ changeAccessibleLabel(field) }}</span>
-          <RecentTrend :observations="observations(field)" :date="dateKey" :unit="field.unit" />
         </div>
       </div>
     </div>
@@ -22,11 +21,10 @@ import {t as i18nText} from '../i18n/language.js';
 
 import dayjs from 'dayjs';
 import {madridDate} from '../model/PlanningWeek';
-import RecentTrend from './RecentTrend.vue';
 import nutritionService from '../services/NutritionService';
 import mealService from '../services/MealService';
 import {saturatedFatField, trendNutrientFields} from '../model/Dish';
-import {hasPartialPoints, nutrientValue, isNutrientCovered, coveredNutrientDays, partialNutrientDays, nutrientCoverage, averageNutrientLabel, nutrientChangeLabel,
+import {hasPartialPoints, coveredNutrientDays, partialNutrientDays, nutrientCoverage, averageNutrientLabel, nutrientChangeLabel,
   macroTargetStatus, nutrientTargetStatus, saturatedFatTrendStatus} from '../model/NutrientTrends';
 
 const fields = [
@@ -38,8 +36,6 @@ const fields = [
 ];
 
 export default {
-  components: {RecentTrend},
-  emits: ['calorie-observations'],
   props: {date: {type: [String, Date], required: true}, mealRevision: {type: Number, required: true}, completed: {type: Boolean, required: true}},
   data() { return {fields, summaries: [], targets: null, limits: [], loading: true, error: null, requestId: 0}; },
   computed: {
@@ -49,20 +45,16 @@ export default {
   },
   watch: {loadKey: {immediate: true, handler() { this.load(); }}},
   methods: {
-    observations(field) {
-      return this.summaries.filter(row => isNutrientCovered(row, field))
-        .map(row => ({date: dayjs(row.date).format('YYYY-MM-DD'), value: nutrientValue(row, field)}));
-    },
     currentRows(field) { return coveredNutrientDays(this.summaries, this.dateKey, 30, field); },
     previousRows(field) { return coveredNutrientDays(this.summaries, this.previousEnd, 30, field); },
     partialRows(field) { return hasPartialPoints(field) ? partialNutrientDays(this.summaries, this.dateKey, 30, field) : []; },
     hasOnlyPartialDays(field) { return !this.currentRows(field).length && this.partialRows(field).length > 0; },
-    averageLabel(field) { return averageNutrientLabel(this.currentRows(field), field); },
+    averageLabel(field) { return averageNutrientLabel(this.currentRows(field), field, this.dateKey); },
     sampleAccessibleLabel(field) {
       const current = this.currentRows(field).length, previous = this.previousRows(field).length;
       return i18nText('{0} fully covered {1} in current 30 days; {2} fully covered {3} in previous 30 days', current || i18nText('zero'), i18nText(current === 1 ? 'day' : 'days'), previous || i18nText('zero'), i18nText(previous === 1 ? 'day' : 'days'));
     },
-    changeLabel(field) { return nutrientChangeLabel(this.currentRows(field), this.previousRows(field), field); },
+    changeLabel(field) { return nutrientChangeLabel(this.currentRows(field), this.previousRows(field), field, this.dateKey); },
     hasComparablePeriods(field) { return this.currentRows(field).length > 0 && this.previousRows(field).length > 0; },
     changeAccessibleLabel(field) {
       if (this.hasOnlyPartialDays(field)) {
@@ -82,21 +74,20 @@ export default {
       return change.startsWith('+') === minimum ? 'good' : 'bad';
     },
     targetStatus(field) {
-      if (field.key === 'saturatedFatGrams') return saturatedFatTrendStatus(this.currentRows(field), field, this.limits);
+      if (field.key === 'saturatedFatGrams') return saturatedFatTrendStatus(this.currentRows(field), field, this.limits, this.dateKey);
       if (!this.targets) return null;
       if (field.key === 'omega3Milligrams') {
         const evidence = this.summaries.filter(row => !dayjs(row.date).isBefore(dayjs(this.dateKey).subtract(29, 'day'), 'day') && !dayjs(row.date).isAfter(this.dateKey, 'day'));
-        return nutrientTargetStatus(evidence, field, this.targets.targets);
+        return nutrientTargetStatus(evidence, field, this.targets.targets, this.dateKey);
       }
       const rows = this.currentRows(field);
       if (!rows.length) return null;
-      if (field.kind === 'macro') return macroTargetStatus(rows, field, this.targets.overrides.macros.fatPercentage);
-      return nutrientTargetStatus(rows, field, this.targets.targets);
+      if (field.kind === 'macro') return macroTargetStatus(rows, field, this.targets.overrides.macros.fatPercentage, this.dateKey);
+      return nutrientTargetStatus(rows, field, this.targets.targets, this.dateKey);
     },
     async load() {
       const requestId = ++this.requestId;
       this.loading = true;
-      this.$emit('calorie-observations', []);
       this.error = null;
       const from = dayjs(this.dateKey).subtract(59, 'day').format('YYYY-MM-DD');
       try {
@@ -106,8 +97,6 @@ export default {
         ]);
         if (requestId === this.requestId) {
           this.summaries = summaries;
-          this.$emit('calorie-observations', summaries.filter(row => row.completed && row.calories != null)
-            .map(row => ({date: dayjs(row.date).format('YYYY-MM-DD'), value: row.calories})));
           this.targets = targets;
           this.limits = limits;
         }
@@ -121,7 +110,6 @@ export default {
 .nutrient-trend-row { margin: 0 -.5rem; }
 .nutrient-trend-row > * { overflow-wrap: anywhere; min-width: 0; }
 .nutrient-trend-result { padding-inline-end: .75rem; }
-.recent-trend { display: block; }
 .trend-change { margin-inline-start: .25rem; }
 .target-met { color: #2f855a; }
 .target-missed { color: #c05621; }

@@ -91,13 +91,13 @@ public class MoodService {
         List<BigDecimal> dailyAverages = moods.stream()
             .collect(Collectors.groupingBy(Mood::getMoodDate))
             .values().stream()
-            .map(this::averageReadings)
+            .map(MoodService::averageReadings)
             .toList();
         BigDecimal total = dailyAverages.stream().reduce(BigDecimal.ZERO, BigDecimal::add);
         return Numbers.round(total.divide(BigDecimal.valueOf(dailyAverages.size()), 10, RoundingMode.HALF_UP));
     }
 
-    private BigDecimal averageReadings(List<Mood> moods) {
+    static BigDecimal averageReadings(List<Mood> moods) {
         int total = moods.stream().mapToInt(Mood::getValue).sum();
         return BigDecimal.valueOf(total).divide(BigDecimal.valueOf(moods.size()), 10, RoundingMode.HALF_UP);
     }

@@ -3,9 +3,10 @@ import {t as i18nText} from '../i18n/language.js';
 import dayjs from 'dayjs';
 import {displayNumber} from '../i18n/format.js';
 import {BACK_PAIN_AREAS, datedBackPainRecords, backPainDailyAverages} from './BackPainDaily.js';
+import {weightedTrendAverage} from './TrendAverage.js';
 
-function periodAverage(days) {
-    return {days: days.length, average: days.length ? days.reduce((sum, day) => sum + day.average, 0) / days.length : null};
+function periodAverage(days, end) {
+    return {days: days.length, average: weightedTrendAverage(days, end, day => day.average)};
 }
 
 export function buildBackPainTrends(episodes, date) {
@@ -18,10 +19,9 @@ export function buildBackPainTrends(episodes, date) {
     const areas = [{value: 'ALL', label: i18nText('Back')}, ...BACK_PAIN_AREAS.filter(area => activeAreas.has(area.value))];
     const rows = areas.map(area => {
         const days = [...backPainDailyAverages(records, area.value).values()];
-        const current = periodAverage(days.filter(day => day.date >= start));
-        const previous = periodAverage(days.filter(day => day.date <= previousEnd));
-        const observations = days.map(day => ({date: day.date, value: day.average}));
-        return {...area, current, previous, observations, delta: current.average !== null && previous.average !== null ? current.average - previous.average : null};
+        const current = periodAverage(days.filter(day => day.date >= start), end);
+        const previous = periodAverage(days.filter(day => day.date <= previousEnd), previousEnd);
+        return {...area, current, previous, delta: current.average !== null && previous.average !== null ? current.average - previous.average : null};
     });
     return {start, end, previousStart, previousEnd, rows};
 }

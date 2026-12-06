@@ -3,6 +3,7 @@ import {test} from 'node:test';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 import dayjs from 'dayjs';
+import summary from '../../src/services/MeasuresSummaryService.js';
 import {madridDate, planningWeek} from '../../src/model/PlanningWeek.js';
 
 const source = readFileSync(new URL('../../src/model/Routine.js', import.meta.url), 'utf8')
@@ -72,12 +73,8 @@ test('omitted cadence retains existing daily completion and statistics', () => {
 });
 
 test('weekly evidence never changes daily aggregate percentages', () => {
-    const summarySource = readFileSync(new URL('../../src/services/MeasuresSummaryService.js', import.meta.url), 'utf8')
-        .replace(/^import .*;?\n/gm, '').replace('export const ', 'const ').replace('export default ', 'const summary = ');
-    const scope = {dayjs};
-    vm.runInNewContext(`${summarySource}\nglobalThis.summary = summary;`, scope);
     const daily = {cadence: 'DAILY', month_percentage: () => 80};
     const weekly = {cadence: 'WEEKLY', month_percentage: () => 0};
-    assert.equal(scope.summary.get_month_average_routines_percentage_for(dayjs('2026-10-01'), [daily, weekly]), 80);
-    assert.equal(scope.summary.get_month_average_routines_percentage_for(dayjs('2026-10-01'), [weekly]), undefined);
+    assert.equal(summary.get_month_average_routines_percentage_for(dayjs('2026-10-01'), [daily, weekly]), 80);
+    assert.equal(summary.get_month_average_routines_percentage_for(dayjs('2026-10-01'), [weekly]), undefined);
 });

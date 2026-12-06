@@ -123,7 +123,7 @@ public class DashboardService {
         return DailyStatusResponse.from(
             status,
             MoodDaySummary.from(dailyMoods, moodService.average(dailyMoods)),
-            moodAverage(moods, status.getStatusDate().minusDays(29), status.getStatusDate())
+            moodTrend(moods, status.getStatusDate())
         );
     }
 
@@ -148,11 +148,10 @@ public class DashboardService {
         );
     }
 
-    private BigDecimal moodAverage(Map<LocalDate, List<Mood>> moods, LocalDate startDate, LocalDate endDate) {
-        return moodService.average(moods.entrySet().stream()
-            .filter(entry -> !entry.getKey().isBefore(startDate) && !entry.getKey().isAfter(endDate))
-            .flatMap(entry -> entry.getValue().stream())
-            .toList());
+    private BigDecimal moodTrend(Map<LocalDate, List<Mood>> moods, LocalDate end) {
+        var average = new TrendWindow(end).average(moods.entrySet(), Map.Entry::getKey,
+            entry -> MoodService.averageReadings(entry.getValue()));
+        return average == null ? null : average.setScale(2, RoundingMode.HALF_UP);
     }
 
     private BigDecimal average(List<DailyStatus> statuses, java.util.function.Function<DailyStatus, BigDecimal> extractor) {

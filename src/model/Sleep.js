@@ -2,6 +2,7 @@
 import {t as i18nText} from '../i18n/language.js';
 import dayjs from 'dayjs';
 import {sleepClock, sleepMidpointMinutes} from './SleepClock.js';
+import {weightedTrendAverage} from './TrendAverage.js';
 
 export const MIN_TIME_IN_BED_SECONDS = 7 * 60 * 60;
 export const MIN_TOTAL_SLEEP_SECONDS = 6 * 60 * 60;
@@ -189,11 +190,18 @@ export function formatTimeOfDayFromMinutes(value) {
     return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
 }
 
-export function getSleepStatus(sleeps) {
-    const averageTimeInBed = average(sleeps.map(sleep => durationInSeconds(sleep.bedtimeStart, sleep.bedtimeEnd)));
-    const averageTotalSleep = average(sleeps.map(sleep => sleep.totalSleepDuration));
-    const averageEfficiencyPercentage = average(sleeps.map(sleep => sleep.totalSleepDuration * 100 / durationInSeconds(sleep.bedtimeStart, sleep.bedtimeEnd)));
-    const midpointDeviation = getSleepMidpointDeviation(sleeps);
+export function getSleepStatus(sleeps, end) {
+    const nights = sleeps.map(sleep => ({
+        date: sleep.date,
+        asleep: sleep.totalSleepDuration,
+        inBed: durationInSeconds(sleep.bedtimeStart, sleep.bedtimeEnd),
+        midpoint: sleepMidpointMinutes(sleep.bedtimeStart, sleep.bedtimeEnd, sleep.bedtimeStartOffsetSeconds, sleep.bedtimeEndOffsetSeconds)
+    }));
+    const mean = valueOf => end === undefined ? average(nights.map(valueOf)) : weightedTrendAverage(nights, end, valueOf);
+    const averageTimeInBed = mean(night => night.inBed);
+    const averageTotalSleep = mean(night => night.asleep);
+    const averageEfficiencyPercentage = mean(night => night.asleep * 100 / night.inBed);
+    const midpointDeviation = getSleepMidpointDeviation(mean);
     const criteria = [
         {key: 'timeInBed', label: i18nText('Time in bed'), value: averageTimeInBed, threshold: MIN_TIME_IN_BED_SECONDS, unit: 's', comparison: '>='},
         {key: 'totalSleep', label: i18nText('Total sleep'), value: averageTotalSleep, threshold: MIN_TOTAL_SLEEP_SECONDS, unit: 's', comparison: '>='},
@@ -224,14 +232,14 @@ function durationInSeconds(start, end) {
     return (end.getTime() - start.getTime()) / 1000;
 }
 
-function getSleepMidpointDeviation(sleeps) {
-    const midpointMinutes = sleeps.map(sleep => sleepMidpointMinutes(sleep.bedtimeStart, sleep.bedtimeEnd,
-        sleep.bedtimeStartOffsetSeconds, sleep.bedtimeEndOffsetSeconds));
-    const angles = midpointMinutes.map(minutes => minutes * 2 * Math.PI / MINUTES_PER_DAY);
-    const meanAngle = Math.atan2(average(angles.map(Math.sin)), average(angles.map(Math.cos)));
+function getSleepMidpointDeviation(mean) {
+    const angle = night => night.midpoint * 2 * Math.PI / MINUTES_PER_DAY;
+    const meanAngle = Math.atan2(mean(night => Math.sin(angle(night))), mean(night => Math.cos(angle(night))));
     const meanMinutes = ((meanAngle * MINUTES_PER_DAY / (2 * Math.PI)) + MINUTES_PER_DAY) % MINUTES_PER_DAY;
-    const deviations = midpointMinutes.map(minutes => (((minutes - meanMinutes + MINUTES_PER_DAY / 2) % MINUTES_PER_DAY + MINUTES_PER_DAY) % MINUTES_PER_DAY) - MINUTES_PER_DAY / 2);
-    return Math.sqrt(average(deviations.map(deviation => deviation * deviation)));
+    return Math.sqrt(mean(night => {
+        const deviation = (((night.midpoint - meanMinutes + MINUTES_PER_DAY / 2) % MINUTES_PER_DAY + MINUTES_PER_DAY) % MINUTES_PER_DAY) - MINUTES_PER_DAY / 2;
+        return deviation * deviation;
+    }));
 }
 
 function average(values) {

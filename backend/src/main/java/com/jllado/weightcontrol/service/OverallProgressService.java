@@ -56,13 +56,13 @@ public class OverallProgressService {
         var current = window(user, currentStart, end);
         var previous = window(user, previousStart, previousEnd);
         List<MetricContribution> contributions = new ArrayList<>();
-        add(contributions, SPECS.get(0), routineChange(current.statuses, previous.statuses));
-        add(contributions, SPECS.get(1), measurementChange(current.weights, previous.weights, Weight::getFatPercentage, true));
+        add(contributions, SPECS.get(0), routineChange(current, previous));
+        add(contributions, SPECS.get(1), measurementChange(current, previous, Weight::getFatPercentage, true));
         add(contributions, SPECS.get(2), pressureChange(current.pressures, previous.pressures));
-        add(contributions, SPECS.get(3), sleepChange(current.sleeps, previous.sleeps));
-        add(contributions, SPECS.get(4), measurementChange(current.weights, previous.weights, Weight::getMuscle, false));
+        add(contributions, SPECS.get(3), sleepChange(current, previous));
+        add(contributions, SPECS.get(4), measurementChange(current, previous, Weight::getMuscle, false));
         var recentWorkouts = workoutSeries(current.workouts);
-        add(contributions, SPECS.get(5), workoutChange(recentWorkouts, workoutSeries(previous.workouts)));
+        add(contributions, SPECS.get(5), workoutChange(recentWorkouts, current.trend, workoutSeries(previous.workouts), previous.trend));
         var heartRate = heartRateService.analysis(user, end);
         add(contributions, SPECS.get(6), heartRateChange(heartRate.fraction(currentStart, end), heartRate.fraction(previousStart, previousEnd)));
         BigDecimal totalWeight = contributions.stream().filter(MetricContribution::included).map(MetricContribution::weight).reduce(BigDecimal.ZERO, BigDecimal::add);
@@ -139,7 +139,7 @@ public class OverallProgressService {
     }
 
     private Window window(User user, LocalDate start, LocalDate end) {
-        return new Window(
+        return new Window(new TrendWindow(end),
             statusRepository.findByUserAndStatusDateBetweenOrderByStatusDateAsc(user, start, end),
             weightRepository.findByUserAndMeasuredAtGreaterThanEqualAndMeasuredAtLessThanOrderByMeasuredAtAsc(user, DateTimes.startOfDay(start), DateTimes.startOfDay(end.plusDays(1))),
             pressureRepository.findByUserAndMeasuredAtGreaterThanEqualAndMeasuredAtLessThanOrderByMeasuredAtAsc(user, DateTimes.startOfDay(start), DateTimes.startOfDay(end.plusDays(1))),
@@ -155,16 +155,22 @@ public class OverallProgressService {
         out.add(new MetricContribution(spec.name, included, BigDecimal.valueOf(spec.weight), raw, normalized, result.explanation));
     }
 
-    private MetricResult routineChange(List<DailyStatus> current, List<DailyStatus> previous) {
-        if (current.size() < 7 || previous.size() < 7) return INSUFFICIENT;
-        double a = current.stream().mapToDouble(s -> s.getRoutinesPercentage().doubleValue()).average().orElseThrow();
-        double b = previous.stream().mapToDouble(s -> s.getRoutinesPercentage().doubleValue()).average().orElseThrow();
-        return new MetricResult(a - b, "Average routine completion changed by " + round(a - b) + " percentage points.");
+    private MetricResult routineChange(Window current, Window previous) {
+        if (current.statuses.size() < 7 || previous.statuses.size() < 7) return INSUFFICIENT;
+        var a = current.trend.average(current.statuses, DailyStatus::getStatusDate, DailyStatus::getRoutinesPercentage);
+        var b = previous.trend.average(previous.statuses, DailyStatus::getStatusDate, DailyStatus::getRoutinesPercentage);
+        double change = a.subtract(b).doubleValue();
+        return new MetricResult(change, "Average routine completion changed by " + round(change) + " percentage points.");
     }
 
-    private MetricResult measurementChange(List<Weight> current, List<Weight> previous, Function<Weight, BigDecimal> value, boolean lowerIsBetter) {
-        if (distinctDates(current, Weight::getMeasuredAt) < 3 || distinctDates(previous, Weight::getMeasuredAt) < 3) return INSUFFICIENT;
-        double change = average(current, value) - average(previous, value);
+    private MetricResult measurementChange(Window current, Window previous, Function<Weight, BigDecimal> value, boolean lowerIsBetter) {
+        var a = byDay(current.weights, weight -> DateTimes.toLocalDate(weight.getMeasuredAt()));
+        var b = byDay(previous.weights, weight -> DateTimes.toLocalDate(weight.getMeasuredAt()));
+        if (a.size() < 3 || b.size() < 3) return INSUFFICIENT;
+        Function<Map.Entry<LocalDate, List<Weight>>, BigDecimal> dailyMean =
+            day -> BigDecimal.valueOf(average(day.getValue(), value));
+        double change = current.trend.average(a.entrySet(), Map.Entry::getKey, dailyMean)
+            .subtract(previous.trend.average(b.entrySet(), Map.Entry::getKey, dailyMean)).doubleValue();
         return new MetricResult(lowerIsBetter ? -change : change, "Average " + (lowerIsBetter ? "body-fat percentage" : "muscle mass") + " changed by " + round(change) + (lowerIsBetter ? " percentage points." : " kg."));
     }
 
@@ -185,10 +191,11 @@ public class OverallProgressService {
         return 0;
     }
 
-    private MetricResult sleepChange(List<Sleep> current, List<Sleep> previous) {
-        List<Sleep> validCurrent = SleepStatusCalculator.completeSleeps(current), validPrevious = SleepStatusCalculator.completeSleeps(previous);
+    private MetricResult sleepChange(Window current, Window previous) {
+        List<Sleep> validCurrent = SleepStatusCalculator.completeSleeps(current.sleeps), validPrevious = SleepStatusCalculator.completeSleeps(previous.sleeps);
         if (validCurrent.stream().map(Sleep::getSleepDate).distinct().count() < 7 || validPrevious.stream().map(Sleep::getSleepDate).distinct().count() < 7) return INSUFFICIENT;
-        double change = SleepStatusCalculator.score(validCurrent) - SleepStatusCalculator.score(validPrevious);
+        double change = SleepStatusCalculator.score(validCurrent, s -> current.trend.weight(s.getSleepDate()))
+            - SleepStatusCalculator.score(validPrevious, s -> previous.trend.weight(s.getSleepDate()));
         return new MetricResult(change, "Existing four-criterion sleep score changed by " + round(change) + " points.");
     }
 
@@ -203,12 +210,13 @@ public class OverallProgressService {
         return new MetricResult(change, fractions + " A smaller share improves the score.");
     }
 
-    private MetricResult workoutChange(Map<String, Map<LocalDate, Double>> a, Map<String, Map<LocalDate, Double>> b) {
+    private MetricResult workoutChange(Map<String, Map<LocalDate, Double>> a, TrendWindow current,
+                                      Map<String, Map<LocalDate, Double>> b, TrendWindow previous) {
         List<Double> changes = a.entrySet().stream().filter(e -> b.containsKey(e.getKey()))
             .filter(e -> e.getValue().size() >= 2 && b.get(e.getKey()).size() >= 2)
             .map(e -> {
-                double before = b.get(e.getKey()).values().stream().mapToDouble(Double::doubleValue).average().orElseThrow();
-                double after = e.getValue().values().stream().mapToDouble(Double::doubleValue).average().orElseThrow();
+                double before = previous.average(b.get(e.getKey()).entrySet(), Map.Entry::getKey, day -> BigDecimal.valueOf(day.getValue())).doubleValue();
+                double after = current.average(e.getValue().entrySet(), Map.Entry::getKey, day -> BigDecimal.valueOf(day.getValue())).doubleValue();
                 return before > 0 ? (after - before) * 100 / before : Double.NaN;
             }).filter(Double::isFinite).toList();
         if (changes.isEmpty()) return INSUFFICIENT;
@@ -245,7 +253,7 @@ public class OverallProgressService {
     private double average(List<Weight> values, Function<Weight, BigDecimal> field) { return values.stream().map(field).mapToDouble(BigDecimal::doubleValue).average().orElseThrow(); }
     private double round(double n) { return Math.round(n * 10) / 10d; }
 
-    private record Window(List<DailyStatus> statuses, List<Weight> weights, List<BloodPressure> pressures, List<Sleep> sleeps, List<Workout> workouts) {}
+    private record Window(TrendWindow trend, List<DailyStatus> statuses, List<Weight> weights, List<BloodPressure> pressures, List<Sleep> sleeps, List<Workout> workouts) {}
     private record MetricSpec(String name, int weight, double unit, int favorableDirection) {
         RecentMetric daily(List<Observation> days) { return recent(List.of(days), false); }
         RecentMetric recent(List<List<Observation>> series, boolean relative) {

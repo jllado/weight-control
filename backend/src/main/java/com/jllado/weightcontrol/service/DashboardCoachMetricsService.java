@@ -85,22 +85,17 @@ public class DashboardCoachMetricsService {
         return new PlanProgressTrendResponse(
             ratedReflections.isEmpty() ? null : ratedReflections.getFirst().getPlanProgressScore(),
             ratedReflections.size() < 2 ? null : ratedReflections.get(1).getPlanProgressScore(),
-            averagePlanProgress(ratedReflections, selectedDate.minusDays(29), selectedDate),
-            averagePlanProgress(ratedReflections, selectedDate.minusDays(59), selectedDate.minusDays(30)),
+            averagePlanProgress(ratedReflections, selectedDate),
+            averagePlanProgress(ratedReflections, selectedDate.minusDays(30)),
             ratedReflections.stream().filter(r -> !r.getReflectionDate().isBefore(selectedDate.minusDays(29)))
                 .map(r -> new DatedPlanScore(r.getReflectionDate(), r.getPlanProgressScore())).toList()
         );
     }
 
-    private BigDecimal averagePlanProgress(List<DashboardReflection> reflections, LocalDate startDate, LocalDate endDate) {
-        List<DashboardReflection> inPeriod = reflections.stream()
-            .filter(reflection -> !reflection.getReflectionDate().isBefore(startDate) && !reflection.getReflectionDate().isAfter(endDate))
-            .toList();
-        if (inPeriod.isEmpty()) {
-            return null;
-        }
-        int scoreTotal = inPeriod.stream().mapToInt(DashboardReflection::getPlanProgressScore).sum();
-        return BigDecimal.valueOf(scoreTotal).divide(BigDecimal.valueOf(inPeriod.size()), 1, RoundingMode.HALF_UP);
+    private BigDecimal averagePlanProgress(List<DashboardReflection> reflections, LocalDate end) {
+        var average = new TrendWindow(end).average(reflections, DashboardReflection::getReflectionDate,
+            reflection -> BigDecimal.valueOf(reflection.getPlanProgressScore()));
+        return average == null ? null : average.setScale(1, RoundingMode.HALF_UP);
     }
 
     private CoachWeekResponse week(User user, LocalDate startDate, LocalDate endDate) {

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import dayjs from 'dayjs';
+import DailyNutritionSummary from '../../src/model/DailyNutritionSummary.js';
 import {macroTargetStatus, meanMacroTargetLabel, averageNutrientLabel, nutrientChangeLabel, nutrientMinimumStatus, omega3TrendStatus, dailyNutrientStatus,
     coveredNutrientDays, partialNutrientDays, nutrientChartData, nutrientChartDescription} from '../../src/model/NutrientTrends.js';
 import {dailyNutrientFields, trendNutrientFields} from '../../src/model/Dish.js';
@@ -27,6 +28,14 @@ test('macro ceilings compare unrounded dated allocations over exactly eligible d
     assert.equal(meanMacroTargetLabel([row(2589, 115, 338.08, 86.3, 338.08, 86.3)], carbohydrate, 30), '338.08');
 });
 
+test('the macro trend compares weighted intake with the budgets for those same dates', () => {
+    const days = [
+        {...row(2250, 115, 200, 100, 235, 75), date: '2026-03-01'},
+        {...row(1800, 115, 200, 50, 200, 60), date: '2026-03-30'}
+    ];
+    assert.equal(macroTargetStatus(days, fat, 30, '2026-03-30').className, 'target-met');
+});
+
 test('a missing effective budget makes the corresponding ceiling neutral', () => {
     const rows = [row(2000, 115, 235, 66.67, 235, 66.67), row(0, 115, 0, 0, null, null)];
     assert.equal(macroTargetStatus(rows, carbohydrate, 30).label, 'Current target unavailable');
@@ -42,6 +51,16 @@ test('nutrient means, changes and minimum status preserve cents until final roun
     assert.equal(nutrientChangeLabel(rows, [], vitaminD), 'Prior 30d: no data');
     const equality = [{nutrients: {vitaminDMicrograms: 0.1}}, {nutrients: {vitaminDMicrograms: 0.7}}];
     assert.equal(nutrientMinimumStatus(equality, vitaminD, 0.4).label, 'At or above current minimum');
+});
+
+test('numeric nutrient trends weight each covered date relative to its own window end', () => {
+    const makeDay = (date, vitaminDMicrograms) => new DailyNutritionSummary({date, nutrients: {vitaminDMicrograms}});
+    const current = [makeDay('2026-03-01', 0), makeDay('2026-03-23', 10), makeDay('2026-03-24', 20)];
+    const previous = [makeDay('2026-01-30', 12), makeDay('2026-02-28', 2)];
+    assert.equal(current[0].date, '2026-03-01');
+    assert.equal(averageNutrientLabel(current, vitaminD, '2026-03-30'), '13.33 µg/day');
+    assert.equal(nutrientChangeLabel(current, previous, vitaminD, '2026-03-30'), '+8.83');
+    assert.equal(nutrientMinimumStatus(current, vitaminD, 12, '2026-03-30').className, 'target-met');
 });
 
 const omega3 = {key: 'omega3Milligrams', unit: 'mg', coverageKey: 'omega3Coverage'};

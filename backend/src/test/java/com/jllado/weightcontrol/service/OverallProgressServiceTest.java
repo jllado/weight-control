@@ -120,6 +120,52 @@ class OverallProgressServiceTest {
     }
 
     @Test
+    void comparesSparseBodyMeasurementsUsingTheCalendarAgeWithinEachPeriod() {
+        var end = LocalDate.of(2026, 8, 30);
+        when(weights.findByUserAndMeasuredAtGreaterThanEqualAndMeasuredAtLessThanOrderByMeasuredAtAsc(any(), any(), any()))
+            .thenAnswer(invocation -> {
+                LocalDate start = DateTimes.toLocalDate(invocation.getArgument(1));
+                boolean current = start.equals(end.minusDays(29));
+                var first = DateTimes.startOfDay(start);
+                var last = DateTimes.startOfDay(start.plusDays(29));
+                return List.of(first, DateTimes.startOfDay(start.plusDays(5)), last, last.plusHours(1)).stream().map(time -> {
+                    var weight = new Weight();
+                    weight.setMeasuredAt(time);
+                    boolean high = current ? !time.isBefore(last) : time.equals(first);
+                    weight.setFatPercentage(BigDecimal.valueOf(high ? 25 : 22));
+                    weight.setMuscle(BigDecimal.valueOf(50));
+                    return weight;
+                }).toList();
+            });
+        var result = service.get(new User(), end);
+        var fat = result.contributions().stream().filter(c -> c.metric().equals("Body fat")).findFirst().orElseThrow();
+        assertThat(fat.change()).isEqualByComparingTo("-1");
+        assertThat(result.score()).isEqualByComparingTo("-0.6667");
+    }
+
+    @Test
+    void weightsThePeriodSleepCriteriaWithoutChangingTheNightlyThresholds() {
+        var end = LocalDate.of(2026, 8, 30);
+        when(sleeps.findByUserAndSleepDateBetweenOrderBySleepDateAsc(any(), any(), any())).thenAnswer(invocation -> {
+            LocalDate periodEnd = invocation.getArgument(2);
+            return java.util.stream.IntStream.of(29, 28, 27, 26, 6, 3, 0).mapToObj(age -> {
+                var night = new Sleep();
+                var date = periodEnd.minusDays(age);
+                int hours = periodEnd.equals(end) && age >= 26 ? 6 : 8;
+                var midpoint = date.atTime(3, 0).atOffset(ZoneOffset.UTC);
+                night.setSleepDate(date);
+                night.setBedtimeStart(midpoint.minusHours(hours / 2));
+                night.setBedtimeEnd(midpoint.plusHours(hours / 2));
+                night.setTotalSleepDuration(hours * 3600);
+                return night;
+            }).toList();
+        });
+        var result = service.get(new User(), end);
+        var sleep = result.contributions().stream().filter(c -> c.metric().equals("Sleep quality")).findFirst().orElseThrow();
+        assertThat(sleep.change()).isEqualByComparingTo("0");
+    }
+
+    @Test
     void recentHistoryGroupsMeasuredMadridDaysAndOmitsUnscheduledCategories() {
         var end = LocalDate.of(2026, 8, 30);
         var user = new User();

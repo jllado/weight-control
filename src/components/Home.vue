@@ -229,24 +229,18 @@
             </section>
             <section class="overall-progress-card" aria-labelledby="overall-progress-title" aria-live="polite">
               <h3 id="overall-progress-title" class="performance-score-label">{{ $t('Overall progress') }}</h3>
-              <OverallProgressTrend v-if="overall_progress?.recentMetrics" :progress="overall_progress" />
-              <div v-else class="overall-progress-heading">
-                <strong v-if="overall_progress?.status" class="overall-progress-status" :class="`overall-progress-${overall_progress.status.toLowerCase()}`">
-                  <i :class="overall_progress_icon(overall_progress.status)" aria-hidden="true"></i> {{ overall_progress_label(overall_progress.status) }}
+              <div class="overall-progress-heading">
+                <strong v-if="overall_progress?.status" class="overall-progress-score overall-progress-status" :class="`overall-progress-${overall_progress.status.toLowerCase()}`"
+                        :title="overall_progress_label(overall_progress.status)" :aria-label="$t('Weighted progress score {0} on a scale from −2 to +2', overall_progress.score.toFixed(2))">
+                  <i :class="overall_progress_icon(overall_progress.status)" aria-hidden="true"></i> {{ overall_progress.score.toFixed(2) }}
                 </strong>
                 <span v-else-if="overall_progress_loading" role="status">{{ $t('Calculating…') }}</span>
                 <span v-else>{{ $t('Not enough data') }}</span>
-                <span v-if="overall_progress?.score !== null && overall_progress?.score !== undefined" class="overall-progress-score" :aria-label="$t('Weighted progress score {0} on a scale from −2 to +2', overall_progress.score.toFixed(2))">
-                  {{ overall_progress.score.toFixed(2) }}
-                </span>
               </div>
             </section>
           </div>
           <details v-if="overall_progress && overall_progress.contributions.length" class="progress-overview-calculation">
             <summary :aria-label="$t('Details')" :title="$t('Details')"><i class="pi pi-info-circle" aria-hidden="true"></i></summary>
-            <p v-if="overall_progress.recentMetrics && overall_progress.status">
-              {{ $t('30-day comparison') }} · {{ overall_progress_label(overall_progress.status) }} · {{ overall_progress.score.toFixed(2) }}
-            </p>
             <ul class="overall-progress-contributions">
               <li v-for="item in overall_progress.contributions" :key="item.metric">
                 <strong>{{ item.metric }}</strong> · {{ item.included ? $t('{0}% weight, {1} change', item.weight, item.change.toFixed(1)) : $t('Excluded') }}
@@ -440,7 +434,6 @@
                 <div class="p-col-8">
                   <span :class="this.get_routine_status_color(this.daily_status.routines_status)">{{this.daily_status.total_routines}}/{{this.daily_status.routines_score}} ({{this.daily_status.routines_status}}%)</span>
                   &nbsp;<span v-if="this.get_difference(this.daily_status.routines_status, this.last_week_daily_status.routines_status) !== 0" v-bind:class="{'perfect': this.get_difference(this.daily_status.routines_status, this.last_week_daily_status.routines_status) > 0, 'bad': this.get_difference(daily_status.routines_status, this.last_week_daily_status.routines_status) <= 0}" >{{ this.get_difference(this.daily_status.routines_status, this.last_week_daily_status.routines_status) > 0 ? '+' : '' }}{{ this.get_difference(this.daily_status.routines_status, this.last_week_daily_status.routines_status) }}</span>
-                  <RecentTrend v-if="routineTrendDays?.length" :observations="routineTrendDays" :date="overall_progress.currentEnd" unit="pp" :polarity="1" />
                 </div>
                 <div class="p-col-12"/>
                 <div class="p-col-4">{{ $t('Weight:') }} </div>
@@ -452,7 +445,6 @@
                 <div class="p-col-8">
                   <span :class="this.get_routine_status_color(this.daily_status.weight_status)">{{this.daily_status.total_weight_routines}}/{{this.daily_status.weight_score}} ({{this.daily_status.weight_status}}%)</span>
                   &nbsp;<span v-if="this.get_difference(this.daily_status.weight_status, this.last_week_daily_status.weight_status) !== 0" v-bind:class="{'perfect': this.get_difference(this.daily_status.weight_status, this.last_week_daily_status.weight_status) > 0, 'bad': this.get_difference(daily_status.weight_status, this.last_week_daily_status.weight_status) <= 0}" >{{ this.get_difference(this.daily_status.weight_status, this.last_week_daily_status.weight_status) > 0 ? '+' : '' }}{{ this.get_difference(this.daily_status.weight_status, this.last_week_daily_status.weight_status) }}</span>
-                  <RecentTrend v-if="overall_progress?.routineCategoryDays?.weight?.length" :observations="overall_progress?.routineCategoryDays?.weight" :date="overall_progress.currentEnd" unit="pp" :polarity="1" />
                 </div>
                 <div class="p-col-12"/>
                 <div class="p-col-4">{{ $t('Blood Pressure:') }} </div>
@@ -464,7 +456,6 @@
                 <div class="p-col-8">
                   <span :class="this.get_routine_status_color(this.daily_status.blood_pressure_status)">{{this.daily_status.total_blood_pressure_routines}}/{{this.daily_status.blood_pressure_score}} ({{this.daily_status.blood_pressure_status}}%)</span>
                   &nbsp;<span v-if="this.get_difference(this.daily_status.blood_pressure_status, this.last_week_daily_status.blood_pressure_status) !== 0" v-bind:class="{'perfect': this.get_difference(this.daily_status.blood_pressure_status, this.last_week_daily_status.blood_pressure_status) > 0, 'bad': this.get_difference(daily_status.blood_pressure_status, this.last_week_daily_status.blood_pressure_status) <= 0}" >{{ this.get_difference(this.daily_status.blood_pressure_status, this.last_week_daily_status.blood_pressure_status) > 0 ? '+' : '' }}{{ this.get_difference(this.daily_status.blood_pressure_status, this.last_week_daily_status.blood_pressure_status) }}</span>
-                  <RecentTrend v-if="overall_progress?.routineCategoryDays?.bloodPressure?.length" :observations="overall_progress?.routineCategoryDays?.bloodPressure" :date="overall_progress.currentEnd" unit="pp" :polarity="1" />
                 </div>
                 <div class="p-col-12"/>
                 <div class="p-col-4">{{ $t('Flexibility:') }} </div>
@@ -476,7 +467,6 @@
                 <div class="p-col-8">
                   <span :class="this.get_routine_status_color(this.daily_status.flexibility_status)">{{this.daily_status.total_flexibility_routines}}/{{this.daily_status.flexibility_score}} ({{this.daily_status.flexibility_status}}%)</span>
                   &nbsp;<span v-if="this.get_difference(this.daily_status.flexibility_status, this.last_week_daily_status.flexibility_status) !== 0" v-bind:class="{'perfect': this.get_difference(this.daily_status.flexibility_status, this.last_week_daily_status.flexibility_status) > 0, 'bad': this.get_difference(daily_status.flexibility_status, this.last_week_daily_status.flexibility_status) <= 0}" >{{ this.get_difference(this.daily_status.flexibility_status, this.last_week_daily_status.flexibility_status) > 0 ? '+' : '' }}{{ this.get_difference(this.daily_status.flexibility_status, this.last_week_daily_status.flexibility_status) }}</span>
-                  <RecentTrend v-if="overall_progress?.routineCategoryDays?.flexibility?.length" :observations="overall_progress?.routineCategoryDays?.flexibility" :date="overall_progress.currentEnd" unit="pp" :polarity="1" />
                 </div>
                 <div class="p-col-12"/>
                 <div class="p-col-4">{{ $t('Mind:') }} </div>
@@ -488,7 +478,6 @@
                 <div class="p-col-8">
                   <span :class="this.get_routine_status_color(this.daily_status.mind_status)">{{this.daily_status.total_mind_routines}}/{{this.daily_status.mind_score}} ({{this.daily_status.mind_status}}%)</span>
                   &nbsp;<span v-if="this.get_difference(this.daily_status.mind_status, this.last_week_daily_status.mind_status) !== 0" v-bind:class="{'perfect': this.get_difference(this.daily_status.mind_status, this.last_week_daily_status.mind_status) > 0, 'bad': this.get_difference(daily_status.mind_status, this.last_week_daily_status.mind_status) <= 0}" >{{ this.get_difference(this.daily_status.mind_status, this.last_week_daily_status.mind_status) > 0 ? '+' : '' }}{{ this.get_difference(this.daily_status.mind_status, this.last_week_daily_status.mind_status) }}</span>
-                  <RecentTrend v-if="overall_progress?.routineCategoryDays?.mind?.length" :observations="overall_progress?.routineCategoryDays?.mind" :date="overall_progress.currentEnd" unit="pp" :polarity="1" />
                 </div>
                 <div class="p-col-12"/>
                 <div class="p-col-4">{{ $t('Mood:') }} </div>
@@ -499,7 +488,6 @@
                 <div class="p-col-4">{{ $t('Trend Mood:') }} </div>
                 <div class="p-col-8">
                   <span :class="this.get_mood_color(this.get_mood_trend_color_value(this.daily_status.mood_trend))">{{ this.format_mood_average(this.daily_status.mood_trend) }}</span>
-                  <RecentTrend v-if="moodTrendDays.length" :observations="moodTrendDays" :date="reflection_date_key" unit="points" :polarity="1" />
                   &nbsp;<span v-if="this.get_mood_trend_difference() !== null && this.get_mood_trend_difference() !== 0" :class="this.get_difference_class(this.get_mood_trend_difference())">{{ this.get_mood_trend_difference() > 0 ? '+' : '' }}{{ this.get_mood_trend_difference() }}</span>
                 </div>
               </div>
@@ -787,7 +775,6 @@
                   <div class="p-col-7">
                     <span :class="metric.valueClassName" :title="metric.valueStatus" :aria-label="metric.valueStatus ? `${metric.value}: ${metric.valueStatus}` : undefined">{{ metric.value }}</span>
                     <template v-if="metric.change">&nbsp;<span class="extra_info" :class="metric.className">{{ metric.change }}</span></template>
-                    <RecentTrend v-if="metric.recent?.length" :observations="metric.recent" :date="reflection_date_key" :unit="metric.unit" />
                   </div>
                 </template>
               </div>
@@ -821,7 +808,6 @@
                 <div class="p-col-5">{{ $t('Trend Mood:') }} </div>
                 <div class="p-col-7">
                   <span :class="this.get_mood_color(this.get_mood_trend_color_value(this.daily_status.mood_trend))">{{ this.format_mood_average(this.daily_status.mood_trend) }}</span>
-                  <RecentTrend v-if="moodTrendDays.length" :observations="moodTrendDays" :date="reflection_date_key" unit="points" :polarity="1" />
                 </div>
                 <div class="p-col-5">{{ $t('Morning Mood:') }} </div>
                 <div class="p-col-7">
@@ -901,8 +887,7 @@
                     <span v-if="this.current_calorie_trend_status" role="status" class="trend-target-status trend-target-status-sr-only" :class="this.current_calorie_trend_status.className">{{ $t(this.current_calorie_trend_status.label) }}</span>
                     <span class="trend-calorie-change" :class="this.get_calorie_trend_class(this.current_calorie_trend.lostCalories)">{{ this.format_calorie_trend(this.current_calorie_trend.lostCalories) }}</span>
                   </span>
-                  <span v-else-if="!calorieTrendDays.length">{{ $t('Not enough data') }}</span>
-                  <RecentTrend v-if="calorieTrendDays.length" :observations="calorieTrendDays" :date="reflection_date_key" unit="kcal" />
+                  <span v-else>{{ $t('Not enough data') }}</span>
                 </div>
                 <div class="p-col-5">{{ this.weekly_calorie_maximum_status.label }}: </div>
                 <div class="p-col-7"><span :class="this.weekly_calorie_maximum_status.className">{{ this.weekly_calorie_maximum_status.calories === null ? $t('Unavailable') : $t('{0} kcal', this.format_nutrition_value(this.weekly_calorie_maximum_status.calories)) }}</span></div>
@@ -917,7 +902,7 @@
                 <div class="p-col-5">{{ $t('Longest fasting period:') }} </div>
                 <div class="p-col-7">{{ format_fasting_duration(fasting_summary.recordMinutes) }}</div>
               </div>
-              <NutrientTrendSummary @calorie-observations="calorieTrendDays = $event" :date="daily_status.date" :mealRevision="meal_revision" :completed="can_open_reflection()" />
+              <NutrientTrendSummary :date="daily_status.date" :mealRevision="meal_revision" :completed="can_open_reflection()" />
             </Panel>
           </TabPanel>
           <TabPanel>
@@ -1058,8 +1043,6 @@
                   </template>
                 </section>
                 <p v-else-if="coach_metrics.planProgressTrend" class="coach-score-empty" role="status">{{ $t('Not enough data') }}</p>
-                <RecentTrend v-if="coach_metrics.planProgressTrend?.observations?.length" :observations="coach_metrics.planProgressTrend.observations"
-                             :date="reflection_date_key" unit="points" :polarity="1" />
                 <section class="coach-week-section" :aria-label="$t('Reflection plan progress')">
                   <h3>{{ $t('Reflections') }}</h3>
                   <div v-if="coach_metrics.selectedWeek.reflections.length" class="coach-week-list">
@@ -1231,9 +1214,7 @@ import CoachWarnings from './CoachWarnings.vue';
 import backPainEpisodeService from '../services/BackPainEpisodeService';
 import BackPainChart from './BackPainChart.vue';
 import BackPainTrendSummary from './BackPainTrendSummary.vue';
-import RecentTrend from './RecentTrend.vue';
-import OverallProgressTrend from './OverallProgressTrend.vue';
-import {dailyObservations, recentRecords, sleepTrendFields} from '../model/DashboardTrendDays';
+import {weightedTrendAverage} from '../model/TrendAverage.js';
 import inAppNotificationService, {notificationsChanged} from '../services/InAppNotificationService';
 import medicationService from '../services/MedicationService';
 import lipidPanelService from '../services/LipidPanelService';
@@ -1302,7 +1283,7 @@ import isToday from 'dayjs/plugin/isToday';
 dayjs.extend(isToday)
 
 export default {
-  components: {RecentTrend, OverallProgressTrend, MealRating, WorkoutAssessment, DashboardRoutineTable, BackPainTrendSummary, BackPainChart, DashboardActions, WeeklyCaloriePlanEditor, NutrientSummary, NutrientTrendCharts, NutrientTrendSummary, WorkoutTiming, Tag, DecisionOutcomeActions, CoachWarnings, DecisionOutcomeForm, CreateWeight, CreateBloodPressure, CreateSleep, NightlySleepValue, SleepRatingDetails, CreateMeal, CreateWorkout, GuidedWorkoutResume, CreateMood, CreateBackPainEpisode, CreateLipidPanel, MoodForm, BackPainEpisodeForm, WeightForm, BloodPressureForm, WorkoutRecordBadges, PersonalRecordSummary, PushNotificationPrompt, ScrollableTabView},
+  components: {MealRating, WorkoutAssessment, DashboardRoutineTable, BackPainTrendSummary, BackPainChart, DashboardActions, WeeklyCaloriePlanEditor, NutrientSummary, NutrientTrendCharts, NutrientTrendSummary, WorkoutTiming, Tag, DecisionOutcomeActions, CoachWarnings, DecisionOutcomeForm, CreateWeight, CreateBloodPressure, CreateSleep, NightlySleepValue, SleepRatingDetails, CreateMeal, CreateWorkout, GuidedWorkoutResume, CreateMood, CreateBackPainEpisode, CreateLipidPanel, MoodForm, BackPainEpisodeForm, WeightForm, BloodPressureForm, WorkoutRecordBadges, PersonalRecordSummary, PushNotificationPrompt, ScrollableTabView},
   data() {
     return {
       pauseUi,
@@ -1314,7 +1295,6 @@ export default {
       sleeps: [],
       active_coach_warnings: [],
       calories: [],
-      calorieTrendDays: [],
       weekly_calorie_plan: null,
       weekly_calorie_comparison_plans: {},
       weekly_calorie_plan_error: '',
@@ -1597,10 +1577,6 @@ export default {
         ]
       };
     },
-    moodTrendDays() { return dailyObservations(recentRecords(this.moods, this.reflection_date_key), entry => entry.value); },
-    routineTrendDays() {
-      return this.overall_progress?.recentMetrics?.find(metric => metric.metric === 'Routine completion')?.series[0];
-    },
     coach_status_summary() {
       const trend = this.coach_metrics.planProgressTrend;
       if (trend?.latestScore === null || trend?.latestScore === undefined) {
@@ -1609,11 +1585,12 @@ export default {
       const metric = (label, current, previous, format) => {
         const difference = current === null || previous === null ? null : Number(current) - Number(previous);
         const roundedDifference = difference === null ? null : Number(Math.abs(difference).toFixed(1));
+        const sign = difference < 0 ? '−' : '+';
         return {
           label: i18nText(label),
           value: current === null ? i18nText('Not available') : format(current),
-          trend: difference === null ? i18nText('No comparison') : difference === 0 ? i18nText('No change') : `${difference < 0 ? '−' : '+'}${displayNumber(roundedDifference)} ${i18nText(roundedDifference === 1 ? 'point' : 'points')}`,
-          className: difference === null ? null : difference > 0 ? 'good' : difference < 0 ? 'bad' : 'normal'
+          trend: difference === null ? i18nText('No comparison') : `${roundedDifference ? sign : ''}${displayNumber(roundedDifference)} ${i18nText(roundedDifference === 1 ? 'point' : 'points')}`,
+          className: difference === null ? null : roundedDifference === 0 ? 'normal' : difference > 0 ? 'good' : 'bad'
         };
       };
       return [
@@ -1625,27 +1602,36 @@ export default {
       return this.active_coach_warnings.find(warning => warning.type === 'SLEEP_DISRUPTION');
     },
     sleep_trend_metrics() {
-      const recentSleeps = recentRecords(this.sleeps, this.reflection_date_key);
-      const recentMetrics = Object.fromEntries(Object.entries(sleepTrendFields).map(([label, field]) =>
-        [i18nText(label), {recent: dailyObservations(recentSleeps, field.value), unit: field.unit}]));
       if (!this.current_sleep_trend) {
-        return Object.keys(recentMetrics).map(label => ({label, value: i18nText('Not enough data'), ...recentMetrics[label]}));
+        return [
+          'Total Sleep',
+          'Time in bed',
+          'Deep Sleep',
+          'REM Sleep',
+          'Light Sleep',
+          'Awake Time',
+          'Average Heart Rate',
+          'Average HRV',
+          'Bedtime',
+          'Wake time'
+        ].map(label => ({label: i18nText(label), value: i18nText('Not enough data')}));
       }
       const trend = this.current_sleep_trend;
-      const duration = (seconds, signed = false) => seconds == null ? i18nText('Not enough data') : formatSleepDuration(seconds, signed);
+      const duration = seconds => seconds == null ? i18nText('Not enough data') : formatSleepDuration(seconds);
+      const change = seconds => seconds == null ? null : formatSleepDuration(seconds, true);
       const statusNames = {perfect: 'Excellent', good: 'Good', normal: 'Fair', fail: 'Poor', bad: 'Bad'};
       return [
-        {label: i18nText('Total Sleep'), valueStatus: trend.totalSleepDuration == null ? null : trend.totalSleepDuration >= MIN_TOTAL_SLEEP_SECONDS ? 'Duration goal met' : 'Below duration goal', valueClassName: getSleepMetricColor(trend.totalSleepDuration), value: duration(trend.totalSleepDuration), change: duration(trend.lostTotalSleepDuration, true), className: this.get_sleep_trend_class(roundedSleepMinutes(trend.lostTotalSleepDuration))},
-        {label: i18nText('Time in bed'), value: duration(trend.timeInBedSeconds), change: trend.timeInBedChangeSeconds === null ? null : duration(trend.timeInBedChangeSeconds, true)},
-        {label: i18nText('Deep Sleep'), value: duration(trend.deepSleepDuration), change: duration(trend.lostDeepSleepDuration, true), className: this.get_sleep_trend_class(roundedSleepMinutes(trend.lostDeepSleepDuration))},
-        {label: i18nText('REM Sleep'), value: duration(trend.remSleepDuration), change: duration(trend.lostRemSleepDuration, true), className: this.get_sleep_trend_class(roundedSleepMinutes(trend.lostRemSleepDuration))},
-        {label: i18nText('Light Sleep'), value: duration(trend.lightSleepDuration), change: duration(trend.lostLightSleepDuration, true), className: this.get_sleep_trend_class(roundedSleepMinutes(trend.lostLightSleepDuration))},
-        {label: i18nText('Awake Time'), value: duration(trend.awakeTime), change: duration(trend.lostAwakeTime, true), className: this.get_heart_rate_trend_class(roundedSleepMinutes(trend.lostAwakeTime))},
-        {label: i18nText('Average Heart Rate'), valueClassName: getHeartRateMetricColor(trend.averageHeartRate, this.daily_status.date, this.sleeps), value: i18nText('{0} bpm', displayNumber(trend.averageHeartRate)), change: this.format_sleep_metric_trend(trend.lostAverageHeartRate, 'bpm'), className: this.get_heart_rate_trend_class(trend.lostAverageHeartRate)},
-        {label: i18nText('Average HRV'), valueClassName: getHrvMetricColor(trend.averageHrv, this.daily_status.date, this.sleeps), value: `${displayNumber(trend.averageHrv)} ms`, change: this.format_sleep_metric_trend(trend.lostAverageHrv, 'ms'), className: this.get_hrv_trend_class(trend.lostAverageHrv)},
-        {label: i18nText('Bedtime'), value: trend.bedtimeStartMinutes === null ? i18nText('Not enough data') : formatTimeOfDayFromMinutes(trend.bedtimeStartMinutes), change: trend.bedtimeChangeMinutes === null ? undefined : duration(trend.bedtimeChangeMinutes * 60, true), className: this.get_heart_rate_trend_class(trend.bedtimeChangeMinutes)},
-        {label: i18nText('Wake time'), value: trend.bedtimeEndMinutes === null ? i18nText('Not enough data') : formatTimeOfDayFromMinutes(trend.bedtimeEndMinutes), change: trend.wakeTimeChangeMinutes === null ? undefined : duration(trend.wakeTimeChangeMinutes * 60, true)}
-      ].map(metric => ({...metric, ...recentMetrics[metric.label], valueStatus: i18nText(metric.valueStatus ?? statusNames[metric.valueClassName])}));
+        {label: i18nText('Total Sleep'), valueStatus: trend.totalSleepDuration == null ? null : trend.totalSleepDuration >= MIN_TOTAL_SLEEP_SECONDS ? 'Duration goal met' : 'Below duration goal', valueClassName: getSleepMetricColor(trend.totalSleepDuration), value: duration(trend.totalSleepDuration), change: change(trend.lostTotalSleepDuration), className: this.get_sleep_trend_class(roundedSleepMinutes(trend.lostTotalSleepDuration))},
+        {label: i18nText('Time in bed'), value: duration(trend.timeInBedSeconds), change: change(trend.timeInBedChangeSeconds)},
+        {label: i18nText('Deep Sleep'), value: duration(trend.deepSleepDuration), change: change(trend.lostDeepSleepDuration), className: this.get_sleep_trend_class(roundedSleepMinutes(trend.lostDeepSleepDuration))},
+        {label: i18nText('REM Sleep'), value: duration(trend.remSleepDuration), change: change(trend.lostRemSleepDuration), className: this.get_sleep_trend_class(roundedSleepMinutes(trend.lostRemSleepDuration))},
+        {label: i18nText('Light Sleep'), value: duration(trend.lightSleepDuration), change: change(trend.lostLightSleepDuration), className: this.get_sleep_trend_class(roundedSleepMinutes(trend.lostLightSleepDuration))},
+        {label: i18nText('Awake Time'), value: duration(trend.awakeTime), change: change(trend.lostAwakeTime), className: this.get_heart_rate_trend_class(roundedSleepMinutes(trend.lostAwakeTime))},
+        {label: i18nText('Average Heart Rate'), valueClassName: getHeartRateMetricColor(trend.averageHeartRate, this.daily_status.date, this.sleeps), value: trend.averageHeartRate == null ? i18nText('Not enough data') : i18nText('{0} bpm', displayNumber(trend.averageHeartRate)), change: this.format_sleep_metric_trend(trend.lostAverageHeartRate, 'bpm'), className: this.get_heart_rate_trend_class(trend.lostAverageHeartRate)},
+        {label: i18nText('Average HRV'), valueClassName: getHrvMetricColor(trend.averageHrv, this.daily_status.date, this.sleeps), value: trend.averageHrv == null ? i18nText('Not enough data') : `${displayNumber(trend.averageHrv)} ms`, change: this.format_sleep_metric_trend(trend.lostAverageHrv, 'ms'), className: this.get_hrv_trend_class(trend.lostAverageHrv)},
+        {label: i18nText('Bedtime'), value: trend.bedtimeStartMinutes === null ? i18nText('Not enough data') : formatTimeOfDayFromMinutes(trend.bedtimeStartMinutes), change: trend.bedtimeChangeMinutes === null ? undefined : change(trend.bedtimeChangeMinutes * 60), className: this.get_heart_rate_trend_class(trend.bedtimeChangeMinutes)},
+        {label: i18nText('Wake time'), value: trend.bedtimeEndMinutes === null ? i18nText('Not enough data') : formatTimeOfDayFromMinutes(trend.bedtimeEndMinutes), change: trend.wakeTimeChangeMinutes === null ? undefined : change(trend.wakeTimeChangeMinutes * 60)}
+      ].map(metric => ({...metric, valueStatus: i18nText(metric.valueStatus ?? statusNames[metric.valueClassName])}));
     }
   },
   watch: {
@@ -2361,7 +2347,7 @@ export default {
     },
     format_sleep_metric_trend(value, unit) {
       if (value === null || value === undefined) {
-        return i18nText('Not enough data');
+        return null;
       }
       const sign = value > 0 ? '+' : value < 0 ? '-' : '';
       return `${sign}${displayNumber(Math.round(Math.abs(value) * 100) / 100)} ${i18nText(unit)}`;
@@ -3537,7 +3523,7 @@ export default {
       const current_period_sleeps = summaryService.get_rolling_period_measures_for(this.daily_status.date, this.sleeps);
       const current_period_status_sleeps = current_period_sleeps.filter(sleep => sleep.bedtimeStart !== null && sleep.bedtimeEnd !== null && sleep.totalSleepDuration != null);
       this.current_sleep_status_entry_count = current_period_status_sleeps.length;
-      this.current_sleep_status = current_period_status_sleeps.length >= TREND_WINDOW_DAYS ? getSleepStatus(current_period_status_sleeps) : undefined;
+      this.current_sleep_status = current_period_status_sleeps.length >= TREND_WINDOW_DAYS ? getSleepStatus(current_period_status_sleeps, this.daily_status.date) : undefined;
       this.current_sleep_trend = summaryService.get_sleep_trend(this.sleeps, this.daily_status.date);
     },
     async load_calorie_trends() {
@@ -3558,14 +3544,14 @@ export default {
         }
 
         const plansByWeek = new Map(weekStarts.map((weekStart, index) => [weekStart, plans[index]]));
-        const effectiveTargets = currentPeriodCalories.map(calorie => resolveEffectiveCalorieTarget(
-            madrid_date(calorie.date),
-            this.state.user.profile,
-            plansByWeek.get(planningWeek(madrid_date(calorie.date)).start)
-        ));
-        if (effectiveTargets.some(target => target === null || target === undefined)) return;
+        const effectiveTargets = currentPeriodCalories.map(calorie => {
+          const date = madrid_date(calorie.date);
+          const value = resolveEffectiveCalorieTarget(date, this.state.user.profile, plansByWeek.get(planningWeek(date).start));
+          return {date, value};
+        });
+        if (effectiveTargets.some(target => target.value == null)) return;
 
-        const averageTarget = effectiveTargets.reduce((total, target) => total + target, 0) / effectiveTargets.length;
+        const averageTarget = weightedTrendAverage(effectiveTargets, referenceDate);
         this.current_calorie_trend_status = {
           label: this.current_calorie_trend.calories <= averageTarget ? 'Within target' : 'Above target',
           className: getCalorieMetricColor(this.current_calorie_trend.calories, this.state.user.profile, referenceDate, averageTarget)

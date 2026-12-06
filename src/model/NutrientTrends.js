@@ -3,6 +3,7 @@ import {displayLanguage, t as i18nText} from '../i18n/language.js';
 /* global BigInt */
 import dayjs from 'dayjs';
 import {displayNumber, localizedDay} from '../i18n/format.js';
+import {previousTrendEnd, trendWeight} from './TrendAverage.js';
 
 export function nutrientValue(item, field) {
     return field.kind === 'macro' ? item?.[field.key] : item?.nutrients?.[field.key];
@@ -40,7 +41,11 @@ export function partialNutrientDays(summaries, date, days, field) {
 }
 
 const cents = value => BigInt(Math.round(Number(value) * 100));
-const sumCents = (rows, field) => rows.reduce((sum, row) => sum + cents(nutrientValue(row, field)), 0n);
+// Daily target checks use one observation; rolling trends weight each covered date.
+const sumWeighted = (rows, end, valueOf) => rows.reduce((sum, row, index) =>
+    sum + valueOf(row, index) * (end ? BigInt(trendWeight(row.date, end)) : 1n), 0n);
+const sumCents = (rows, field, end) => sumWeighted(rows, end, row => cents(nutrientValue(row, field)));
+const totalWeight = (rows, end) => sumWeighted(rows, end, () => 1n);
 
 function roundedCentsLabel(numerator, denominator) {
     const rounded = (numerator * 2n + denominator) / (denominator * 2n);
@@ -49,20 +54,21 @@ function roundedCentsLabel(numerator, denominator) {
     return `${rounded / 100n}${fraction ? separator + fraction : ''}`;
 }
 
-export function averageNutrientLabel(rows, field) {
-    return rows.length ? i18nText('{0} {1}/day', roundedCentsLabel(sumCents(rows, field), BigInt(rows.length)), field.unit) : '—';
+export function averageNutrientLabel(rows, field, end) {
+    return rows.length ? i18nText('{0} {1}/day', roundedCentsLabel(sumCents(rows, field, end), totalWeight(rows, end)), field.unit) : '—';
 }
 
-export function nutrientChangeLabel(currentRows, previousRows, field) {
+export function nutrientChangeLabel(currentRows, previousRows, field, end) {
     if (!currentRows.length || !previousRows.length) return i18nText('Prior 30d: no data');
-    const currentCount = BigInt(currentRows.length), previousCount = BigInt(previousRows.length);
-    const difference = sumCents(currentRows, field) * previousCount - sumCents(previousRows, field) * currentCount;
+    const previousEnd = end && previousTrendEnd(end);
+    const currentCount = totalWeight(currentRows, end), previousCount = totalWeight(previousRows, previousEnd);
+    const difference = sumCents(currentRows, field, end) * previousCount - sumCents(previousRows, field, previousEnd) * currentCount;
     const label = roundedCentsLabel(difference < 0n ? -difference : difference, currentCount * previousCount);
     return `${label === '0' ? '' : difference < 0n ? '−' : '+'}${label}`;
 }
 
-export function nutrientMinimumStatus(rows, field, target) {
-    const met = sumCents(rows, field) >= BigInt(rows.length) * cents(target);
+export function nutrientMinimumStatus(rows, field, target, end) {
+    const met = sumCents(rows, field, end) >= totalWeight(rows, end) * cents(target);
     return {label: met ? i18nText('At or above current minimum') : i18nText('Below current minimum'), className: met ? 'target-met' : 'target-missed'};
 }
 
@@ -85,13 +91,13 @@ export function dailySaturatedFatStatus(row, field, limits) {
         label: above ? i18nText('Above {0} g limit', grams) : i18nText('Within {0} g limit', grams)};
 }
 
-export function saturatedFatTrendStatus(rows, field, limits) {
+export function saturatedFatTrendStatus(rows, field, limits, end) {
     if (!rows.length || rows.some(row => row.calories == null)) return null;
     const percentages = rows.map(row => saturatedFatPercent(limits, row.date));
     if (percentages.some(percent => percent == null)) return null;
-    const allowance = rows.reduce((total, row, i) => total + BigInt(row.calories) * BigInt(percentages[i]), 0n);
+    const allowance = sumWeighted(rows, end, (row, i) => BigInt(row.calories) * BigInt(percentages[i]));
     if (!allowance) return null;
-    const withinLimit = sumCents(rows, field) * 9n <= allowance;
+    const withinLimit = sumCents(rows, field, end) * 9n <= allowance;
     return {className: withinLimit ? 'target-met' : 'target-missed',
         label: percentages.every(percent => percent === percentages[0])
             ? i18nText('{0} {1}% of calories from saturated fat', i18nText(withinLimit ? 'At or below' : 'Above'), displayNumber(percentages[0]))
@@ -104,16 +110,16 @@ function includesEstimates(item, field) {
     return nutrientCoverage(item, field)?.estimatedFoods || field.key === 'saturatedFatGrams' && item?.nutrients?.unitemizedSaturatedFatEstimates?.length;
 }
 
-function nutrientMaximumStatus(rows, field, target) {
-    const met = sumCents(rows, field) < BigInt(rows.length) * cents(target);
+function nutrientMaximumStatus(rows, field, target, end) {
+    const met = sumCents(rows, field, end) < totalWeight(rows, end) * cents(target);
     return {label: met ? i18nText('Below {0} g', displayNumber(target)) : i18nText('At or above {0} g limit', displayNumber(target)), className: met ? 'target-met' : 'target-missed'};
 }
 
-export function omega3TrendStatus(rows, field, targets) {
+export function omega3TrendStatus(rows, field, targets, end) {
     return combinedOmegaStatus(omegaFields.map(component => {
         const covered = rows.filter(row => isNutrientCovered(row, component));
         const target = targets[component.targetKey]?.value;
-        return !covered.length || target == null ? null : nutrientMinimumStatus(covered, component, target).className;
+        return !covered.length || target == null ? null : nutrientMinimumStatus(covered, component, target, end).className;
     }));
 }
 
@@ -128,13 +134,13 @@ function combinedOmegaStatus(statuses) {
     return {className: '', label: i18nText('Assessment unavailable')};
 }
 
-export function nutrientTargetStatus(rows, field, targets) {
-    if (field.key === 'omega3Milligrams') return omega3TrendStatus(rows, field, targets);
+export function nutrientTargetStatus(rows, field, targets, end) {
+    if (field.key === 'omega3Milligrams') return omega3TrendStatus(rows, field, targets, end);
     const key = {vitaminDMicrograms: 'vitaminD', magnesiumMilligrams: 'magnesium', fiberGrams: 'fiber', saltGrams: 'salt'}[field.key];
     const target = targets[key];
     if (target?.value == null || !rows.length) return null;
     if (key === 'vitaminD' && target.source !== 'PERSONAL') return {className: '', label: i18nText('Reference only')};
-    return key === 'salt' ? nutrientMaximumStatus(rows, field, target.value) : nutrientMinimumStatus(rows, field, target.value);
+    return key === 'salt' ? nutrientMaximumStatus(rows, field, target.value, end) : nutrientMinimumStatus(rows, field, target.value, end);
 }
 
 function dailyTargetStatus(summary, field, target, completed) {
@@ -158,16 +164,16 @@ export function dailyNutrientStatus(summary, field, targets, completed = true) {
     return dailyTargetStatus(summary, field, targets[key]?.value, completed);
 }
 
-export function macroTargetStatus(rows, field, fatPercentage) {
+export function macroTargetStatus(rows, field, fatPercentage, end) {
     if (rows.some(row => row.macroTargets?.[field.targetKey]?.value == null)) return {label: i18nText('Current target unavailable'), className: ''};
     if (field.targetKey !== 'protein' && fatPercentage == null) return {label: i18nText('Current target unavailable'), className: ''};
-    const actual = rows.reduce((sum, row) => sum + cents(row[field.key]), 0n);
+    const actual = sumWeighted(rows, end, row => cents(row[field.key]));
     const protein = cents(rows[0].macroTargets.protein.value);
-    const days = BigInt(rows.length);
+    const days = totalWeight(rows, end);
     let met;
     if (field.targetKey === 'protein') met = actual >= days * protein;
     else {
-        const budget = rows.reduce((sum, row) => sum + BigInt(row.macroTargets.calorieBudget), 0n);
+        const budget = sumWeighted(rows, end, row => BigInt(row.macroTargets.calorieBudget));
         const fatPercent = cents(fatPercentage);
         met = field.targetKey === 'fat' ? actual * 900n <= budget * fatPercent
             : actual * 400n <= budget * (10000n - fatPercent) - days * protein * 400n;

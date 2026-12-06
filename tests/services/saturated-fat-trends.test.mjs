@@ -23,6 +23,12 @@ test('saturated fat compares actual calories with the percentage effective that 
     assert.equal(saturatedFatTrendStatus([exact[0], day('2026-08-12', 15.01)], field, limits).className, 'target-missed');
 });
 
+test('saturated fat trend weights the dated calorie allowances alongside the recorded grams', () => {
+    const rows = [day('2026-07-14', 40), day('2026-08-12', 14)];
+    assert.equal(saturatedFatTrendStatus(rows, field, limits, '2026-08-12').className, 'target-met');
+    assert.equal(dailySaturatedFatStatus(rows[0], field, limits).className, 'target-missed');
+});
+
 test('saturated fat chart preserves partial upper-limit evidence, recorded zero, whole-meal estimates and gaps', () => {
     const chart = nutrientChartData([
         day('2026-08-08', 0), day('2026-08-09', null, {saturatedFatCoverage: {foodsWithValues: 0, estimatedFoods: 0}}),
