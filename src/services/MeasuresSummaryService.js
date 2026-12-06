@@ -1,9 +1,11 @@
 import dayjs from 'dayjs';
-import {sleepClockMinutes} from '../model/SleepClock';
-import {get_stage} from '../model/BloodPressure'
-import {nextMadridMidnight, previousMadridMonth} from '../model/MadridClock';
+import {sleepClockMinutes} from '../model/SleepClock.js';
+import {get_stage} from '../model/BloodPressure.js';
+import {nextMadridMidnight, previousMadridMonth} from '../model/MadridClock.js';
 
-export const TREND_WINDOW_DAYS = 30;
+import {previousTrendEnd, trendWeight, weightedTrendAverage} from '../model/TrendAverage.js';
+
+export {TREND_WINDOW_DAYS} from '../model/TrendAverage.js';
 
 export default {
 
@@ -85,31 +87,34 @@ export default {
             this.round(current.upper - baseline.upper), this.round(current.lower - baseline.lower));
     },
     get_sleep_trend(sleeps, referenceDate = this.get_last_date(sleeps)) {
-        let current_average_sleep = this.get_current_trend_average_sleep(sleeps, referenceDate);
-        let previous_average_sleep = this.get_previous_trend_average_sleep(sleeps, referenceDate);
-        if (current_average_sleep === undefined || previous_average_sleep === undefined) {
-            return undefined;
-        }
-        const current_time_in_bed = this.get_average_time_in_bed(this.get_rolling_period_measures_for(referenceDate, sleeps));
-        const previous_time_in_bed = this.get_average_time_in_bed(this.get_rolling_period_measures_for(referenceDate, sleeps, 1));
+        const current = this.get_rolling_period_measures_for(referenceDate, sleeps);
+        const previous = this.get_rolling_period_measures_for(referenceDate, sleeps, 1);
+        if (!current.length || !previous.length) return undefined;
+        const previousEnd = previousTrendEnd(referenceDate);
+        const current_average_sleep = this.get_average_sleep(current, referenceDate);
+        const previous_average_sleep = this.get_average_sleep(previous, previousEnd);
+        const current_time_in_bed = weightedTrendAverage(current, referenceDate, sleep => sleep.timeInBedSeconds());
+        const previous_time_in_bed = weightedTrendAverage(previous, previousEnd, sleep => sleep.timeInBedSeconds());
+        const difference = key => current_average_sleep[key] == null || previous_average_sleep[key] == null
+            ? null : this.round(current_average_sleep[key] - previous_average_sleep[key]);
         const has_time_in_bed_comparison = current_time_in_bed !== null && previous_time_in_bed !== null;
         const has_bedtime_comparison = current_average_sleep.bedtimeStartMinutes !== null && previous_average_sleep.bedtimeStartMinutes !== null;
         const has_wake_time_comparison = current_average_sleep.bedtimeEndMinutes !== null && previous_average_sleep.bedtimeEndMinutes !== null;
         return new SleepTrendSummaryData(
             current_average_sleep.totalSleepDuration,
-            this.round(current_average_sleep.totalSleepDuration - previous_average_sleep.totalSleepDuration),
+            difference('totalSleepDuration'),
             current_average_sleep.deepSleepDuration,
-            this.round(current_average_sleep.deepSleepDuration - previous_average_sleep.deepSleepDuration),
+            difference('deepSleepDuration'),
             current_average_sleep.remSleepDuration,
-            this.round(current_average_sleep.remSleepDuration - previous_average_sleep.remSleepDuration),
+            difference('remSleepDuration'),
             current_average_sleep.lightSleepDuration,
-            this.round(current_average_sleep.lightSleepDuration - previous_average_sleep.lightSleepDuration),
+            difference('lightSleepDuration'),
             current_average_sleep.awakeTime,
-            this.round(current_average_sleep.awakeTime - previous_average_sleep.awakeTime),
+            difference('awakeTime'),
             current_average_sleep.averageHeartRate,
-            this.round(current_average_sleep.averageHeartRate - previous_average_sleep.averageHeartRate),
+            difference('averageHeartRate'),
             current_average_sleep.averageHrv,
-            this.round(current_average_sleep.averageHrv - previous_average_sleep.averageHrv),
+            difference('averageHrv'),
             has_bedtime_comparison ? current_average_sleep.bedtimeStartMinutes : null,
             has_bedtime_comparison ? Math.round(current_average_sleep.bedtimeStartMinutes - previous_average_sleep.bedtimeStartMinutes) : null,
             has_time_in_bed_comparison ? current_time_in_bed : null,
@@ -119,15 +124,11 @@ export default {
         );
     },
     get_calorie_trend(calories, referenceDate = this.get_last_date(calories)) {
-        let current_average_calorie = this.get_current_trend_average_calorie(calories, referenceDate);
-        let previous_average_calorie = this.get_previous_trend_average_calorie(calories, referenceDate);
-        if (current_average_calorie === undefined || previous_average_calorie === undefined) {
-            return undefined;
-        }
-        return new CalorieTrendSummaryData(
-            current_average_calorie,
-            this.round(current_average_calorie - previous_average_calorie)
-        );
+        if (!calories.length) return undefined;
+        const current = weightedTrendAverage(calories, referenceDate, row => row.calories);
+        const previous = weightedTrendAverage(calories, previousTrendEnd(referenceDate), row => row.calories);
+        if (current === null || previous === null) return undefined;
+        return new CalorieTrendSummaryData(current, this.round(current - previous));
     },
     get_sleep_projection(sleeps) {
         let current_average_sleep = this.get_current_trend_average_sleep(sleeps);
@@ -168,11 +169,9 @@ export default {
         return this.round(Math.min(5, Math.max(1, projected_average)));
     },
     get_calorie_projection(calories) {
-        let calorie_trend = this.get_calorie_trend(calories);
-        if (calorie_trend === undefined) {
-            return undefined;
-        }
-        return this.round(calorie_trend.calories + calorie_trend.lostCalories);
+        const current = this.get_current_trend_average_calorie(calories);
+        const previous = this.get_previous_trend_average_calorie(calories);
+        return current === undefined || previous === undefined ? undefined : this.get_projected_value(current, previous);
     },
     get_previous_month_average_weight: function (weights, referenceDate = this.get_last_date(weights)) {
         let previous_month_weights = this.get_last_month_measures_for(weights, referenceDate);
@@ -229,9 +228,9 @@ export default {
         return measures.filter(w => w.date >= start && w.date <= end);
     },
     get_rolling_period_measures_for(referenceDate, measures, periodsAgo = 0) {
-        let end = dayjs(referenceDate).subtract(TREND_WINDOW_DAYS * periodsAgo, 'day').endOf('day').toDate();
-        let start = dayjs(end).subtract(TREND_WINDOW_DAYS - 1, 'day').startOf('day').toDate();
-        return measures.filter(measure => measure.date >= start && measure.date <= end);
+        if (!measures.length) return [];
+        const end = periodsAgo ? previousTrendEnd(referenceDate, periodsAgo) : referenceDate;
+        return measures.filter(measure => trendWeight(measure.date, end) > 0);
     },
     get_dates(measures) {
         return measures.map(m => m.date);
@@ -293,24 +292,24 @@ export default {
         let average_lost_lower = this.get_total(month_blood_pressures.map(w => w.lost_lower));
         return new BloodPressureSummaryData(average_upper, average_lower, average_lost_upper, average_lost_lower);
     },
-    get_average_time_in_bed(sleeps) {
-        const durations = sleeps.map(sleep => sleep.timeInBedSeconds()).filter(seconds => seconds !== null);
-        return durations.length ? durations.reduce((total, seconds) => total + seconds, 0) / durations.length : null;
-    },
-    get_average_sleep(month_sleeps) {
-        if (month_sleeps.length === 0) {
-            return undefined;
-        }
+    get_average_sleep(month_sleeps, end) {
+        if (!month_sleeps.length) return undefined;
+        const mean = (rows, valueOf) => {
+            if (!rows.length) return null;
+            if (end === undefined) return this.get_average(rows.map(valueOf));
+            const value = weightedTrendAverage(rows, end, valueOf);
+            return value === null ? null : this.round(value);
+        };
         return new SleepSummaryData(
-            this.get_average(month_sleeps.map(w => w.totalSleepDuration)),
-            this.get_average(month_sleeps.map(w => w.deepSleepDuration)),
-            this.get_average(month_sleeps.map(w => w.remSleepDuration)),
-            this.get_average(month_sleeps.map(w => w.lightSleepDuration)),
-            this.get_average(month_sleeps.map(w => w.awakeTime)),
-            this.get_average(month_sleeps.map(w => Number(w.averageHeartRate))),
-            this.get_average(month_sleeps.map(w => w.averageHrv)),
-            this.get_average_sleep_time(month_sleeps.filter(w => w.bedtimeStart !== null).map(w => this.get_bedtime_start_minutes(w.bedtimeStart, w.bedtimeStartOffsetSeconds))),
-            this.get_average_sleep_time(month_sleeps.filter(w => w.bedtimeEnd !== null).map(w => sleepClockMinutes(w.bedtimeEnd, w.bedtimeEndOffsetSeconds)))
+            mean(month_sleeps, w => w.totalSleepDuration),
+            mean(month_sleeps, w => w.deepSleepDuration),
+            mean(month_sleeps, w => w.remSleepDuration),
+            mean(month_sleeps, w => w.lightSleepDuration),
+            mean(month_sleeps, w => w.awakeTime),
+            mean(month_sleeps, w => w.averageHeartRate),
+            mean(month_sleeps, w => w.averageHrv),
+            mean(month_sleeps.filter(w => w.bedtimeStart != null), w => this.get_bedtime_start_minutes(w.bedtimeStart, w.bedtimeStartOffsetSeconds)),
+            mean(month_sleeps.filter(w => w.bedtimeEnd != null), w => sleepClockMinutes(w.bedtimeEnd, w.bedtimeEndOffsetSeconds))
         );
     },
     get_average_moods(month_moods) {
@@ -342,9 +341,6 @@ export default {
             return minutes + 1440;
         }
         return minutes;
-    },
-    get_average_sleep_time(minutes) {
-        return minutes.length ? this.get_average(minutes) : null;
     },
     get_projected_sleep_time(current, previous) {
         return current === null || previous === null ? null : this.get_projected_value(current, previous);

@@ -21,7 +21,7 @@ test('daily saturated fat and its historical chart use each day’s actual calor
     await page.route('**/api/meals/saturated-fat-limits?*', route => route.fulfill({json: limits}));
     await page.route('**/api/nutrition/targets?*', route => route.fulfill({json: nutrientTargetsForDate(date)}));
     const rows = [
-        day('2026-08-03', null), day('2026-08-04', 20, {totalFoods: 2}),
+        day('2026-07-13', 18), day('2026-08-01', 40), day('2026-08-03', null), day('2026-08-04', 20, {totalFoods: 2}),
         day('2026-08-05', 14, {totalFoods: 2}), ...[14, 15, 16, 17, 18, 19, 20].map((grams, index) =>
             day(`2026-08-${String(index + 6).padStart(2, '0')}`, grams)),
         {...day('2026-08-13', 80), completed: false}
@@ -42,9 +42,9 @@ test('daily saturated fat and its historical chart use each day’s actual calor
     await expect(page.getByRole('dialog')).toContainText('Daily limit based on 10% of 2250 kcal.');
     await page.keyboard.press('Escape');
     const trend = page.getByRole('region', {name: 'Nutrient trends'}).locator('.nutrient-trend-row').filter({hasText: 'Trend Saturated fat:'});
-    await expect(trend.locator('.trend-average')).toHaveText('17 g/day');
-    await expect(trend.locator('.recent-trend')).toContainText('Rising');
-    await expect(trend.locator('.recent-trend')).not.toHaveClass(/favorable|unfavorable/);
+    await expect(trend.locator('.trend-average')).toHaveText('19 g/day');
+    await expect(trend.locator('.trend-change [aria-hidden]')).toHaveText('+1');
+    await expect(trend.locator('.recent-trend')).toHaveCount(0);
     for (const width of [376, 1280]) {
         await page.setViewportSize({width, height: 900});
         await expect(daily).toBeVisible();

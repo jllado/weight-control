@@ -155,7 +155,7 @@ export default {
         value: this.trend_summary[value_key],
         change: this.trend_summary[change_key],
         improves_when_increased,
-        format: value => `${value} ${unit}`,
+        format: value => value == null ? i18nText('Not enough data') : `${value} ${unit}`,
         formatChange: value => this.formatTrendMetric(value, unit)
       };
     },
@@ -177,7 +177,7 @@ export default {
       return `${sign}${Math.abs(value)} ${unit}`;
     },
     trend_change_class(change, improves_when_increased) {
-      if (improves_when_increased === null || change === 0) {
+      if (improves_when_increased === null || change == null || change === 0) {
         return '';
       }
       return (change > 0) === improves_when_increased ? 'positive' : 'negative';

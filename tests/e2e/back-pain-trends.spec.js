@@ -7,7 +7,7 @@ function record(date, severity, region = 'LOWER', side = 'LEFT') {
     return {date: new Date(`${date}T00:00:00Z`), severity, region, side};
 }
 
-test('back trends weight observed days equally and compare exact inclusive windows', () => {
+test('back trends weight recorded days by recency within each inclusive window', () => {
     const result = buildBackPainTrends([
         record('2026-08-12', 'EXTREME'), record('2026-08-12', 'NONE', null, null),
         record('2026-08-12', 'MODERATE'), record('2026-07-14', 'MILD'),
@@ -15,7 +15,7 @@ test('back trends weight observed days equally and compare exact inclusive windo
         record('2026-06-13', 'EXTREME'), record('2026-08-13', 'EXTREME')
     ], '2026-08-12');
     expect(result).toMatchObject({start: '2026-07-14', end: '2026-08-12', previousStart: '2026-06-14', previousEnd: '2026-07-13'});
-    expect(result.rows[0]).toMatchObject({current: {average: 1.5, days: 2}, previous: {average: 2, days: 2}, delta: -0.5});
+    expect(result.rows[0]).toMatchObject({current: {average: 1.75, days: 2}, previous: {average: 2.5, days: 2}, delta: -0.75});
 });
 
 test('back trends include global zero days and only currently painful exact areas in stable order', () => {

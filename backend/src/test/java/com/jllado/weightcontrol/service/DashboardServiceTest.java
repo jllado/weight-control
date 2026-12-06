@@ -123,7 +123,7 @@ class DashboardServiceTest {
         assertEquals(3, dashboard.dailyStatus().mood().morning().value());
         assertEquals(5, dashboard.dailyStatus().mood().midday().value());
         assertEquals(5, dashboard.dailyStatus().mood().evening().value());
-        assertEquals(0, new BigDecimal("3.33").compareTo(dashboard.dailyStatus().moodTrend()));
+        assertEquals(0, new BigDecimal("3.36").compareTo(dashboard.dailyStatus().moodTrend()));
         assertEquals(3, dashboard.lastWeekDailyStatus().mood().evening().value());
         assertEquals(0, new BigDecimal("3.00").compareTo(dashboard.lastWeekDailyStatus().moodTrend()));
         assertEquals(0, new BigDecimal("3.67").compareTo(dashboard.weekStatus().moodAverage()));

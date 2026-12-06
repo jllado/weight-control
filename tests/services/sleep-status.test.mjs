@@ -63,3 +63,13 @@ test('duration and efficiency boundaries are inclusive, consistency is strictly 
     assert.equal(getSleepStatus(sleeps).criteria[3].value, 60);
     assert.equal(getSleepStatus(sleeps).criteria[3].met, false);
 });
+
+test('the 30-day rating explains its weighted duration, nightly efficiency and circular midpoint', () => {
+    const nights = [night('2026-02-28T22:00Z', '2026-03-01T06:00Z', 4.5 * 3600),
+        night('2026-03-30T00:30Z', '2026-03-30T07:30Z', 7 * 3600)];
+    assert.equal(getSleepStatus(nights).score, 1);
+    const weighted = getSleepStatus(nights, '2026-03-30');
+    assert.equal(weighted.score, 4);
+    assert.deepEqual(weighted.criteria.slice(0, 3).map(criterion => criterion.value), [7.25 * 3600, 6.375 * 3600, 89.0625]);
+    assert.ok(weighted.criteria[3].value > 51 && weighted.criteria[3].value < 53);
+});

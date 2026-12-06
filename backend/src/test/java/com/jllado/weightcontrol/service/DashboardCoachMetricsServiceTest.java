@@ -78,7 +78,7 @@ class DashboardCoachMetricsServiceTest {
         assertEquals(6, response.planProgressTrend().previousScore());
         assertEquals(List.of(selectedDate, selectedDate.minusWeeks(1)), response.planProgressTrend().observations().stream()
             .map(point -> point.date()).toList());
-        assertEquals(0, new BigDecimal("7.0").compareTo(response.planProgressTrend().currentThirtyDayAverage()));
+        assertEquals(0, new BigDecimal("7.2").compareTo(response.planProgressTrend().currentThirtyDayAverage()));
         assertEquals(0, new BigDecimal("4.0").compareTo(response.planProgressTrend().previousThirtyDayAverage()));
         assertEquals(2, response.previousWeek().totals().workoutCount());
         assertEquals(selectedDate, response.selectedWeekToDate().endDate());
@@ -93,6 +93,22 @@ class DashboardCoachMetricsServiceTest {
         assertEquals(0, new BigDecimal("2.5").compareTo(response.selectedWeek().totals().totalDistanceKm()));
         assertEquals(120, response.selectedWeek().totals().totalCalories());
         assertEquals(0, new BigDecimal("480").compareTo(response.selectedWeek().totals().strengthVolumeKg()));
+    }
+
+    @Test
+    void weightsBothPlanScoreWindowsAtTheCalendarBandBoundaries() {
+        service = new DashboardCoachMetricsService(reflectionRepository, workoutRepository, weeklyMetricsCalculator, assessmentRepository);
+        var user = new User();
+        var end = LocalDate.of(2026, 8, 30);
+        when(reflectionRepository.findByUserAndReflectionDateLessThanEqualOrderByReflectionDateDesc(user, end)).thenReturn(List.of(
+            reflection(end.minusDays(6), 8), reflection(end.minusDays(7), 2),
+            reflection(end.minusDays(24), 6), reflection(end.minusDays(25), 2),
+            reflection(end.minusDays(36), 2), reflection(end.minusDays(55), 8), reflection(end.minusDays(60), 10)));
+        var trend = service.get(user, end, DashboardCoachMetricsService.ChartPeriod.ALL).planProgressTrend();
+        assertEquals(8, trend.latestScore());
+        assertEquals(2, trend.previousScore());
+        assertEquals(new BigDecimal("5.3"), trend.currentThirtyDayAverage());
+        assertEquals(new BigDecimal("3.5"), trend.previousThirtyDayAverage());
     }
 
     @Test
