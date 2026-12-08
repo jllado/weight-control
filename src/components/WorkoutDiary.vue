@@ -5,7 +5,7 @@
     <ScrollableTabView ref="workout_tabs" class="workout-tabs" v-model:activeIndex="active_tab" scrollable>
       <TabPanel :header="$t('Diary')">
         <div v-if="opened_tabs.includes(0)">
-          <p v-if="diary_error" class="error" role="alert">{{ diary_error }} <Button :label="$t('Retry workouts')" class="p-button-text" @click="loadDiaryPage({page: diary_page})" /></p>
+          <p v-if="diary_error" class="error" role="alert">{{ diary_error.message }} <Button :label="$t('Retry workouts')" class="p-button-text" @click="loadDiaryPage(diary_error)" /></p>
           <DataTable v-if="!mobile_diary" class="diary-desktop" :value="workouts" :paginator="true" :lazy="true" :rows="10" :totalRecords="total_workouts" :first="diary_page * 10" :loading="diary_loading" responsiveLayout="scroll" @page="loadDiaryPage"
                    paginatorTemplate="CurrentPageReport FirstPageLink PrevPageLink PageLinks NextPageLink LastPageLink RowsPerPageDropdown"
                    :currentPageReportTemplate="$t('{first} to {last} of {totalRecords}')">
@@ -23,7 +23,7 @@
           </Column>
           <Column :header="$t('Sessions')">
             <template #body="day">
-              <article v-for="(workout, index) in day.data.sessions" :key="workout.id" class="diary-day-session">
+              <article v-for="(workout, index) in day.data.sessions" :key="workout.id" :id="`diary-workout-${workout.id}`" class="diary-day-session">
                 <strong>{{ $t('Session') }} {{ index + 1 }}</strong>
                 <WorkoutTiming :workout="workout" />
                 <div v-for="line in workout.lines" :key="line.position" class="diary-workout-line">
@@ -52,7 +52,7 @@
           <section v-for="day in workouts" :key="day.workoutDate" class="mobile-diary-day">
             <strong>{{ day.workoutDateFormat }}</strong>
             <div v-if="day.assessment" class="p-my-2"><WorkoutAssessment :assessment="day.assessment" :date="day.workoutDateFormat" compact /></div>
-          <article v-for="workout in day.sessions" :key="workout.id" class="mobile-diary-workout">
+          <article v-for="workout in day.sessions" :key="workout.id" :id="`diary-workout-${workout.id}`" class="mobile-diary-workout">
             <button
                 class="mobile-diary-summary"
                 type="button"
@@ -222,11 +222,12 @@ export default {
       ],
       workouts: [],
       diary_page: 0,
+      diary_request: 0,
       total_workouts: 0,
       expanded_mobile_workout_id: null,
       exercises: [],
       diary_loading: false,
-      diary_error: '',
+      diary_error: null,
       exercises_error: '',
       exercises_loading: false,
       exercise_saving: false,
@@ -245,17 +246,21 @@ export default {
     window.addEventListener('timed-workout-saved', this.refreshTimedWorkout);
     this.diary_media = window.matchMedia('(max-width: 575px)');
     this.diary_media.addEventListener('change', this.updateDiaryLayout);
-    await Promise.all([this.active_tab === 0 ? this.loadDiaryPage({page: 0}) : Promise.resolve(), this.loadExercises()]);
+    await Promise.all([this.active_tab === 0 ? this.openDiary() : Promise.resolve(), this.loadExercises()]);
   },
   mounted() { this.scrollSelectedTab(); },
   watch: {
     active_tab(value) {
-      if (!this.opened_tabs.includes(value)) { this.opened_tabs.push(value); if (value === 0) this.loadDiaryPage({page: 0}); }
+      if (!this.opened_tabs.includes(value)) { this.opened_tabs.push(value); if (value === 0 && !window.history.state?.savedWorkout) this.loadDiaryPage({page: 0}); }
       const tab = workoutTabNames[value];
       if (this.$route.name === 'WorkoutDiary' && this.$route.query.tab !== tab) this.$router.push({query: {...this.$route.query, tab}});
       this.scrollSelectedTab();
     },
-    '$route.query.tab'(value) { this.active_tab = workoutTabIndex(value); }
+    $route(route) {
+      if (route.name !== 'WorkoutDiary') return;
+      this.active_tab = workoutTabIndex(route.query.tab);
+      if (this.active_tab === 0 && window.history.state?.savedWorkout) this.openDiary();
+    }
   },
   beforeUnmount() { this.diary_media.removeEventListener('change', this.updateDiaryLayout); window.removeEventListener('timed-workout-saved', this.refreshTimedWorkout); this.clearPictureDraft(); },
   computed: {
@@ -355,21 +360,29 @@ export default {
       return buildEmptyExerciseForm();
     },
     updateDiaryLayout(event) { this.mobile_diary = event.matches; },
-    refreshTimedWorkout() { this.balance_revision++; if (this.opened_tabs.includes(0)) return this.loadDiaryPage({page: 0}); },
-    async loadDiaryPage({page}) {
+    refreshTimedWorkout(event) { this.saveWorkout(null, event.detail?.created); },
+    openDiary() { return this.loadDiaryPage({page: 0, savedWorkout: window.history.state?.savedWorkout}); },
+    async loadDiaryPage({page, savedWorkout}) {
+      const request = ++this.diary_request;
       this.diary_loading = true;
-      this.diary_error = '';
+      this.diary_error = null;
       try {
-        const data = await workoutService.get_diary(page, 10);
+        const data = await workoutService.get_diary(page, 10, savedWorkout?.date);
+        if (request !== this.diary_request) return;
         if (page > 0 && data.items.length === 0) return await this.loadDiaryPage({page: Math.max(0, data.totalPages - 1)});
         this.workouts = data.items;
         this.diary_page = data.page;
         this.total_workouts = data.totalElements;
-        this.expanded_mobile_workout_id = null;
+        this.expanded_mobile_workout_id = savedWorkout?.id ?? null;
       } catch (e) {
-        this.diary_error = e.message;
+        if (request === this.diary_request) this.diary_error = {message: e.message, page, savedWorkout};
+        return;
       } finally {
-        this.diary_loading = false;
+        if (request === this.diary_request) this.diary_loading = false;
+      }
+      if (savedWorkout) {
+        await this.$nextTick();
+        this.$el.querySelector(`#diary-workout-${savedWorkout.id}`)?.scrollIntoView({block: 'start'});
       }
     },
     async loadExercises() {
@@ -391,9 +404,9 @@ export default {
       this.selected_workout = workout;
       this.display_workout_modal = true;
     },
-    async saveWorkout() {
+    async saveWorkout(workout, created) {
       this.balance_revision++;
-      await this.loadDiaryPage({page: this.selected_workout ? this.diary_page : 0});
+      if (!created && this.opened_tabs.includes(0)) await this.loadDiaryPage({page: this.diary_page});
     },
     closeWorkoutModal() {
       this.display_workout_modal = false;

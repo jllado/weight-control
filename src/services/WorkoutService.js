@@ -104,8 +104,20 @@ export default {
         });
     },
     get_training_balance(date) { return get(`/workouts/training-balance?date=${date}`); },
-    async get_diary(page = 0, size = 10) {
-        const data = await get(`/workouts/diary?page=${page}&size=${size}`);
+    async get_diary(page = 0, size = 10, savedDate) {
+        const readPage = index => get(`/workouts/diary?page=${index}&size=${size}`);
+        let data = await readPage(page);
+        if (savedDate) {
+            let first = 0;
+            let last = data.totalPages - 1;
+            while (data.items.length && first < last) {
+                if (savedDate < data.items.at(-1).workoutDate) first = data.page + 1;
+                else if (savedDate > data.items[0].workoutDate) last = data.page - 1;
+                else break;
+                if (first > last) break;
+                data = await readPage(Math.floor((first + last) / 2));
+            }
+        }
         const days = data.items.map(day => ({...day, sessions: day.sessions.map(toWorkout)}));
         attachRecordEvents(days.flatMap(day => day.sessions), data.recordEvents);
         return {...data, items: days};

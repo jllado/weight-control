@@ -671,7 +671,7 @@
               <template #header>
                 <div class="table-header">
                   <strong>{{ $t('Back Pain') }}</strong>
-                  <CreateBackPainEpisode :initial_date="daily_status.date" fixed_date @onSave="back_pain_saved" />
+                  <CreateBackPainEpisode :initial_date="dashboard_form_date" fixed_date @onSave="back_pain_saved" />
                 </div>
               </template>
               <div class="p-grid back-pain-summary">
@@ -926,14 +926,14 @@
                 <div class="table-header workout-panel-header">
                   <strong>{{ $t('Workout') }}</strong>
                   <div class="tab-panel-actions">
-                    <CreateWorkout :label="$t('Add session')" :initial_date="daily_status.date" fixed_date @onSave="refresh_workout_status" />
-                    <ActionButton :label="sauna_action_label" icon="pi pi-plus" :action="add_sauna_session" :loading="sauna_saving" :disabled="!pending_sauna && !sauna_saved_date && (latest_sauna_loading || !latest_sauna || latest_sauna_date !== dashboard_date_key)" aria-describedby="sauna-shortcut-status" />
+                    <CreateWorkout :label="$t('Add session')" :initial_date="dashboard_form_date" fixed_date @onSave="refresh_workout_status" />
+                    <ActionButton :label="sauna_action_label" icon="pi pi-plus" :action="add_sauna_session" :loading="sauna_saving" :disabled="!pending_sauna && !saved_sauna && (latest_sauna_loading || !latest_sauna || latest_sauna_date !== reflection_date_key)" aria-describedby="sauna-shortcut-status" />
                     <Button :label="$t('Training balance')" icon="pi pi-chart-bar" class="p-button-outlined" @click="open_training_balance" />
                   </div>
                 </div>
               </template>
               <div id="sauna-shortcut-status" class="sauna-shortcut-status" role="status">
-                <template v-if="latest_sauna_error">{{ latest_sauna_error }} <ActionButton :label="$t('Retry sauna lookup')" class="p-button-outlined" :action="() => load_latest_sauna(daily_status.date)" /></template>
+                <template v-if="latest_sauna_error">{{ latest_sauna_error }} <ActionButton :label="$t('Retry sauna lookup')" class="p-button-outlined" :action="() => load_latest_sauna(reflection_date_key)" /></template>
                 <span v-else-if="latest_sauna_loading">{{ $t('Loading latest sauna…') }}</span>
                 <span v-else-if="!latest_sauna">{{ $t('No saved sauna on or before this date.') }}</span>
               </div>
@@ -952,7 +952,7 @@
               </details>
               <div class="workout-comparison">
                 <section v-for="group in workout_session_groups" :key="group.title" class="workout-card" :aria-label="group.title">
-                  <component :is="group.collapsible ? 'details' : 'div'" :key="group.previous ? dashboard_date_key : 'selected'">
+                  <component :is="group.collapsible ? 'details' : 'div'" :key="group.previous ? reflection_date_key : 'selected'">
                     <component :is="group.collapsible ? 'summary' : 'header'" :class="{'previous-workouts-toggle': group.collapsible}">
                       <span class="workout-card-title">{{ group.title }}</span>
                       <span v-if="group.sessions.length" class="session-day-summary">
@@ -1217,6 +1217,7 @@ import calorieService from '../services/CalorieService';
 import mealService from '../services/MealService';
 import fastingPeriodService from '../services/FastingPeriodService';
 import workoutService from '../services/WorkoutService';
+import {openSavedWorkout} from '../services/WorkoutSaveNavigation';
 import DecisionOutcomeActions from './DecisionOutcomeActions.vue';
 import DecisionOutcomeForm from './DecisionOutcomeForm.vue';
 import {pauseUi, openPauseControls} from '../services/UrgePauseService';
@@ -1326,7 +1327,7 @@ export default {
       latest_sauna_error: '',
       latest_sauna_request: 0,
       pending_sauna: null,
-      sauna_saved_date: null,
+      saved_sauna: null,
       sauna_saving: false,
       coach_metrics: {},
       overall_progress: null,
@@ -1450,11 +1451,11 @@ export default {
         {label: i18nText('1 hour'), value: 60}
       ];
     },
-    dashboard_date_key() { return this.daily_status ? dayjs(this.daily_status.date).format('YYYY-MM-DD') : null; },
+    dashboard_form_date() { return dayjs(this.reflection_date_key).toDate(); },
     reflection_date_key() { return this.daily_status ? madrid_date(this.daily_status.date) : null; },
     saved_home_reflection() { return this.home_reflection?.reflectionDate === this.reflection_date_key ? this.home_reflection : null; },
     sauna_action_label() {
-      if (this.sauna_saved_date) return i18nText('Refresh saved sauna');
+      if (this.saved_sauna) return i18nText('Refresh saved sauna');
       return this.pending_sauna ? i18nText('Retry sauna for {0}', dayjs(this.pending_sauna.workoutDate).format('DD/MM/YYYY')) : i18nText('Add sauna');
     },
     back_pain_chart_today() { return madrid_date(this.fasting_duration_now); },
@@ -1671,7 +1672,7 @@ export default {
       }
     },
     'pauseUi.decisionRevision'() { this.decision_outcome_saved(); },
-    async '$route.fullPath'() {
+    async $route() {
       if (this.daily_status) {
         if (dashboardDeepLink(this.$route.query)) await this.open_dashboard_deep_link();
         await this.handle_route_actions();
@@ -3205,10 +3206,10 @@ export default {
       this.fasting_periods = await fastingPeriodService.get_all();
     },
     async load_workout_status() {
-      const date = new Date(this.daily_status.date);
+      const date = this.reflection_date_key;
       this.load_latest_sauna(date);
       const workoutStatus = await workoutService.get_dashboard(date);
-      if (dayjs(date).format('YYYY-MM-DD') !== this.dashboard_date_key) return;
+      if (date !== this.reflection_date_key) return;
       this.workouts = workoutStatus.preloadWorkouts;
       this.workout_days = workoutStatus.days;
       this.current_workouts = workoutStatus.currentWorkouts;
@@ -3216,17 +3217,16 @@ export default {
     },
     async load_latest_sauna(date) {
       const request = ++this.latest_sauna_request;
-      const dateKey = dayjs(date).format('YYYY-MM-DD');
       this.latest_sauna_loading = true;
       this.latest_sauna_error = '';
       this.latest_sauna = null;
       try {
         const source = await workoutService.get_latest_sauna(date);
-        if (request !== this.latest_sauna_request || dateKey !== this.dashboard_date_key) return;
+        if (request !== this.latest_sauna_request || date !== this.reflection_date_key) return;
         this.latest_sauna = source;
-        this.latest_sauna_date = dateKey;
+        this.latest_sauna_date = date;
       } catch (error) {
-        if (request === this.latest_sauna_request && dateKey === this.dashboard_date_key) this.latest_sauna_error = 'Unable to load the latest sauna. ' + error.message;
+        if (request === this.latest_sauna_request && date === this.reflection_date_key) this.latest_sauna_error = 'Unable to load the latest sauna. ' + error.message;
       } finally {
         if (request === this.latest_sauna_request) this.latest_sauna_loading = false;
       }
@@ -3235,23 +3235,24 @@ export default {
       if (this.sauna_saving) return;
       this.sauna_saving = true;
       try {
-        if (!this.sauna_saved_date) {
-          if (!this.pending_sauna) this.pending_sauna = workoutService.copy_sauna(this.latest_sauna, this.daily_status.date);
+        if (!this.saved_sauna) {
+          if (!this.pending_sauna) this.pending_sauna = workoutService.copy_sauna(this.latest_sauna, this.reflection_date_key);
           try {
-            await workoutService.save(this.pending_sauna);
+            this.saved_sauna = await workoutService.save(this.pending_sauna);
           } catch (error) {
             if (error.status === 400 || error.status === 404) {
               this.pending_sauna = null;
-              this.load_latest_sauna(this.daily_status.date);
+              this.load_latest_sauna(this.reflection_date_key);
             }
             throw error;
           }
-          this.sauna_saved_date = this.pending_sauna.workoutDate;
           this.pending_sauna = null;
-          this.$toast.add({severity: 'success', summary: i18nText('Sauna added'), detail: dayjs(this.sauna_saved_date).format('DD/MM/YYYY'), life: 3000});
+          this.$toast.add({severity: 'success', summary: i18nText('Sauna added'), detail: this.saved_sauna.workoutDateFormat, life: 3000});
         }
+        if (!this.$el.isConnected) return;
         await this.refresh_workout_status();
-        this.sauna_saved_date = null;
+        if (this.$el.isConnected) await openSavedWorkout(this.$router, this.saved_sauna);
+        this.saved_sauna = null;
       } finally {
         this.sauna_saving = false;
       }

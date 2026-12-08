@@ -1,5 +1,6 @@
 
 import {t as i18nText} from '../i18n/language.js';
+import {dashboardStatusRoute} from './DashboardNavigation.js';
 import {madridDate} from './PlanningWeek.js';
 import dayjs from 'dayjs';
 import {getMoodPeriodOption} from './Mood.js';
@@ -59,7 +60,7 @@ export default class BackPainEpisode {
 
 export function backPainSaveDestination(episode, dashboardDate) {
     return madridDate(episode.date) === dashboardDate
-        ? {path: '/', query: {tab: 'status', date: dashboardDate}}
+        ? dashboardStatusRoute(dashboardDate)
         : {path: '/back', state: {savedBackPainId: episode.id}};
 }
 

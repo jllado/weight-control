@@ -327,6 +327,7 @@ import ExercisePicture from './ExercisePicture.vue';
 import stretchingSetService from '../services/StretchingSetService';
 import dayjs from 'dayjs';
 import workoutService from '../services/WorkoutService';
+import {openSavedWorkout} from '../services/WorkoutSaveNavigation';
 import workoutPlanService from '../services/WorkoutPlanService';
 import exerciseService from '../services/WorkoutExerciseService';
 import Workout from "@/model/Workout";
@@ -1408,18 +1409,22 @@ export default {
         }
         const retireSavedTimer = onTimerSaved(this.timerEditor);
         const generation = this.formGeneration;
-        await workoutService.save(this.buildWorkoutPayload())
-            .then(() => {
-              retireSavedTimer();
-              if (generation !== this.formGeneration) return;
-              this.$toast.add({severity:'success', summary: i18nText('Workout saved'), life: 3000});
-              this.close_modal();
-              this.$emit('onSave');
-            })
-            .catch(e => {
-              this.$log.error(e);
-              this.$toast.add({severity: 'error', summary: i18nText('Workout not saved'), detail: e.message, life: 6000});
-            });
+        const payload = this.buildWorkoutPayload();
+        let saved;
+        try {
+          saved = await workoutService.save(payload);
+        } catch (e) {
+          this.$log.error(e);
+          this.$toast.add({severity: 'error', summary: i18nText('Workout not saved'), detail: e.message, life: 6000});
+          return;
+        }
+        retireSavedTimer();
+        if (generation !== this.formGeneration) return;
+        const created = !payload.id;
+        this.$toast.add({severity:'success', summary: i18nText('Workout saved'), life: 3000});
+        this.close_modal();
+        this.$emit('onSave', saved, created);
+        if (created) await openSavedWorkout(this.$router, saved);
       } finally {
         this.saving = false;
       }

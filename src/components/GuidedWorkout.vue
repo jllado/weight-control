@@ -21,6 +21,7 @@ import {defaultsToNoRest} from '@/model/WorkoutExercise';
 import {formatForecastDuration, formatMadridWorkoutEnd, madridWallDate} from '@/model/WorkoutTiming';
 import WorkoutEditor from './WorkoutEditor.vue';
 import {userState} from '@/state';
+import {openSavedWorkout} from '../services/WorkoutSaveNavigation';
 import workoutService from '@/services/WorkoutService';
 import {guidedWorkoutState, guidedPhaseKey, guidedWorkoutSteps, unfinishedGuidedSteps, guidedWorkoutProgressLabel, guidedWorkoutExerciseProgress, selectGuidedWorkoutAccount, openGuidedWorkoutEditor, closeGuidedWorkoutEditor, createGuidedWorkoutDraft, restoreLegacyGuidedEstimates, guidedSetEstimateSeconds, guidedWorkoutFinished, remainingGuidedWorkoutSeconds, guidedStepTransition, waitsForRestChoice, needsPreparationAfterRest, beginGuidedPreparation, finishGuidedPreparation, preparationMilliseconds, setPreparationPaused, guidedDefaultRestSeconds, ensureGuidedDraftIdentity, applyGuidedWorkoutEdit, prepareManualWorkoutTransfer, exerciseDurationMilliseconds, saveGuidedWorkoutDraft, discardGuidedWorkoutDraft, discardSavedGuidedWorkoutDraft} from '@/services/GuidedWorkoutService';
 import {workoutPhases, phaseMilliseconds, formatElapsed as formatElapsedValue, pausePhaseTimer, switchPhaseTimer, roundedPhaseMinutes} from '@/services/WorkoutTimerService';
@@ -338,7 +339,7 @@ export default {
       await this.$nextTick();
       document.getElementById(failed ? 'guided-continue-manually' : 'resume-workout')?.focus();
     },
-    manualWorkoutSaved() { window.dispatchEvent(new Event('timed-workout-saved')); },
+    manualWorkoutSaved(workout, created) { window.dispatchEvent(new CustomEvent('timed-workout-saved', {detail: {created}})); },
     openWorkoutEdit() { this.transferError = ''; this.workoutBeingEdited = this.editorWorkout; },
     applyWorkoutEdit(form) {
       this.workoutBeingEdited = null;
@@ -670,12 +671,12 @@ export default {
       try {
         const timing = draft.timer ? roundedPhaseMinutes(draft.timer) : {};
         const lines = draft.workout.lines.filter(line => !line.omitFromActual && line.segments.length).map(line => ({...line, exerciseDurationSeconds: Math.floor(line.exerciseDurationMilliseconds / 1000)}));
-        await workoutService.save({...draft.workout, lines, ...timing, ...(draft.timer ? {durationMinutes: Object.values(timing).reduce((sum, minutes) => sum + minutes, 0) + this.saunaDuration} : {}), recordingKey: draft.recordingKey});
+        const saved = await workoutService.save({...draft.workout, lines, ...timing, ...(draft.timer ? {durationMinutes: Object.values(timing).reduce((sum, minutes) => sum + minutes, 0) + this.saunaDuration} : {}), recordingKey: draft.recordingKey});
         discardSavedGuidedWorkoutDraft(email, draft.recordingKey);
         if (generation !== this.openGeneration) return;
         this.saving = false;
-        this.close();
-        window.dispatchEvent(new Event('timed-workout-saved'));
+        this.closeEditor();
+        await openSavedWorkout(this.$router, saved);
       } catch (error) { this.saveError = error.message || i18nText('Could not save the workout.'); }
       finally { this.saving = false; }
     },
@@ -690,7 +691,8 @@ export default {
       this.visible = false;
     },
     minimize() { this.leavePage(); this.$router.push('/workouts'); },
-    close() { if (this.handingOff) { this.manualTransfer = null; this.handingOff = false; } this.openGeneration += 1; this.opening = false; if (guidedWorkoutState.editor === this.editor && guidedWorkoutState.draft) saveGuidedWorkoutDraft(); closeGuidedWorkoutEditor(this.editor); this.minimized = false; this.visible = false; this.editDialog = false; this.workoutBeingEdited = null; this.restDialog = false; this.$router.push('/workouts'); },
+    close() { this.closeEditor(); this.$router.push('/workouts'); },
+    closeEditor() { if (this.handingOff) { this.manualTransfer = null; this.handingOff = false; } this.openGeneration += 1; this.opening = false; if (guidedWorkoutState.editor === this.editor && guidedWorkoutState.draft) saveGuidedWorkoutDraft(); closeGuidedWorkoutEditor(this.editor); this.minimized = false; this.visible = false; this.editDialog = false; this.workoutBeingEdited = null; this.restDialog = false; },
     async discard() {
       const expected = this.discardPrompt;
       this.discardPrompt = null;

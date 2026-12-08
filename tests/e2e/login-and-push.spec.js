@@ -256,7 +256,17 @@ function workoutDays(workouts, updatedAssessments = new Map()) {
     return [...days.values()].map(day => ({...day, assessment: updatedAssessments.get(day.workoutDate) ?? day.assessment}));
 }
 
+function workoutDiaryPage(workouts, url, historyEvents = []) {
+    const page = Number(url.searchParams.get('page') || 0);
+    const size = Number(url.searchParams.get('size') || 10);
+    const days = workoutDays(workouts).sort((a, b) => b.workoutDate.localeCompare(a.workoutDate));
+    const items = days.slice(page * size, (page + 1) * size);
+    const ids = new Set(items.flatMap(day => day.sessions.map(session => session.id)));
+    return {items, recordEvents: historyEvents.filter(event => ids.has(event.source?.id)), page, size, totalElements: days.length, totalPages: Math.ceil(days.length / size)};
+}
+
 async function mockAuthenticatedWorkouts(page, initialWorkouts, exercises, {currentRecords = [], historyEvents = [], achievements = [], catalog = [], initialNotifications = [], failWorkoutEvents = false, accountEmail = 'jllado@gmail.com'} = {}) {
+    await mockAuthenticatedDashboard(page);
     await page.setViewportSize({width: 1440, height: 900});
     exercises.forEach(exercise => { if (exercise.exerciseType === 'TRAINING' && exercise.trackingMode !== 'CARDIO') exercise.primaryMuscleGroup ??= 'CORE'; });
     let workouts = initialWorkouts.map(workout => ({...workout, sessionReference: workout.sessionReference || `session-${workout.id}`, lines: workout.lines.map(line => ({...line}))}));
@@ -297,21 +307,7 @@ async function mockAuthenticatedWorkouts(page, initialWorkouts, exercises, {curr
             return route.fulfill({contentType: 'application/json', body: JSON.stringify(exercises)});
         }
         if (path === '/api/workouts/training-balance') return route.fulfill({json: balanceResponse(new URL(request.url()).searchParams.get('date'))});
-        if (path === '/api/workouts/diary' && request.method() === 'GET') {
-            const pageNumber = Number(new URL(request.url()).searchParams.get('page') || 0);
-            const size = Number(new URL(request.url()).searchParams.get('size') || 10);
-            const days = workoutDays(workouts);
-            const items = days.slice(pageNumber * size, (pageNumber + 1) * size);
-            const ids = new Set(items.flatMap(day => day.sessions).map(workout => workout.id));
-            return route.fulfill({contentType: 'application/json', body: JSON.stringify({
-                items,
-                recordEvents: historyEvents.filter(event => ids.has(event.source?.id)),
-                page: pageNumber,
-                size,
-                totalElements: days.length,
-                totalPages: Math.ceil(days.length / size)
-            })});
-        }
+        if (path === '/api/workouts/diary') return route.fulfill({json: workoutDiaryPage(workouts, new URL(request.url()), historyEvents)});
         if (path === '/api/workouts/preload' && request.method() === 'GET') {
             const through = new URL(request.url()).searchParams.get('through');
             return route.fulfill({contentType: 'application/json', body: JSON.stringify(workouts.filter(workout => workout.workoutDate <= through).sort((left, right) => right.workoutDate.localeCompare(left.workoutDate)).slice(0, 40))});
@@ -361,7 +357,7 @@ async function mockAuthenticatedWorkouts(page, initialWorkouts, exercises, {curr
             workouts = workouts.map(item => item.id === id ? workout : item);
             return route.fulfill({contentType: 'application/json', body: JSON.stringify({result: workout, recordAchievements: []})});
         }
-        return route.fulfill({contentType: 'application/json', body: '[]'});
+        return route.fallback();
     });
 }
 
@@ -962,6 +958,7 @@ async function mockAuthenticatedDashboard(page, selectedDate = dashboard.anchorD
                 .sort((left, right) => right.workoutDate.localeCompare(left.workoutDate) || right.id - left.id)[0];
             return source ? route.fulfill({json: source}) : route.fulfill({status: 204});
         }
+        if (path === '/api/workouts/diary') return route.fulfill({json: workoutDiaryPage(workouts, url)});
         if (path === '/api/workouts/preload') return route.fulfill({json: workouts.filter(workout => workout.workoutDate <= url.searchParams.get('through'))});
         if (path === '/api/workouts' && request.method() === 'POST') {
             const id = Math.max(0, ...workouts.map(workout => workout.id)) + 1;
@@ -1806,6 +1803,113 @@ test('training parent keeps multiple supersets ahead of cardio after save and re
     await expect(editor.locator('.workout-exercise-subgroup--superset')).toHaveCount(2);
 });
 
+async function saveBenchPressWorkout(page, editor) {
+    const line = editor.locator('.workout-line-card').first();
+    await line.locator('.p-dropdown').first().click();
+    await page.getByRole('option', {name: 'Bench press', exact: true}).click();
+    await line.getByLabel('Repetitions').fill('8');
+    await line.getByLabel('Weight').fill('20');
+    await editor.locator('#workout-duration').fill('15');
+    await editor.getByRole('button', {name: 'Save', exact: true}).click();
+}
+
+test.describe('Dashboard save dates west of UTC', () => {
+    test.use({timezoneId: 'America/Los_Angeles'});
+
+    for (const origin of ['dashboard', 'diary']) {
+        test(`new workout from ${origin} opens Status on the selected dashboard day`, async ({page}) => {
+            await page.clock.setFixedTime(new Date('2026-08-13T12:00:00Z'));
+            const exercise = {id: 1, name: 'Bench press', trackingMode: 'REPS', exerciseType: 'TRAINING', primaryMuscleGroup: 'CHEST'};
+            await mockAuthenticatedDashboard(page, '2026-08-12', {workoutExercises: [exercise]});
+            await openSpaRoute(page, origin === 'dashboard' ? '/' : '/workouts');
+            if (origin === 'dashboard') {
+                await page.locator('.home-panels-tabs').getByRole('tab', {name: /^Workout/}).click();
+                await page.getByRole('button', {name: 'Add session', exact: true}).click();
+            } else {
+                await page.getByRole('button', {name: 'New', exact: true}).click();
+            }
+            const editor = await continueWorkoutStarter(page);
+            if (origin === 'diary') {
+                await editor.locator('#workout-date').fill('12/08/2026');
+                await editor.locator('#workout-date').press('Tab');
+            }
+            await saveBenchPressWorkout(page, editor);
+            await expectSaveStatus(page, '12/08/2026');
+            await page.locator('.home-panels-tabs').getByRole('tab', {name: /^Workout/}).click();
+            await expect(page.locator('.workout-session').filter({hasText: 'Bench press'})).toHaveCount(1);
+        });
+    }
+
+    test('back check-in keeps the selected calendar day when returning to Status', async ({page}) => {
+        await page.clock.setFixedTime(new Date('2026-08-13T12:00:00Z'));
+        await mockAuthenticatedBackPainEpisodes(page);
+        await openSpaRoute(page, '/?tab=back&date=2026-08-12');
+        await page.getByRole('button', {name: 'Add check-in'}).click();
+        const dialog = page.getByRole('dialog', {name: 'Back check-in'});
+        await dialog.locator('#period').click();
+        await page.getByRole('option', {name: 'Morning', exact: true}).click();
+        await dialog.locator('#severity').click();
+        await page.getByRole('option', {name: 'No pain', exact: true}).click();
+        const request = page.waitForRequest(request => request.url().endsWith('/api/back-pain-episodes') && request.method() === 'POST');
+        await dialog.getByRole('button', {name: 'Save', exact: true}).click();
+        expect((await request).postDataJSON().date).toBe('2026-08-12');
+        await expectSaveStatus(page, '12/08/2026');
+    });
+
+    test('dashboard sauna shortcut saves the selected calendar day', async ({page}) => {
+        await page.clock.setFixedTime(new Date('2026-08-13T12:00:00Z'));
+        const source = workoutResponse(1, {workoutDate: '2026-08-10', saunaSession: true, saunaRoundsMinutes: [12], durationMinutes: 12, lines: []}, []);
+        await mockAuthenticatedDashboard(page, '2026-08-12', {initialWorkouts: [source]});
+        await openSpaRoute(page, '/?tab=workout&date=2026-08-12');
+        const request = page.waitForRequest(request => request.url().endsWith('/api/workouts') && request.method() === 'POST');
+        await page.getByRole('button', {name: 'Add sauna', exact: true}).click();
+        expect((await request).postDataJSON().workoutDate).toBe('2026-08-12');
+        await expectSaveStatus(page, '12/08/2026');
+    });
+});
+
+test('new workout for a different day opens its diary page on mobile', async ({page}, testInfo) => {
+    await page.clock.setFixedTime(new Date('2026-08-20T12:00:00Z'));
+    const exercise = {id: 1, name: 'Bench press', trackingMode: 'REPS', exerciseType: 'TRAINING', primaryMuscleGroup: 'CHEST'};
+    const recent = Array.from({length: 11}, (_, index) => workoutResponse(index + 1, {
+        workoutDate: `2026-08-${String(20 - index).padStart(2, '0')}`, lines: [], saunaSession: true, saunaRoundsMinutes: [10]
+    }, []));
+    await mockAuthenticatedDashboard(page, '2026-08-19', {initialWorkouts: recent, workoutExercises: [exercise]});
+    await page.setViewportSize({width: 390, height: 844});
+    await openSpaRoute(page, '/workouts');
+    await page.getByRole('button', {name: 'New', exact: true}).click();
+    const editor = await continueWorkoutStarter(page);
+    await editor.locator('#workout-date').fill('08/08/2026');
+    await editor.locator('#workout-date').press('Tab');
+    let writes = 0;
+    page.on('request', request => { if (request.url().endsWith('/api/workouts') && request.method() === 'POST') writes++; });
+    await page.route(/\/api\/workouts\/diary\?page=1&size=10$/, route => route.fulfill({status: 503, body: 'Diary temporarily unavailable'}), {times: 1});
+    await saveBenchPressWorkout(page, editor);
+    await expect(editor).toBeHidden();
+    await expect(page).toHaveURL(url => url.pathname === '/workouts');
+    await page.getByRole('button', {name: 'Retry workouts'}).click();
+    const session = page.locator('.mobile-diary-workout').filter({hasText: 'Bench press'});
+    await expect(session).toContainText('08/08/2026');
+    await expect(session).toBeInViewport();
+    await expect(page.locator('.mobile-diary-pagination')).toContainText('2 of 2');
+    expect(writes).toBe(1);
+    await page.screenshot({path: testInfo.outputPath('saved-workout-diary-mobile.png')});
+});
+
+test('editing a workout on the selected day keeps the diary open', async ({page}) => {
+    const exercise = {id: 1, name: 'Bench press', trackingMode: 'REPS', exerciseType: 'TRAINING', primaryMuscleGroup: 'CHEST'};
+    const workout = workoutResponse(1, {workoutDate: dashboard.anchorDate, durationMinutes: 15,
+        lines: [{exerciseId: 1, segments: [{repetitions: 8, weight: 20}]}]}, [exercise]);
+    await mockAuthenticatedWorkouts(page, [workout], [exercise]);
+    await openSpaRoute(page, '/workouts');
+    await page.getByRole('button', {name: 'Edit workout', exact: true}).click();
+    const editor = page.getByRole('dialog', {name: 'Workout', exact: true});
+    await editor.locator('#workout-editor-note').fill('Revised diary entry');
+    await editor.getByRole('button', {name: 'Save', exact: true}).click();
+    await expect(page.locator('.diary-day-session')).toContainText('Revised diary entry');
+    await expect(page).toHaveURL(url => url.pathname === '/workouts');
+});
+
 test('prepared workout draft can be completed in guided mode with separate planned and actual results', async ({page}) => {
     const exercise = {id: 1, name: 'Bench press', description: 'Press with control.', trackingMode: 'REPS', exerciseType: 'TRAINING'};
     await mockAuthenticatedWorkouts(page, [], [exercise]);
@@ -1835,6 +1939,8 @@ test('prepared workout draft can be completed in guided mode with separate plann
     expect(payload).toMatchObject({startTime: '12:00', warmUpMinutes: 0, trainingMinutes: 2, cardioMinutes: 0, stretchingMinutes: 0, durationMinutes: 2});
     expect(payload.plannedTargets[0].segments[0]).toMatchObject({repetitions: 20, weight: 20});
     expect(payload.lines[0].segments[0]).toMatchObject({repetitions: 18, weight: 20});
+    await expect(page).toHaveURL(url => url.pathname === '/workouts');
+    await expect(page.locator('.diary-day-session').filter({hasText: 'Bench press'})).toBeInViewport();
 });
 
 test('workout collapse defaults and long headers remain usable at mobile and desktop widths', async ({page}, testInfo) => {
@@ -6009,7 +6115,7 @@ test('mood reminder records the fixed date and period', async ({page}) => {
     await expect(page).toHaveURL('/');
 });
 
-async function expectBackSaveStatus(page, formattedDate) {
+async function expectSaveStatus(page, formattedDate) {
     await expect(page).toHaveURL(url => url.pathname === '/');
     await expect(page.locator('.dashboard-date-value')).toHaveText(formattedDate);
     const tabs = page.locator('.home-panels-tabs');
@@ -6054,7 +6160,7 @@ for (const {selectedDate, destination, width} of [
         if (selectedDate === date) {
             await expect(page.locator('.dashboard-date-value')).toHaveCount(0);
             releaseDashboard();
-            await expectBackSaveStatus(page, '12/08/2026');
+            await expectSaveStatus(page, '12/08/2026');
         } else {
             await expect(page).toHaveURL('/back');
             const row = page.getByRole('row').filter({hasText: 'Lower Right'});
@@ -6089,7 +6195,7 @@ test('back reminder retries a failed dashboard date lookup after saving once', a
     expect(reads).toBe(1);
     await dialog.getByRole('button', {name: 'Save', exact: true}).click();
 
-    await expectBackSaveStatus(page, '12/08/2026');
+    await expectSaveStatus(page, '12/08/2026');
     expect(reads).toBe(2);
     expect(writes).toBe(1);
     await page.locator('.home-panels-tabs').getByRole('tab', {name: 'Back', exact: true}).click();
@@ -6182,7 +6288,7 @@ for (const action of ['Add check-in', 'Edit']) {
         await dialog.locator('#note').fill('Saved from history');
         await dialog.getByRole('button', {name: 'Save', exact: true}).click();
         await expect(dialog).toBeHidden();
-        await expectBackSaveStatus(page, '12/08/2026');
+        await expectSaveStatus(page, '12/08/2026');
         await page.locator('.home-panels-tabs').getByRole('tab', {name: 'Back', exact: true}).click();
         await expect(page.locator('.back-pain-episodes tbody tr')).toHaveCount(1);
         await expect(page.locator('.back-pain-episodes')).toContainText('Saved from history');
@@ -6206,7 +6312,7 @@ test('back pain history opens Status and scrolls to it when meal ratings fail', 
     await dialog.getByRole('button', {name: 'Save', exact: true}).click();
     const ratings = page.getByRole('region', {name: 'Meal ratings', exact: true});
     await expect(ratings.getByRole('alert')).toHaveText('Unable to load meal ratings.');
-    await expectBackSaveStatus(page, '12/08/2026');
+    await expectSaveStatus(page, '12/08/2026');
     mealsAvailable = true;
     await ratings.getByRole('button', {name: 'Refresh', exact: true}).click();
     await expect(ratings).toContainText('No meals recorded.');
@@ -6299,6 +6405,7 @@ test('week totals use status thresholds instead of previous-week comparisons', a
 });
 
 test('dashboard sauna shortcut copies a saved session directly without changing its source', async ({page}, testInfo) => {
+    await page.clock.setFixedTime(new Date('2026-08-12T12:00:00Z'));
     const exercises = Array.from({length: 6}, (_, index) => ({id: index + 1, name: `Stretch ${index + 1}`, exerciseType: 'STRETCHING', trackingMode: 'SECONDS', stretchingUnit: 'BREATHS'}));
     const source = workoutResponse(7, {workoutDate: '2026-08-10', saunaSession: true, saunaRoundsMinutes: [15], durationMinutes: 15,
         startTime: '19:30', endTime: '2026-08-10T17:45:00Z', note: 'Old note', plannedSessionName: 'Old plan', plannedTargets: [], plannedSaunaRoundsMinutes: [12],
@@ -6330,6 +6437,10 @@ test('dashboard sauna shortcut copies a saved session directly without changing 
     expect(payload.lines.map(line => ({exerciseId: line.exerciseId, stretchingUnit: line.stretchingUnit, segments: line.segments})))
         .toEqual(exercises.map(exercise => ({exerciseId: exercise.id, stretchingUnit: 'BREATHS', segments: [{breaths: 2, skipped: false}]})));
     await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expectSaveStatus(page, '11/08/2026');
+    await expect(page.locator('.p-toast-message')).toHaveCount(0);
+    await page.screenshot({path: testInfo.outputPath('sauna-saved-status-1280.png'), animations: 'disabled'});
+    await page.locator('.home-panels-tabs').getByRole('tab', {name: 'Workout', exact: true}).click();
     await expect(page.locator('.workout-session').filter({hasText: '11/08/2026'})).toContainText('1 sauna round · 15 min sauna');
     expect(lookups).toEqual(['2026-08-11', '2026-08-11']);
     expect(JSON.stringify(source)).toBe(before);
@@ -6346,45 +6457,81 @@ test('dashboard sauna shortcut copies a saved session directly without changing 
     const secondSaving = page.waitForRequest(request => request.url().endsWith('/api/workouts') && request.method() === 'POST');
     await button.click();
     expect((await secondSaving).postDataJSON().recordingKey).not.toBe(payload.recordingKey);
+    await expectSaveStatus(page, '11/08/2026');
 });
 
-test('dashboard sauna shortcut retains the clicked date and payload through a lost response retry', async ({page}) => {
-    const source = workoutResponse(7, {workoutDate: '2026-08-09', saunaSession: true, saunaRoundsMinutes: [12, 8], durationMinutes: 26,
-        warmUpMinutes: 1, trainingMinutes: 2, stretchingMinutes: 3, cardioMinutes: 0, lines: []}, []);
-    await mockAuthenticatedDashboard(page, '2026-08-11', {initialWorkouts: [source]});
-    await page.route('**/api/dashboard/retreat', route => route.fulfill({json: {
-        ...dashboard, anchorDate: '2026-08-10', dailyStatus: dashboardDailyStatus('2026-08-10'), lastWeekDailyStatus: dashboardDailyStatus('2026-08-03')
-    }}));
-    const attempts = [];
-    let releaseFirst;
-    const firstResponse = new Promise(resolve => releaseFirst = resolve);
-    await page.route('**/api/workouts', async route => {
-        attempts.push(route.request().postDataJSON());
-        if (attempts.length === 1) {
-            await firstResponse;
-            return route.abort('failed');
+for (const delivery of ['a delayed save', 'a lost response retry']) {
+    test(`dashboard sauna shortcut shows the clicked day in the diary after ${delivery}`, async ({page}, testInfo) => {
+        await page.setViewportSize({width: 390, height: 844});
+        const source = workoutResponse(7, {workoutDate: '2026-08-09', saunaSession: true, saunaRoundsMinutes: [12, 8], durationMinutes: 26,
+            warmUpMinutes: 1, trainingMinutes: 2, stretchingMinutes: 3, cardioMinutes: 0, lines: []}, []);
+        await mockAuthenticatedDashboard(page, '2026-08-11', {initialWorkouts: [source]});
+        await page.route('**/api/dashboard/retreat', route => route.fulfill({json: {
+            ...dashboard, anchorDate: '2026-08-10', dailyStatus: dashboardDailyStatus('2026-08-10'), lastWeekDailyStatus: dashboardDailyStatus('2026-08-03')
+        }}));
+        const attempts = [];
+        let writes = 0;
+        let releaseFirst;
+        const firstResponse = new Promise(resolve => releaseFirst = resolve);
+        await page.route('**/api/workouts', async route => {
+            attempts.push(route.request().postDataJSON());
+            if (attempts.length === 1) {
+                await firstResponse;
+                if (delivery === 'a lost response retry') return route.abort('failed');
+            }
+            writes++;
+            return route.fallback();
+        });
+        await openSpaRoute(page, '/?tab=workout&date=2026-08-11');
+        const add = page.getByRole('button', {name: 'Add sauna', exact: true});
+        await expect(add).toBeEnabled();
+        await add.evaluate(element => { element.click(); element.click(); });
+        await expect.poll(() => attempts.length).toBe(1);
+        await expect(page.getByRole('button', {name: 'Saving…', exact: true})).toBeDisabled();
+        await page.getByRole('button', {name: 'Previous Day', exact: true}).click();
+        await expect(page.locator('.dashboard-date-value')).toHaveText('10/08/2026');
+        releaseFirst();
+        if (delivery === 'a lost response retry') {
+            const retry = page.getByRole('button', {name: 'Retry sauna for 11/08/2026'});
+            await expect(retry).toBeEnabled();
+            await retry.click();
+            await expect.poll(() => attempts.length).toBe(2);
+            expect(attempts[1]).toEqual(attempts[0]);
         }
-        return route.fallback();
+        expect(attempts[0]).toMatchObject({workoutDate: '2026-08-11', saunaRoundsMinutes: [12, 8], durationMinutes: 26,
+            warmUpMinutes: 1, trainingMinutes: 2, stretchingMinutes: 3, cardioMinutes: 0});
+        await expect(page).toHaveURL(url => url.pathname === '/workouts');
+        await expect(page.getByRole('tab', {name: 'Diary', exact: true})).toHaveAttribute('aria-selected', 'true');
+        await expect(page.getByRole('dialog')).toHaveCount(0);
+        const day = page.locator('.mobile-diary-day').filter({hasText: '11/08/2026'});
+        const saved = day.locator('.mobile-diary-summary');
+        await expect(saved).toHaveCount(1);
+        await expect(saved).toContainText('2 sauna rounds · 20 min sauna');
+        await expect(saved).toBeInViewport();
+        await expect(page.locator('.mobile-diary-day').filter({hasText: '10/08/2026'})).toHaveCount(0);
+        expect(writes).toBe(1);
+        if (delivery === 'a delayed save') {
+            await expect(page.locator('.p-toast-message')).toHaveCount(0);
+            await page.screenshot({path: testInfo.outputPath('sauna-saved-diary-390.png'), animations: 'disabled'});
+        }
     });
-    await openSpaRoute(page, '/?tab=workout&date=2026-08-11');
-    const add = page.getByRole('button', {name: 'Add sauna', exact: true});
-    await expect(add).toBeEnabled();
-    await add.evaluate(element => { element.click(); element.click(); });
-    await expect.poll(() => attempts.length).toBe(1);
-    await expect(page.getByRole('button', {name: 'Saving…', exact: true})).toBeDisabled();
-    await page.getByRole('button', {name: 'Previous Day', exact: true}).click();
-    await expect(page.locator('.dashboard-date-value')).toHaveText('10/08/2026');
-    releaseFirst();
-    const retry = page.getByRole('button', {name: 'Retry sauna for 11/08/2026'});
-    await expect(retry).toBeEnabled();
-    await retry.click();
-    await expect.poll(() => attempts.length).toBe(2);
-    expect(attempts[1]).toEqual(attempts[0]);
-    expect(attempts[0]).toMatchObject({workoutDate: '2026-08-11', saunaRoundsMinutes: [12, 8], durationMinutes: 26,
-        warmUpMinutes: 1, trainingMinutes: 2, stretchingMinutes: 3, cardioMinutes: 0});
-    await expect(add).toBeEnabled();
-    await expect(page.getByRole('dialog')).toHaveCount(0);
-    await expect(page.locator('.workout-session').filter({hasText: '10/08/2026'})).toHaveCount(0);
+}
+
+test('dashboard sauna shortcut respects navigation away during a pending save', async ({page}) => {
+    const source = workoutResponse(1, {workoutDate: '2026-08-10', saunaSession: true, saunaRoundsMinutes: [12], durationMinutes: 12, lines: []}, []);
+    await mockAuthenticatedDashboard(page, '2026-08-12', {initialWorkouts: [source]});
+    let releaseSave;
+    const pending = new Promise(resolve => { releaseSave = resolve; });
+    await page.route('**/api/workouts', async route => { await pending; await route.fallback(); });
+    await openSpaRoute(page, '/?tab=workout&date=2026-08-12');
+    const saving = page.waitForRequest(request => request.url().endsWith('/api/workouts') && request.method() === 'POST');
+    await page.getByRole('button', {name: 'Add sauna', exact: true}).click();
+    await saving;
+    await page.getByRole('link', {name: 'Agenda', exact: true}).click();
+    await expect(page).toHaveURL('/agenda');
+    releaseSave();
+    await expect(page.getByText('Sauna added', {exact: true})).toBeVisible();
+    await expect(page).toHaveURL('/agenda');
 });
 
 test('dashboard sauna shortcut loading leaves ordinary workout entry available', async ({page}) => {
@@ -6436,6 +6583,7 @@ test('dashboard sauna shortcut ignores an old lookup after the selected date cha
     const saving = page.waitForRequest(request => request.url().endsWith('/api/workouts') && request.method() === 'POST');
     await add.click();
     expect((await saving).postDataJSON()).toMatchObject({workoutDate: '2026-08-10', saunaRoundsMinutes: [15], durationMinutes: 15});
+    await expectSaveStatus(page, '10/08/2026');
 });
 
 test('dashboard sauna shortcut distinguishes empty history from failed lookup and retries without writing', async ({page}) => {
@@ -6465,6 +6613,8 @@ test('dashboard sauna shortcut retries refresh without creating another session'
     await page.getByRole('button', {name: 'Add sauna', exact: true}).click();
     await expect(page.getByRole('button', {name: 'Refresh saved sauna'})).toBeEnabled();
     await page.getByRole('button', {name: 'Refresh saved sauna'}).click();
+    await expectSaveStatus(page, '11/08/2026');
+    await page.locator('.home-panels-tabs').getByRole('tab', {name: 'Workout', exact: true}).click();
     await expect(page.locator('.workout-session').filter({hasText: '11/08/2026'})).toHaveCount(1);
     expect(writes).toBe(1);
 });
@@ -6542,6 +6692,8 @@ test('dashboard sauna shortcut can recover from validation rejection and preserv
     await expect(add).toBeEnabled();
     reject = false;
     await add.click();
+    await expectSaveStatus(page, '11/08/2026');
+    await page.locator('.home-panels-tabs').getByRole('tab', {name: 'Workout', exact: true}).click();
     await expect(page.locator('.workout-session').filter({hasText: '11/08/2026'})).toHaveCount(1);
     expect(attempts).toHaveLength(2);
     expect(attempts[1].recordingKey).not.toBe(attempts[0].recordingKey);

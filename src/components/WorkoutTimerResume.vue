@@ -29,7 +29,7 @@ export default {
   mounted() { this.tick = setInterval(() => { this.now = Date.now(); }, 1000); },
   beforeUnmount() { clearInterval(this.tick); selectTimerAccount(null); },
   methods: {
-    saved() { window.dispatchEvent(new Event('timed-workout-saved')); },
+    saved(workout, created) { window.dispatchEvent(new CustomEvent('timed-workout-saved', {detail: {created}})); },
     requestDiscard() {
       this.discardError = '';
       this.discardRequest = prepareTimerDiscard();
