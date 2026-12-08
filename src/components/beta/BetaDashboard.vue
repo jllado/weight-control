@@ -29,7 +29,6 @@
     <TabPanel :header="labels.routines">
       <TabView v-model:activeIndex="cadenceTab">
         <TabPanel v-for="(cadence, index) in ['daily', 'weekly']" :key="cadence" :header="labels[cadence + 'Tab']">
-          <p v-if="index === 1">{{ $t('Once per planning week. Streaks and fails count weeks. The percentage uses weeks that ended in the last 31 days.') }}</p>
           <DashboardRoutineTable :routines="selected.filter(routine => routine.isWeekly() === (index === 1))" :date="referenceDate"
                                  :pendingIds="pending" @complete="check($event, true)" @undo="check($event, false)" />
         </TabPanel>

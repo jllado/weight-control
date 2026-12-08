@@ -1169,7 +1169,6 @@ export default {
   "Omega-3 references": "Referencias de omega-3",
   "On plan": "Dentro del plan",
   "Once per planning week, starting this week.": "Una vez por semana de planificación, comenzando esta semana.",
-  "Once per planning week. Streaks and fails count weeks. The percentage uses weeks that ended in the last 31 days.": "Una vez por semana de planificación. Las rachas y los fallos se cuentan por semanas. El porcentaje incluye las semanas que terminaron en los últimos 31 días.",
   "One action per line, for example: Complete three strength sessions each week": "Una acción por línea. Ejemplo: completar tres sesiones de fuerza a la semana.",
   "One breath means an inhale and exhale.": "Una respiración incluye una inspiración y una espiración.",
   "One focus area per line, for example: Training consistency": "Una prioridad por línea. Ejemplo: entrenar con regularidad.",

@@ -527,7 +527,6 @@
                 <DashboardRoutineTable :routines="routines.filter(routine => !routine.isWeekly())" :date="daily_status.date" :pendingIds="routine_action_loading_ids" @complete="plusRoutine" @undo="undoRoutine" />
               </TabPanel>
               <TabPanel :header="$t('Weekly')">
-                <p>{{ $t('Once per planning week. Streaks and fails count weeks. The percentage uses weeks that ended in the last 31 days.') }}</p>
                 <DashboardRoutineTable :routines="routines.filter(routine => routine.isWeekly())" :date="daily_status.date" :pendingIds="routine_action_loading_ids" @complete="plusRoutine" @undo="undoRoutine" />
               </TabPanel>
             </TabView>
