@@ -36,8 +36,8 @@ export default {
     create() {
       this.display_modal = true;
     },
-    save() {
-      this.$emit('onSave');
+    save(episode) {
+      this.$emit('onSave', episode);
       this.close_modal();
     },
     close_modal() {

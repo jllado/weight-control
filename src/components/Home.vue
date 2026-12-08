@@ -121,7 +121,7 @@
       </div></template>
   </Dialog>
   <MoodForm :initial_date="check_in_entry?.date" :period="check_in_entry?.period" fixed_date v-model:show="check_in_mood_form_visible" @onSave="save_check_in_entry" @onClose="close_check_in_entry" />
-  <BackPainEpisodeForm :initial_date="check_in_entry?.date" :period="check_in_entry?.period" fixed_date v-model:show="check_in_back_form_visible" @onSave="save_check_in_entry" @onClose="close_check_in_entry" />
+  <BackPainEpisodeForm :initial_date="check_in_entry?.date" :period="check_in_entry?.period" fixed_date v-model:show="check_in_back_form_visible" @onSave="back_pain_saved" @onClose="close_check_in_entry" />
   <Dialog appendTo="body" :header="$t('Measurement reminder')" v-model:visible="measurement_reminder_visible" :closeOnEscape="false" :closable="false" :modal="true" class="routine-reminder-dialog">
     <div v-if="notification_reschedule_type === 'measurement'" class="notification-reschedule-form">
       <strong>{{ notification_reschedule_title }}</strong>
@@ -671,7 +671,7 @@
               <template #header>
                 <div class="table-header">
                   <strong>{{ $t('Back Pain') }}</strong>
-                  <CreateBackPainEpisode :initial_date="daily_status.date" fixed_date @onSave="load_all" />
+                  <CreateBackPainEpisode :initial_date="daily_status.date" fixed_date @onSave="back_pain_saved" />
                 </div>
               </template>
               <div class="p-grid back-pain-summary">
@@ -702,7 +702,7 @@
                 <Column headerStyle="width: 180px">
                   <template #body="episode">
                     <div class="back-pain-actions action-group action-group--compact">
-                      <CreateBackPainEpisode :initial_date="daily_status.date" :episode="episode.data" fixed_date @onSave="load_all" />
+                      <CreateBackPainEpisode :initial_date="daily_status.date" :episode="episode.data" fixed_date @onSave="back_pain_saved" />
                       <CompactAction icon="pi pi-trash" :action="() => remove_back_pain_episode(episode.data)" :busyLabel="$t('Deleting…')" :aria-label="$t('Delete')" destructive />
                     </div>
                   </template>
@@ -1257,7 +1257,7 @@ import anychartLinearGauge from 'anychart/dist/js/anychart-linear-gauge.min'
 import {formatDuration, formatSleepDuration, formatTimeOfDayFromMinutes, getSleepStatus, roundedSleepMinutes, MIN_TOTAL_SLEEP_SECONDS} from "@/model/Sleep";
 import {getMoodOption, getMoodPeriodOption, getMoodPeriodOrder} from "@/model/Mood";
 
-const dashboardTabIndices = {routines: 1, body: 2, back: 3, sleep: 4, mood: 5, calories: 6, workout: 7, coach: 9};
+const dashboardTabIndices = {status: 0, routines: 1, body: 2, back: 3, sleep: 4, mood: 5, calories: 6, workout: 7, coach: 9};
 const dashboardMetrics = {weight: 'Last Weight', 'blood-pressure': 'Last Pressure', lipids: 'Latest Lipid Panel'};
 
 function dashboardDeepLink(query) {
@@ -1281,7 +1281,7 @@ import {planningWeek, planningDates, weekdays, weekdaysFrom, dayLabel, periodLab
 import weeklyCaloriePlanService, {resolveEffectiveCalorieTarget} from '@/services/WeeklyCaloriePlanService';
 import {buildReflectionPrompt} from "@/model/Reflection";
 import {buildCoachAdvicePrompt, openCoach} from "@/services/CoachService";
-import {formatBackPainLocation, formatBackPainPeriod, formatBackPainSeverity, getBackPainSeverityOption, getBackPainSeverityRank} from "@/model/BackPainEpisode";
+import {backPainSaveDestination, formatBackPainLocation, formatBackPainPeriod, formatBackPainSeverity, getBackPainSeverityOption, getBackPainSeverityRank} from "@/model/BackPainEpisode";
 import {buildPlanProgressChart, buildWeeklyWorkoutCharts, buildWorkoutAssessmentChart, buildWorkoutDetailCharts} from '@/model/CoachMetrics';
 import {fastingDurationMinutes, fastingSummary} from '@/model/FastingSummary';
 import NutrientSummary from './NutrientSummary.vue';
@@ -1684,7 +1684,7 @@ export default {
     window.addEventListener('timed-workout-saved', this.refresh_timed_workout);
     this.state.loading = true;
     const deepLink = dashboardDeepLink(this.$route.query);
-    const dashboard_load = this.load_status(deepLink?.date);
+    this.initial_dashboard_load = this.load_status(deepLink?.date).catch(this.handle_error);
     await this.load_all_routines();
     await this.open_routine_reminder();
     await this.open_medication_reminder();
@@ -1694,18 +1694,10 @@ export default {
     if (this.routine_reminder_visible || this.medication_reminder_visible || this.check_in_reminder_visible || this.measurement_weight_form_visible || this.measurement_blood_pressure_form_visible) {
       await nextTick();
     }
-    await dashboard_load;
+    await this.initial_dashboard_load;
     if (!this.$el.isConnected) return;
     this.state.loading = false;
-    await nextTick();
-    if (deepLink) await this.open_dashboard_deep_link();
-    if (!this.$el.isConnected) return;
-    this.fasting_duration_timer = setInterval(() => {
-      this.fasting_duration_now = new Date();
-    }, 60000);
-    Promise.all([4, 6, 7].map(index => this.load_dashboard_tab(index))).catch(error => this.handle_error(error));
-    this.observe_charts();
-    await this.record_decision_outcome_shortcut();
+    if (this.daily_status) await this.finish_loading_dashboard(deepLink);
   },
   beforeUnmount() {
     document.removeEventListener('visibilitychange', this.refresh_visible_home_reflection);
@@ -1718,6 +1710,17 @@ export default {
   methods: {
     displayLocale, displayNumber,
     action_date() { return madrid_date(this.daily_status.date); },
+    async finish_loading_dashboard(deepLink) {
+      await nextTick();
+      if (deepLink) await this.open_dashboard_deep_link();
+      if (!this.$el.isConnected) return;
+      this.fasting_duration_timer = setInterval(() => {
+        this.fasting_duration_now = new Date();
+      }, 60000);
+      Promise.all([4, 6, 7].map(index => this.load_dashboard_tab(index))).catch(error => this.handle_error(error));
+      this.observe_charts();
+      await this.record_decision_outcome_shortcut();
+    },
     async open_dashboard_deep_link() {
       const deepLink = dashboardDeepLink(this.$route.query);
       if (!deepLink || !this.$el.isConnected) return;
@@ -1727,7 +1730,7 @@ export default {
         await this.load_status(deepLink.date);
         if (!this.$el.isConnected) return;
       }
-      await this.load_dashboard_tab(deepLink.index, dateChanged);
+      await this.load_dashboard_tab(deepLink.index, dateChanged).catch(this.handle_error);
       await nextTick();
       if (!this.$el.isConnected) return;
       const panel = this.$refs.home.querySelectorAll('.home-panels-tabs > .p-tabview-panels > .p-tabview-panel')[deepLink.index];
@@ -1825,6 +1828,31 @@ export default {
       this.check_in_reminder = null;
       this.check_in_reminder_visible = false;
       await this.clear_check_in_reminder_query();
+    },
+    async back_pain_saved(episode) {
+      await this.initial_dashboard_load;
+      if (!this.daily_status) {
+        try {
+          const deepLink = dashboardDeepLink(this.$route.query);
+          await this.load_status(deepLink?.date);
+          await this.finish_loading_dashboard(deepLink);
+        } catch (error) {
+          this.handle_error(error);
+          await this.$router.push({path: '/back', state: {savedBackPainId: episode.id}});
+          return;
+        }
+      }
+      const destination = backPainSaveDestination(episode, this.reflection_date_key);
+      if (destination.path === '/back') {
+        await this.$router.push(destination);
+        return;
+      }
+      this.load_dashboard_tab(3, true).catch(this.handle_error);
+      if (this.$router.resolve(destination).fullPath === this.$route.fullPath) {
+        await this.open_dashboard_deep_link();
+      } else {
+        await this.$router.push(destination);
+      }
     },
     async save_check_in_entry() {
       await this.load_all();
@@ -3002,6 +3030,7 @@ export default {
       this.last_completed_dashboard_date = dashboard.lastCompletedDashboardDate ? new Date(dashboard.lastCompletedDashboardDate) : null;
       this.active_fasting_period = dashboard.activeFastingPeriod;
       this.daily_status = dashboard.dailyStatus;
+      this.state.user.dashboardDate = dashboard.anchorDate;
       this.last_week_daily_status = dashboard.lastWeekDailyStatus;
       this.week_status = dashboard.weekStatus;
       this.week_ago_status = dashboard.weekAgoStatus;

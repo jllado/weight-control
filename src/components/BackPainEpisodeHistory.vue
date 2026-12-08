@@ -1,13 +1,13 @@
 <template>
   <div>
-    <p v-if="refresh_error" role="alert">{{ refresh_error }} <Button :label="$t('Retry')" class="p-button-text" @click="load_episodes" /></p>
-    <DataTable :value="episodes" :paginator="true" :rows="10" :loading="state.loading" responsiveLayout="scroll"
+    <p v-if="refresh_error" role="alert">{{ refresh_error }} <Button :label="$t('Retry')" class="p-button-text" @click="load_episodes()" /></p>
+    <DataTable :value="episodes" :paginator="true" :rows="10" v-model:first="first" :loading="state.loading" responsiveLayout="scroll"
                paginatorTemplate="CurrentPageReport FirstPageLink PrevPageLink PageLinks NextPageLink LastPageLink RowsPerPageDropdown"
                :currentPageReportTemplate="$t('{first} to {last} of {totalRecords}')">
       <template #header>
         <div class="table-header">
           {{ $t('Back check-ins') }}
-          <CreateBackPainEpisode @onSave="load_episodes" />
+          <CreateBackPainEpisode @onSave="back_pain_saved" />
         </div>
       </template>
       <Column :header="$t('Date')" headerStyle="width: 110px">
@@ -39,17 +39,18 @@
         </template>
       </Column>
     </DataTable>
-    <BackPainEpisodeForm @onSave="load_episodes" @onClose="close_edit" v-model:show="display_edit_modal" :episode="episode" />
+    <BackPainEpisodeForm @onSave="back_pain_saved" @onClose="close_edit" v-model:show="display_edit_modal" :episode="episode" />
   </div>
 </template>
 
 <script>
 import {t as i18nText} from '../i18n/language.js';
 
+import dashboardService from '../services/DashboardService';
 import service from '../services/BackPainEpisodeService';
 import CreateBackPainEpisode from '@/components/CreateBackPainEpisode.vue';
 import BackPainEpisodeForm from '@/components/BackPainEpisodeForm.vue';
-import {formatBackPainLocation, formatBackPainPeriod, formatBackPainSeverity, formatBackPainTime, getBackPainSeverityOption} from '@/model/BackPainEpisode';
+import {backPainSaveDestination, formatBackPainLocation, formatBackPainPeriod, formatBackPainSeverity, formatBackPainTime, getBackPainSeverityOption} from '@/model/BackPainEpisode';
 import {userState} from '../state';
 
 export default {
@@ -57,6 +58,7 @@ export default {
   components: {CreateBackPainEpisode, BackPainEpisodeForm},
   data() {
     return {
+      first: 0,
       episode: null,
       episodes: [],
       display_edit_modal: false,
@@ -65,14 +67,27 @@ export default {
     };
   },
   async created() {
-    await this.load_episodes();
+    await this.load_episodes(window.history.state?.savedBackPainId);
   },
   methods: {
-    async load_episodes() {
+    async back_pain_saved(episode) {
+      try {
+        const date = this.state.user.dashboardDate ?? (await dashboardService.get()).anchorDate;
+        const destination = backPainSaveDestination(episode, date);
+        if (destination.path === '/back') await this.load_episodes(episode.id);
+        else await this.$router.push(destination);
+      } catch (error) {
+        this.handle_error(error);
+        await this.load_episodes(episode.id);
+      }
+    },
+    async load_episodes(savedId) {
       this.state.loading = true;
       this.refresh_error = '';
       try {
         this.episodes = await service.get_all();
+        const index = this.episodes.findIndex(episode => episode.id === savedId);
+        if (index >= 0) this.first = Math.floor(index / 10) * 10;
       } catch (error) {
         this.refresh_error = i18nText('Unable to refresh entries. ') + error.message;
       } finally {

@@ -141,6 +141,7 @@ test('back pain chart refreshes after creating editing and deleting check-ins', 
     await dialog.getByRole('button', {name: 'Save', exact: true}).click();
     await expect(dialog).toBeHidden();
     await expect(chart.getByRole('img')).toHaveAccessibleDescription(/12\/08\/2026: 0.00\/4, 1 check-in/);
+    await page.locator('.home-panels-tabs').getByRole('tab', {name: 'Back', exact: true}).click();
     await page.locator('.back-pain-episodes').getByRole('button', {name: 'Edit', exact: true}).click();
     await dialog.locator('#severity').click();
     await page.getByRole('option', {name: 'Severe', exact: true}).click();

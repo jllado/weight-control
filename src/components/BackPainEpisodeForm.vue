@@ -176,9 +176,9 @@ export default {
       episode.note = this.vv.note.$model || null;
       this.saving = true;
       await service.save(episode.toObject())
-          .then(() => {
+          .then(saved => {
             this.$toast.add({severity: 'success', summary: i18nText('Back check-in saved'), life: 3000});
-            this.$emit('onSave');
+            this.$emit('onSave', saved);
             this.close_modal();
           })
           .catch(e => this.handle_error(e))

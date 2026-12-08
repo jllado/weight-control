@@ -111,6 +111,7 @@ test('Back panel shows compact trends and deltas and recomputes with dashboard n
 
 test('Back panel distinguishes loading failure, missing evidence and observed zero with Retry', async ({page}) => {
     const state = await mockBackPainHome(page, {records: [], fail: true});
+    await page.clock.setFixedTime(new Date('2026-08-13T12:00:00Z'));
     await page.goto('/');
     // Let the lazy charts finish their own failed load before recovering the shared endpoint.
     await page.locator('.dashboard-charts-trigger').scrollIntoViewIfNeeded();
@@ -131,6 +132,9 @@ test('Back panel distinguishes loading failure, missing evidence and observed ze
     await page.getByRole('option', {name: 'No pain', exact: true}).click();
     await dialog.getByRole('button', {name: 'Save', exact: true}).click();
     await expect(dialog).toBeHidden();
+    await expect(page.locator('.home-panels-tabs').getByRole('tab', {name: 'Status', exact: true})).toHaveAttribute('aria-selected', 'true');
+    await expect(page.locator('.dashboard-date-value')).toHaveText('12/08/2026');
+    await openBack(page);
     await expect(trends.locator('.trend-average')).toHaveText('0 / 4');
     await expect(trends.locator('.trend-change')).toHaveText('—');
     await page.locator('.back-pain-episodes').getByRole('button', {name: 'Edit', exact: true}).click();
@@ -139,6 +143,9 @@ test('Back panel distinguishes loading failure, missing evidence and observed ze
     await dialog.getByRole('button', {name: 'Lower Left', exact: true}).click();
     await dialog.getByRole('button', {name: 'Save', exact: true}).click();
     await expect(dialog).toBeHidden();
+    await expect(page.locator('.home-panels-tabs').getByRole('tab', {name: 'Status', exact: true})).toHaveAttribute('aria-selected', 'true');
+    await expect(page.locator('.dashboard-date-value')).toHaveText('12/08/2026');
+    await openBack(page);
     await expect(trends.locator('.trend-average')).toHaveText(['3 / 4', '3 / 4']);
     await page.reload();
     await openBack(page);

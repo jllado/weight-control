@@ -1,5 +1,6 @@
 
 import {t as i18nText} from '../i18n/language.js';
+import {madridDate} from './PlanningWeek.js';
 import dayjs from 'dayjs';
 import {getMoodPeriodOption} from './Mood.js';
 
@@ -54,6 +55,12 @@ export default class BackPainEpisode {
             note: this.note
         };
     }
+}
+
+export function backPainSaveDestination(episode, dashboardDate) {
+    return madridDate(episode.date) === dashboardDate
+        ? {path: '/', query: {tab: 'status', date: dashboardDate}}
+        : {path: '/back', state: {savedBackPainId: episode.id}};
 }
 
 export function getBackPainSeverityOption(value) {

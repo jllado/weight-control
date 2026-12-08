@@ -365,22 +365,12 @@ async function mockAuthenticatedWorkouts(page, initialWorkouts, exercises, {curr
     });
 }
 
-async function mockAuthenticatedBackPainEpisodes(page) {
-    let episodes = [];
-    await page.route('https://accounts.google.com/gsi/client', route => route.fulfill({
-        contentType: 'application/javascript',
-        body: googleClientScript
-    }));
-    await page.route('**/api/**', route => {
+async function mockAuthenticatedBackPainEpisodes(page, initialEpisodes = []) {
+    let episodes = [...initialEpisodes];
+    await mockAuthenticatedDashboard(page);
+    await page.route(/\/api\/back-pain-episodes(?:\/\d+)?$/, route => {
         const request = route.request();
         const path = new URL(request.url()).pathname;
-        if (path === '/api/urge-pauses') return route.fulfill({json: {pause: null, serverNow: new Date().toISOString()}});
-        if (path === '/api/auth/me') {
-            return route.fulfill({contentType: 'application/json', body: JSON.stringify({email: 'jllado@gmail.com', displayName: 'Jordi', authenticated: true})});
-        }
-        if (path === '/api/profile') {
-            return route.fulfill({contentType: 'application/json', body: JSON.stringify(profile)});
-        }
         if (path === '/api/back-pain-episodes' && request.method() === 'GET') {
             return route.fulfill({contentType: 'application/json', body: JSON.stringify(episodes)});
         }
@@ -592,6 +582,7 @@ async function mockRoutineReminderHome(page, initialRoutines, {requiresLogin = f
         const request = route.request();
         const path = new URL(request.url()).pathname;
         if (path.startsWith('/api/weekly-calorie-plans/') && request.method() === 'GET') return route.fulfill({status: 204});
+        if (path === '/api/workouts/dashboard') return route.fulfill({json: {currentWorkouts: [], previousWeekWorkouts: [], preloadWorkouts: [], recordEvents: [], days: []}});
         if (path === '/api/dashboard/overall-progress') return route.fulfill({json: {status: null, score: null, currentStart: date, currentEnd: date, previousStart: date, previousEnd: date, contributions: []}});
         if (path === '/api/urge-pauses') return route.fulfill({json: {pause: null, serverNow: new Date().toISOString()}});
         if (path === '/api/auth/me') {
@@ -6018,26 +6009,91 @@ test('mood reminder records the fixed date and period', async ({page}) => {
     await expect(page).toHaveURL('/');
 });
 
-test('back reminder opens an optional pain episode form', async ({page}) => {
-    const date = madridDate();
-    await mockRoutineReminderHome(page, []);
+async function expectBackSaveStatus(page, formattedDate) {
+    await expect(page).toHaveURL(url => url.pathname === '/');
+    await expect(page.locator('.dashboard-date-value')).toHaveText(formattedDate);
+    const tabs = page.locator('.home-panels-tabs');
+    await expect(tabs.getByRole('tab', {name: 'Status', exact: true})).toHaveAttribute('aria-selected', 'true');
+    await expect(tabs.locator('.p-tabview-panel:visible .table-header strong').filter({hasText: /^Status$/})).toBeInViewport();
+}
+
+for (const {selectedDate, destination, width} of [
+    {selectedDate: '2026-08-12', destination: 'Home Status', width: 390},
+    {selectedDate: '2026-08-11', destination: 'Back Pain history', width: 1280}
+]) {
+    test(`back reminder saves the fixed period and opens ${destination}`, async ({page}, testInfo) => {
+        const date = '2026-08-12';
+        await page.clock.setFixedTime(new Date('2026-08-12T12:00:00Z'));
+        await mockRoutineReminderHome(page, [], {today: selectedDate});
+        let releaseDashboard;
+        if (selectedDate === date) {
+            const dashboardRead = new Promise(resolve => { releaseDashboard = resolve; });
+            await page.route('**/api/dashboard', async route => {
+                await dashboardRead;
+                await route.fallback();
+            });
+        }
+        await page.setViewportSize({width, height: 840});
+
+        await openSpaRoute(page, `/?checkInReminder=back&checkInPeriod=EVENING&checkInReminderDate=${date}`);
+        const reminder = page.getByRole('dialog', {name: 'Evening back reminder'});
+        await expect(reminder).toContainText('Record how your back feels, including no pain.');
+        await reminder.getByRole('button', {name: 'Record'}).click();
+        const dialog = page.getByRole('dialog', {name: 'Back check-in'});
+        await expect(dialog.locator('#period')).toContainText('Evening');
+        await expect(dialog.locator('#period')).toHaveClass(/p-disabled/);
+        await expect(dialog.locator('label').filter({hasText: /^Time$/})).toHaveCount(0);
+        await dialog.getByRole('button', {name: 'Lower Right'}).click();
+        await dialog.locator('#severity').click();
+        await page.getByRole('option', {name: 'Moderate', exact: true}).click();
+        const saveRequest = page.waitForRequest(request => request.url().endsWith('/api/back-pain-episodes') && request.method() === 'POST');
+        await dialog.getByRole('button', {name: 'Save', exact: true}).click();
+
+        expect((await saveRequest).postDataJSON()).toMatchObject({date, period: 'EVENING', region: 'LOWER', side: 'RIGHT', severity: 'MODERATE'});
+        await expect(dialog).toBeHidden();
+        if (selectedDate === date) {
+            await expect(page.locator('.dashboard-date-value')).toHaveCount(0);
+            releaseDashboard();
+            await expectBackSaveStatus(page, '12/08/2026');
+        } else {
+            await expect(page).toHaveURL('/back');
+            const row = page.getByRole('row').filter({hasText: 'Lower Right'});
+            await expect(row).toContainText('12/08/2026');
+            await expect(row).toContainText('Moderate');
+        }
+        await expect(page.locator('.p-toast-message-error')).toHaveCount(0);
+        await expect(page.locator('.p-toast-message-success')).toBeHidden();
+        await page.screenshot({path: testInfo.outputPath(`back-reminder-destination-${width}.png`), animations: 'disabled'});
+    });
+}
+
+test('back reminder retries a failed dashboard date lookup after saving once', async ({page}) => {
+    const date = '2026-08-12';
+    await page.clock.setFixedTime(new Date('2026-08-12T12:00:00Z'));
+    await mockRoutineReminderHome(page, [], {today: date});
+    let reads = 0;
+    await page.route('**/api/dashboard', route => ++reads === 1
+        ? route.fulfill({status: 503, body: 'Dashboard temporarily unavailable'})
+        : route.fallback());
+    let writes = 0;
+    page.on('request', request => {
+        if (request.method() === 'POST' && request.url().endsWith('/api/back-pain-episodes')) writes++;
+    });
 
     await openSpaRoute(page, `/?checkInReminder=back&checkInPeriod=EVENING&checkInReminderDate=${date}`);
-    const reminder = page.getByRole('dialog', {name: 'Evening back reminder'});
-    await expect(reminder).toContainText('Record how your back feels, including no pain.');
-    await reminder.getByRole('button', {name: 'Record'}).click();
+    await page.getByRole('dialog', {name: 'Evening back reminder'}).getByRole('button', {name: 'Record'}).click();
     const dialog = page.getByRole('dialog', {name: 'Back check-in'});
-    await expect(dialog.locator('#period')).toContainText('Evening');
-    await expect(dialog.locator('#period')).toHaveClass(/p-disabled/);
-    await expect(dialog.locator('label').filter({hasText: /^Time$/})).toHaveCount(0);
-    await dialog.getByRole('button', {name: 'Lower Right'}).click();
     await dialog.locator('#severity').click();
-    await page.getByRole('option', {name: 'Moderate', exact: true}).click();
-    const saveRequest = page.waitForRequest(request => request.url().endsWith('/api/back-pain-episodes') && request.method() === 'POST');
+    await page.getByRole('option', {name: 'No pain', exact: true}).click();
+    await expect(page.locator('.dashboard-date-value')).toHaveCount(0);
+    expect(reads).toBe(1);
     await dialog.getByRole('button', {name: 'Save', exact: true}).click();
 
-    expect((await saveRequest).postDataJSON()).toMatchObject({date, period: 'EVENING', region: 'LOWER', side: 'RIGHT', severity: 'MODERATE'});
-    await expect(page).toHaveURL('/');
+    await expectBackSaveStatus(page, '12/08/2026');
+    expect(reads).toBe(2);
+    expect(writes).toBe(1);
+    await page.locator('.home-panels-tabs').getByRole('tab', {name: 'Back', exact: true}).click();
+    await expect(page.locator('.back-pain-episodes tbody tr')).toHaveText([/Evening.*No pain/]);
 });
 
 for (const reminder of [
@@ -6077,6 +6133,7 @@ test('login preserves a pending mood reminder', async ({page}) => {
 });
 
 test('back pain history saves an episode without a save-and-add action', async ({page}) => {
+    await page.clock.setFixedTime(new Date('2026-08-13T12:00:00Z'));
     await mockAuthenticatedBackPainEpisodes(page);
     await openSpaRoute(page, '/back');
 
@@ -6095,17 +6152,70 @@ test('back pain history saves an episode without a save-and-add action', async (
     await saveButton.click();
     expect((await request).postDataJSON()).toMatchObject({period: 'MORNING', region: 'UPPER', side: 'LEFT', severity: 'MODERATE', note: 'After lifting'});
 
+    await expect(page).toHaveURL('/back');
     const rows = page.locator('tbody tr');
     await expect(rows).toHaveCount(1);
+    await expect(rows.nth(0)).toContainText('13/08/2026');
     await expect(rows.nth(0)).toContainText('12:34');
     await expect(rows.nth(0)).toContainText('Morning');
     await expect(rows.nth(0)).toContainText('Upper Left');
     await expect(rows.nth(0)).toContainText('Moderate');
 });
 
+for (const action of ['Add check-in', 'Edit']) {
+    test(`back pain history ${action} opens Status when the saved date matches the dashboard`, async ({page}) => {
+        const edit = action === 'Edit';
+        const clockDate = edit ? '2026-08-13' : '2026-08-12';
+        await page.clock.setFixedTime(new Date(`${clockDate}T12:00:00Z`));
+        await mockAuthenticatedBackPainEpisodes(page, edit ? [
+            {id: 1, date: '2026-08-12', period: 'MORNING', severity: 'NONE', region: null, side: null, note: 'Original'}
+        ] : []);
+        await openSpaRoute(page, '/back');
+        await page.getByRole('button', {name: action, exact: true}).click();
+        const dialog = page.getByRole('dialog', {name: 'Back check-in'});
+        if (!edit) {
+            await dialog.locator('#period').click();
+            await page.getByRole('option', {name: 'Morning', exact: true}).click();
+            await dialog.locator('#severity').click();
+            await page.getByRole('option', {name: 'No pain', exact: true}).click();
+        }
+        await dialog.locator('#note').fill('Saved from history');
+        await dialog.getByRole('button', {name: 'Save', exact: true}).click();
+        await expect(dialog).toBeHidden();
+        await expectBackSaveStatus(page, '12/08/2026');
+        await page.locator('.home-panels-tabs').getByRole('tab', {name: 'Back', exact: true}).click();
+        await expect(page.locator('.back-pain-episodes tbody tr')).toHaveCount(1);
+        await expect(page.locator('.back-pain-episodes')).toContainText('Saved from history');
+    });
+}
+
+test('back pain history opens Status and scrolls to it when meal ratings fail', async ({page}) => {
+    await page.setViewportSize({width: 390, height: 780});
+    await mockAuthenticatedBackPainEpisodes(page, [
+        {id: 1, date: '2026-08-12', period: 'MORNING', severity: 'NONE', region: null, side: null, note: 'Original'}
+    ]);
+    let mealsAvailable = false;
+    await page.route('**/api/meals', route => mealsAvailable
+        ? route.fallback()
+        : route.fulfill({status: 503, body: 'Meals temporarily unavailable'}));
+
+    await openSpaRoute(page, '/back');
+    await page.getByRole('button', {name: 'Edit', exact: true}).click();
+    const dialog = page.getByRole('dialog', {name: 'Back check-in'});
+    await dialog.locator('#note').fill('Updated note');
+    await dialog.getByRole('button', {name: 'Save', exact: true}).click();
+    const ratings = page.getByRole('region', {name: 'Meal ratings', exact: true});
+    await expect(ratings.getByRole('alert')).toHaveText('Unable to load meal ratings.');
+    await expectBackSaveStatus(page, '12/08/2026');
+    mealsAvailable = true;
+    await ratings.getByRole('button', {name: 'Refresh', exact: true}).click();
+    await expect(ratings).toContainText('No meals recorded.');
+});
+
 for (const width of [393, 575, 640, 960, 1280]) {
     test(`pain-free back check-in saves and edits at ${width}px`, async ({page}) => {
         await page.setViewportSize({width, height: 950});
+        await page.clock.setFixedTime(new Date('2026-08-13T12:00:00Z'));
         await mockAuthenticatedBackPainEpisodes(page);
         await openSpaRoute(page, '/back');
         await page.getByRole('button', {name: 'Add check-in'}).click();
