@@ -237,6 +237,28 @@ class RoutineAutomationPersistenceTest {
         assertSummary(owner, bed, 1, 1, DAY);
     }
 
+    @Test void unflaggedKiwiCreditsBothRoutinesWithoutChangingMealClassification() {
+        var owner = user("kiwi-fruit-credit");
+        var fruit = routine(owner, RoutineAutomaticTrigger.FRUIT_MEAL);
+        var kiwi = routine(owner, RoutineAutomaticTrigger.KIWI_MEAL);
+        var first = meals.create(owner, meal(DAY, " kiWI ", false));
+        assertFalse(first.getDishes().get(0).isFruit());
+        assertDates(fruit, DAY);
+        assertDates(kiwi, DAY);
+        var second = meals.create(owner, meal(DAY, "Apple", true));
+        automation.reconcile(owner);
+        assertDates(fruit, DAY);
+        assertEquals(2, evidenceCount(fruit));
+        meals.update(owner, first.getId(), meal(DAY.plusDays(1), "Kiwi", false));
+        assertDates(fruit, DAY, DAY.plusDays(1));
+        assertDates(kiwi, DAY.plusDays(1));
+        meals.update(owner, first.getId(), meal(DAY.plusDays(1), "Kiwi smoothie", false));
+        assertDates(kiwi);
+        assertDates(fruit, DAY);
+        meals.delete(owner, second.getId());
+        assertDates(fruit);
+    }
+
     @Test void kiwiMealMutationsUseIndependentFoodNamesAndDeduplicatePersistedDailyEvidence() {
         var owner = user("kiwi-mutations");
         var kiwi = routine(owner, RoutineAutomaticTrigger.KIWI_MEAL);

@@ -2,6 +2,7 @@ package com.jllado.weightcontrol.service;
 
 import com.jllado.weightcontrol.domain.ExerciseTrackingMode;
 import com.jllado.weightcontrol.domain.ExerciseType;
+import com.jllado.weightcontrol.domain.MealDish;
 import com.jllado.weightcontrol.domain.Routine;
 import com.jllado.weightcontrol.domain.RoutineCadence;
 import com.jllado.weightcontrol.domain.RoutineAutomaticEvidence;
@@ -120,7 +121,7 @@ public class RoutineAutomationService {
                     });
                 }
                 case FRUIT_MEAL -> meals.stream()
-                    .filter(meal -> meal.getDishes().stream().anyMatch(dish -> dish.isFruit()))
+                    .filter(meal -> meal.getDishes().stream().anyMatch(dish -> dish.isFruit() || isKiwi(dish)))
                     .filter(meal -> !meal.getMealDate().isBefore(startDate))
                     .forEach(meal -> expected.put(new Source(MEAL, meal.getId().toString()), meal.getMealDate()));
                 case CARDIO_WORKOUT -> workouts.stream()
@@ -153,7 +154,7 @@ public class RoutineAutomationService {
                     .filter(sleep -> !sleep.getSleepDate().isBefore(startDate))
                     .forEach(sleep -> expected.put(new Source(SLEEP, sleep.getId().toString()), sleep.getSleepDate()));
                 case KIWI_MEAL -> meals.stream()
-                    .filter(meal -> meal.getDishes().stream().anyMatch(food -> food.getName().trim().equalsIgnoreCase("Kiwi")))
+                    .filter(meal -> meal.getDishes().stream().anyMatch(RoutineAutomationService::isKiwi))
                     .filter(meal -> !meal.getMealDate().isBefore(startDate))
                     .forEach(meal -> expected.put(new Source(MEAL, meal.getId().toString()), meal.getMealDate()));
                 case NIGHT_STRETCHING_WORKOUT -> workouts.stream()
@@ -176,6 +177,10 @@ public class RoutineAutomationService {
             }
             reconcile(routine, expected, measurementTimes);
         }
+    }
+
+    private static boolean isKiwi(MealDish dish) {
+        return dish.getName().trim().equalsIgnoreCase("Kiwi");
     }
 
     private static boolean completedSittingRising(WorkoutLine line) {
