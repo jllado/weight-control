@@ -236,8 +236,9 @@
               <h3 id="overall-progress-title" class="performance-score-label">{{ $t('Overall progress') }}</h3>
               <div class="overall-progress-heading">
                 <strong v-if="overall_progress?.status" class="overall-progress-score overall-progress-status" :class="`overall-progress-${overall_progress.status.toLowerCase()}`"
-                        :title="overall_progress_label(overall_progress.status)" :aria-label="$t('Weighted progress score {0} on a scale from −2 to +2', overall_progress.score.toFixed(2))">
-                  <i :class="overall_progress_icon(overall_progress.status)" aria-hidden="true"></i> {{ overall_progress.score.toFixed(2) }}
+                        :aria-label="$t('{0}. Weighted progress score {1} on a scale from −2 to +2', overall_progress_label(overall_progress.status), overall_progress.score.toFixed(2))">
+                  <i :class="overall_progress_icon(overall_progress.status)" aria-hidden="true"></i>
+                  <span>{{ overall_progress_label(overall_progress.status) }} ({{ overall_progress.score.toFixed(2) }})</span>
                 </strong>
                 <span v-else-if="overall_progress_loading" role="status">{{ $t('Calculating…') }}</span>
                 <span v-else>{{ $t('Not enough data') }}</span>
@@ -883,12 +884,15 @@
               <div class="p-grid">
                 <div class="p-col-5">{{ $t('Previous Week Calories:') }} </div>
                 <div class="p-col-7">{{ this.format_daily_calories(this.get_calorie_for(this.last_week_daily_status.date)) }}</div>
-                <div class="p-col-5">{{ $t('Trend Calories:') }} </div>
+                <div class="p-col-5">{{ $t('30-day calorie average:') }} </div>
                 <div class="p-col-7">
                   <span v-if="this.current_calorie_trend">
                     <span class="trend-calorie-value" :class="this.current_calorie_trend_status?.className">{{ this.format_nutrition_value(this.current_calorie_trend.calories) }} kcal</span>
                     <span v-if="this.current_calorie_trend_status" role="status" class="trend-target-status trend-target-status-sr-only" :class="this.current_calorie_trend_status.className">{{ $t(this.current_calorie_trend_status.label) }}</span>
-                    <span class="trend-calorie-change" :class="this.get_calorie_trend_class(this.current_calorie_trend.lostCalories)">{{ this.format_calorie_trend(this.current_calorie_trend.lostCalories) }}</span>
+                    <span class="calorie-period-comparison">
+                      <span class="trend-calorie-change" :class="this.get_calorie_trend_class(this.current_calorie_trend.lostCalories)">{{ this.format_calorie_trend(this.current_calorie_trend.lostCalories) }} kcal</span>
+                      {{ $t('vs. the previous 30 days') }}
+                    </span>
                   </span>
                   <span v-else>{{ $t('Not enough data') }}</span>
                 </div>
@@ -3020,7 +3024,7 @@ export default {
       }
     },
     overall_progress_label(status) {
-      return ({STRONGLY_IMPROVING: 'Strongly improving', SLIGHTLY_IMPROVING: 'Slightly improving', STABLE: 'Stable', SLIGHTLY_DECLINING: 'Slightly declining', STRONGLY_DECLINING: 'Strongly declining'})[status];
+      return i18nText(({STRONGLY_IMPROVING: 'Strongly improving', SLIGHTLY_IMPROVING: 'Slightly improving', STABLE: 'Stable', SLIGHTLY_DECLINING: 'Slightly declining', STRONGLY_DECLINING: 'Strongly declining'})[status]);
     },
     overall_progress_icon(status) {
       return status.includes('IMPROVING') ? 'pi pi-arrow-up' : status.includes('DECLINING') ? 'pi pi-arrow-down' : 'pi pi-minus';
@@ -4805,7 +4809,7 @@ class MeasureGraphData {
 .progress-overview-metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .performance-score-card, .overall-progress-card { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); align-items: center; gap: .75rem; min-width: 0; }
 .performance-score-card { padding-right: 1.25rem; }
-.overall-progress-card { padding-left: 1.25rem; border-left: 1px solid #e2e2e2; }
+.overall-progress-card { grid-template-columns: minmax(0, 1fr) fit-content(70%); padding-left: 1.25rem; border-left: 1px solid #e2e2e2; }
 .performance-score-label { margin: 0; font-size: 0.75rem; font-weight: 400; text-transform: uppercase; color: #666; }
 .overall-progress-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .5rem; text-align: right; }
 .overall-progress-status { display: inline-flex; align-items: center; justify-content: flex-end; gap: .4rem; }
@@ -4969,6 +4973,7 @@ class MeasureGraphData {
   .nightly-sleep-value { width: 70%; }
 }
 .sleep-goal-result { font-weight: 600; }
+.calorie-period-comparison { display: block; }
 .trend-calorie-change { margin-left: 0.25rem; }
 .trend-target-status-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 .sleep-goal-met { color: #2d6a4f; }

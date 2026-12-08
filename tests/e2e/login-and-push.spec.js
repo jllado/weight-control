@@ -2869,9 +2869,8 @@ test('dashboard shows the numeric overall score and contribution details', async
     await expect(performance.locator('.performance-score-trend')).toHaveText('↓ 6.8');
     await expect(performance.locator('.performance-score-trend')).toHaveAttribute('aria-label', 'Compared with 07/08/2026: ↓ 6.8');
     await expect(performance.locator('.performance-score-trend')).toHaveClass(/bad/);
-    await expect(progress.locator('.overall-progress-heading')).toHaveText('0.45');
-    await expect(progress.locator('.overall-progress-score')).toHaveText('0.45');
-    await expect(progress.locator('.overall-progress-score')).toHaveAttribute('aria-label', 'Weighted progress score 0.45 on a scale from −2 to +2');
+    await expect(progress.locator('.overall-progress-score')).toHaveText('Slightly improving (0.45)');
+    await expect(progress.locator('.overall-progress-score')).toHaveAttribute('aria-label', 'Slightly improving. Weighted progress score 0.45 on a scale from −2 to +2');
     await expect(progress.locator('.overall-progress-status i')).toHaveClass(/pi-arrow-up/);
     await expect(overview.locator('summary')).toHaveCount(1);
     await expect(summary).toHaveAccessibleName('Details');
@@ -2896,6 +2895,12 @@ test('dashboard shows the numeric overall score and contribution details', async
             const valueBounds = await metric.locator('h3 + div').boundingBox();
             expect(valueBounds.x).toBeGreaterThanOrEqual(labelBounds.x + labelBounds.width);
         }
+        const statusLines = await progress.locator('.overall-progress-status span').evaluate(element => {
+            const range = document.createRange();
+            range.selectNodeContents(element);
+            return range.getClientRects().length;
+        });
+        expect(statusLines).toBe(1);
         const summaryBounds = await summary.boundingBox();
         expect(summaryBounds.width).toBeGreaterThanOrEqual(44);
         expect(summaryBounds.height).toBeGreaterThanOrEqual(44);
@@ -2987,9 +2992,7 @@ test('dashboard distinguishes insufficient overall progress data from a stable r
     ]) {
         currentProgress = {status, score, contributions: []};
         await page.reload();
-        await expect(progress.locator('.overall-progress-heading')).toHaveText(score.toFixed(2));
-        await expect(progress.locator('.overall-progress-score')).toHaveAttribute('title', label);
-        await expect(progress.locator('.overall-progress-score')).toHaveText(score.toFixed(2));
+        await expect(progress.locator('.overall-progress-score')).toHaveText(`${label} (${score.toFixed(2)})`);
         await expect(progress.locator('.overall-progress-status')).toHaveClass(new RegExp(`overall-progress-${status.toLowerCase()}`));
         await expect(progress.locator('.overall-progress-status i')).toHaveClass(new RegExp(icon));
         await expect(progress.getByText('Not enough data')).toHaveCount(0);
@@ -3033,7 +3036,7 @@ async function checkHistoricalHomeTrends(page) {
     await openSpaRoute(page, '/');
 
     const overall = page.getByRole('region', {name: 'Overall progress', exact: true});
-    await expect(overall.locator('.overall-progress-heading')).toHaveText('-0.53');
+    await expect(overall.locator('.overall-progress-heading')).toHaveText('Slightly declining (-0.53)');
     const overview = page.getByRole('region', {name: 'Progress overview', exact: true});
     for (const width of [1280, 390]) {
         await page.setViewportSize({width, height: 860});
@@ -3057,8 +3060,8 @@ async function checkHistoricalHomeTrends(page) {
     await expectSleepPeriod(trend('Trend Total Sleep:'), '6 h 40 min', '+40 min');
     await expect(trend('Trend Average HRV:')).toHaveText('Not enough data');
     await openTab(/^Nutrition/);
-    await expect(trend('Trend Calories:').locator('.trend-calorie-value')).toHaveText('1900 kcal');
-    await expect(trend('Trend Calories:').locator('.trend-calorie-change')).toHaveText('-100');
+    await expect(trend('30-day calorie average:').locator('.trend-calorie-value')).toHaveText('1900 kcal');
+    await expect(trend('30-day calorie average:').locator('.trend-calorie-change')).toHaveText('-100 kcal');
     await openTab(/^Coach$/);
     await expect(trend('Latest plan-progress rating:')).toContainText('0 points');
     await expect(trend('30-day average:')).toContainText('5.2/10');
@@ -3438,7 +3441,7 @@ test('dashboard trend labels are consistent across status tabs', async ({page}) 
         ['Status', ['Trend Mood:']],
         ['Body', ['Trend Weight-Loss:', 'Trend Fat-Loss:', 'Trend Muscle-Gain:', 'Trend Status:', 'Trend Upper:', 'Trend Lower:']],
         ['Mood', ['Trend Mood:']],
-        ['Nutrition', ['Trend Calories:']]
+        ['Nutrition', ['30-day calorie average:']]
     ]) {
         await tabs.getByRole('tab', {name: tab}).click();
         const panel = tabs.locator('.p-tabview-panel:visible');
@@ -6829,10 +6832,10 @@ test('formats meal macros and calorie summaries without floating tails', async (
     await expect(panel.locator('.meal-total')).toContainText('103 kcal');
     await expect(panel.locator('.daily-macros button')).toHaveText(['47.5 g (74%)', '12 g (19%)', '2 g (7%)']);
     await expect(panel.getByText('Previous Week Calories:').locator('..')).toContainText('2213 kcal');
-    await expect(panel.getByText('Trend Calories:').locator('..').locator('.trend-calorie-value')).toHaveText('629.38 kcal');
+    await expect(panel.getByText('30-day calorie average:').locator('..').locator('.trend-calorie-value')).toHaveText('629.38 kcal');
     await expect(panel.locator('.trend-target-status')).toContainText('Within target');
-    await expect(panel.getByText('Trend Calories:').locator('..').locator('.trend-calorie-value')).toHaveClass(/perfect/);
-    await expect(panel.locator('.trend-calorie-change')).toHaveText('-176.62');
+    await expect(panel.getByText('30-day calorie average:').locator('..').locator('.trend-calorie-value')).toHaveClass(/perfect/);
+    await expect(panel.locator('.trend-calorie-change')).toHaveText('-176.62 kcal');
     await expect(panel.getByText('Weekly Calories at Maximum:').locator('..')).toContainText('0 kcal');
     await expect(panel.getByText('Last Entry Calories:').locator('..')).toContainText('100 kcal');
 
@@ -6871,7 +6874,7 @@ test('calorie trend status compares matching dated limits before rounding the av
     await openSpaRoute(page, '/');
     const tabs = page.locator('.home-panels-tabs');
     await tabs.getByRole('tab', {name: 'Nutrition'}).click();
-    const trend = tabs.getByText('Trend Calories:', {exact: true}).locator('+ div');
+    const trend = tabs.getByText('30-day calorie average:', {exact: true}).locator('+ div');
     await expect(trend.locator('.trend-calorie-value')).toHaveText('2000.67 kcal');
     await expect(trend.locator('.trend-target-status')).toHaveText('Within target');
     await expect(trend.locator('.trend-calorie-value')).toHaveClass(/normal/);
@@ -6931,16 +6934,16 @@ test('calorie trend status uses dated targets independently from its 30-day chan
     await openSpaRoute(page, '/');
     const tabs = page.locator('.home-panels-tabs');
     await tabs.getByRole('tab', {name: 'Nutrition'}).click();
-    const trendRow = tabs.locator('.p-tabview-panel:visible').getByText('Trend Calories:').locator('..');
+    const trendRow = tabs.locator('.p-tabview-panel:visible').getByText('30-day calorie average:').locator('..');
     const trendValue = trendRow.locator('.trend-calorie-value');
     await expect(trendValue).toHaveText('2200 kcal');
     await expect(trendValue).toHaveClass(/normal/);
     await expect(trendRow.locator('.trend-target-status')).toContainText('Within target');
     await expect(trendRow.locator('.trend-target-status')).toHaveCSS('clip', 'rect(0px, 0px, 0px, 0px)');
     const trendChange = trendRow.locator('.trend-calorie-change');
-    await expect(trendChange).toHaveText('-300');
+    await expect(trendChange).toHaveText('-300 kcal');
     await expect(trendChange).toHaveClass(/good/);
-    await expect(trendRow).not.toContainText('vs previous 30 days');
+    await expect(trendRow.locator('.calorie-period-comparison')).toHaveText('-300 kcal vs. the previous 30 days');
 
     for (const width of [376, 390, 1280]) {
         await page.setViewportSize({width, height: 900});
@@ -6970,14 +6973,14 @@ test('calorie trend status uses dated targets independently from its 30-day chan
     previousCalories = 2000;
     await page.reload();
     await tabs.getByRole('tab', {name: 'Nutrition'}).click();
-    const aboveTargetTrendRow = tabs.locator('.p-tabview-panel:visible').getByText('Trend Calories:').locator('..');
+    const aboveTargetTrendRow = tabs.locator('.p-tabview-panel:visible').getByText('30-day calorie average:').locator('..');
     await expect(aboveTargetTrendRow.locator('.trend-target-status')).toHaveText('Above target');
     await expect(aboveTargetTrendRow.locator('.trend-target-status')).toHaveCSS('clip', 'rect(0px, 0px, 0px, 0px)');
     await expect(aboveTargetTrendRow.locator('.trend-calorie-value')).toHaveText('2267.37 kcal');
     await expect(aboveTargetTrendRow.locator('.trend-calorie-value')).toHaveClass(/fail/);
-    await expect(aboveTargetTrendRow.locator('.trend-calorie-change')).toHaveText('+267.37');
+    await expect(aboveTargetTrendRow.locator('.trend-calorie-change')).toHaveText('+267.37 kcal');
     await expect(aboveTargetTrendRow.locator('.trend-calorie-change')).toHaveClass(/bad/);
-    await expect(aboveTargetTrendRow).not.toContainText('vs previous 30 days');
+    await expect(aboveTargetTrendRow).toContainText('vs. the previous 30 days');
     await expect(trendRow.locator('.trend-target-status')).toContainText('Above target');
     await expect(trendValue).toHaveClass(/fail/);
 
@@ -6985,7 +6988,7 @@ test('calorie trend status uses dated targets independently from its 30-day chan
         await page.getByRole('button', {name: 'Previous Day', exact: true}).click();
         await expect(page.locator('.dashboard-date-value')).toHaveText(dayjs(selectedDate).subtract(index, 'day').format('DD/MM/YYYY'));
     }
-    const historicalTrendRow = tabs.locator('.p-tabview-panel:visible').getByText('Trend Calories:').locator('..');
+    const historicalTrendRow = tabs.locator('.p-tabview-panel:visible').getByText('30-day calorie average:').locator('..');
     await expect(historicalTrendRow.locator('.trend-target-status')).toContainText('Above target');
     await expect(historicalTrendRow.locator('.trend-target-status')).toHaveCSS('clip', 'rect(0px, 0px, 0px, 0px)');
     await expect(historicalTrendRow.locator('.trend-calorie-value')).toHaveClass(/fail/);
@@ -7007,43 +7010,43 @@ test('calorie trend status uses dated targets independently from its 30-day chan
         currentCalories = calories;
         await page.reload();
         await tabs.getByRole('tab', {name: 'Nutrition'}).click();
-        const row = tabs.locator('.p-tabview-panel:visible').getByText('Trend Calories:').locator('..');
+        const row = tabs.locator('.p-tabview-panel:visible').getByText('30-day calorie average:').locator('..');
         await expect(row.locator('.trend-calorie-value')).toHaveClass(new RegExp(color));
         await expect(row.locator('.trend-target-status')).toContainText(label);
         await expect(row.locator('.trend-target-status')).toHaveCSS('clip', 'rect(0px, 0px, 0px, 0px)');
         const change = row.locator('.trend-calorie-change');
-        await expect(change).toHaveText(`${calories - 2500 > 0 ? '+' : ''}${calories - 2500}`);
-        await expect(row).not.toContainText('vs previous 30 days');
+        await expect(change).toHaveText(`${calories - 2500 > 0 ? '+' : ''}${calories - 2500} kcal`);
+        await expect(row).toContainText('vs. the previous 30 days');
     }
 
     currentCalories = 2000;
     previousCalories = 1500;
     await page.reload();
     await tabs.getByRole('tab', {name: 'Nutrition'}).click();
-    const risingTrendRow = tabs.locator('.p-tabview-panel:visible').getByText('Trend Calories:').locator('..');
+    const risingTrendRow = tabs.locator('.p-tabview-panel:visible').getByText('30-day calorie average:').locator('..');
     await expect(risingTrendRow.locator('.trend-target-status')).toContainText('Within target');
     await expect(risingTrendRow.locator('.trend-target-status')).toHaveCSS('clip', 'rect(0px, 0px, 0px, 0px)');
     const risingTrendChange = risingTrendRow.locator('.trend-calorie-change');
-    await expect(risingTrendChange).toHaveText('+500');
+    await expect(risingTrendChange).toHaveText('+500 kcal');
     await expect(risingTrendChange).toHaveClass(/bad/);
-    await expect(risingTrendRow).not.toContainText('vs previous 30 days');
+    await expect(risingTrendRow).toContainText('vs. the previous 30 days');
 
     previousCalories = 2000;
     await page.reload();
     await tabs.getByRole('tab', {name: 'Nutrition'}).click();
-    const stableTrendRow = tabs.locator('.p-tabview-panel:visible').getByText('Trend Calories:').locator('..');
+    const stableTrendRow = tabs.locator('.p-tabview-panel:visible').getByText('30-day calorie average:').locator('..');
     await expect(stableTrendRow.locator('.trend-target-status')).toContainText('Within target');
     await expect(stableTrendRow.locator('.trend-target-status')).toHaveCSS('clip', 'rect(0px, 0px, 0px, 0px)');
     const stableTrendChange = stableTrendRow.locator('.trend-calorie-change');
-    await expect(stableTrendChange).toHaveText('0');
-    await expect(stableTrendRow).not.toContainText('vs previous 30 days');
+    await expect(stableTrendChange).toHaveText('0 kcal');
+    await expect(stableTrendRow).toContainText('vs. the previous 30 days');
 
     profileResponse.typicalCaloriesPerDay.wednesday = null;
     currentCalories = 2251;
     previousCalories = 2500;
     await page.reload();
     await tabs.getByRole('tab', {name: 'Nutrition'}).click();
-    const unavailableTargetRow = tabs.locator('.p-tabview-panel:visible').getByText('Trend Calories:').locator('..');
+    const unavailableTargetRow = tabs.locator('.p-tabview-panel:visible').getByText('30-day calorie average:').locator('..');
     await expect(unavailableTargetRow.locator('.trend-calorie-value')).toHaveText('2251 kcal');
     await expect(unavailableTargetRow.locator('.trend-target-status')).toHaveCount(0);
     await expect(unavailableTargetRow.locator('.trend-calorie-value')).not.toHaveClass(/perfect|good|normal|fail|bad/);
@@ -7052,7 +7055,7 @@ test('calorie trend status uses dated targets independently from its 30-day chan
     includePreviousPeriod = false;
     await page.reload();
     await tabs.getByRole('tab', {name: 'Nutrition'}).click();
-    const missingHistoryRow = tabs.locator('.p-tabview-panel:visible').getByText('Trend Calories:').locator('..');
+    const missingHistoryRow = tabs.locator('.p-tabview-panel:visible').getByText('30-day calorie average:').locator('..');
     await expect(missingHistoryRow).toContainText('Not enough data');
     await expect(missingHistoryRow.locator('.trend-target-status')).toHaveCount(0);
 });

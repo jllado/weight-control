@@ -245,3 +245,5 @@ Read relevant entries before planning, implementation, and review. Each lesson i
 - **Keep actions and drafts stable across language changes.** A translated workout label previously doubled as its action identifier, and keying the router view by locale discarded open drafts. Dispatch actions with stable codes and translate their presentation reactively. Verify the same action in both languages and switch languages with unsaved text still in the editor.
 
 - **Use the same macro evidence for a daily total and its meal breakdown.** Copied meals can have a saved total that differs from the sum of their foods. Use the saved total when present. If it is missing, all recorded foods must have a value for their sum to be exact. Verify a known zero, one missing food value, an unitemized meal and a copied meal with complete food values.
+
+- **Show what a dashboard trend number means.** Put the existing Overall progress direction beside its score so phone users can read both. Label the calorie average and the period used for its signed change in the visible row. Verify improving, declining, stable and missing results, and check both labels at phone and desktop widths.
