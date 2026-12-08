@@ -4,6 +4,12 @@
     <p v-if="loading" role="status">{{ $t('Loading workout plan…') }}</p>
     <p v-else-if="error" role="alert" class="error">{{ error }} <Button :label="$t('Retry')" class="p-button-text" @click="load" /></p>
     <template v-else-if="plan">
+      <section v-if="plan.sessionProgress" class="progress-panel" aria-labelledby="plan-sessions-heading">
+        <h2 id="plan-sessions-heading">{{ sessionLabel }}</h2>
+        <p>{{ date(plan.planStartDate) }} – {{ date(plan.reviewDate) }}</p>
+        <PercentageBar :value="sessionPercent" :label="sessionLabel" :value-text="sessionCount" />
+        <p class="progress-count">{{ sessionCount }}</p>
+      </section>
       <section class="progress-panel" aria-labelledby="plan-goal-heading">
         <h2 id="plan-goal-heading">{{ plan.goal || $t('Goal progress') }}</h2>
         <template v-if="plan.confirmed">
@@ -64,6 +70,15 @@ export default {
   components: {PercentageBar},
   data() { return {plan: null, error: '', loading: true, request: 0}; },
   computed: {
+    sessionLabel() { return this.plan.sessionProgress.walksOnly ? this.$t('Planned walks') : this.$t('Planned sessions'); },
+    sessionPercent() {
+      const {logged, planned} = this.plan.sessionProgress;
+      return Math.round(100 * logged / planned);
+    },
+    sessionCount() {
+      const {logged, planned} = this.plan.sessionProgress;
+      return this.$t('{0} of {1} logged', logged, planned);
+    },
     progressWeeks() { return this.plan.achievedDate ? this.plan.targetWeeks : this.plan.currentStreak; },
     goalPercent() { return Math.min(100, Math.round(100 * this.progressWeeks / this.plan.targetWeeks)); },
     goalCount() { return this.$t('{0} of {1} consecutive weeks at target', this.progressWeeks, this.plan.targetWeeks); },

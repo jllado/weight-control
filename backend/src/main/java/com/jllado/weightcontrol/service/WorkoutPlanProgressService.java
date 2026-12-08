@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jllado.weightcontrol.api.dto.WorkoutDtos.WorkoutMilestoneRequest;
 import com.jllado.weightcontrol.api.dto.WorkoutDtos.WorkoutPlanProgress;
 import com.jllado.weightcontrol.api.dto.WorkoutDtos.WorkoutProgressWeek;
+import com.jllado.weightcontrol.api.dto.WorkoutDtos.WorkoutPlanSessionProgress;
 import com.jllado.weightcontrol.domain.*;
 import com.jllado.weightcontrol.repository.*;
 import com.jllado.weightcontrol.util.DateTimes;
@@ -28,6 +29,7 @@ public class WorkoutPlanProgressService {
     private final WorkoutRepository workouts;
     private final UserRepository users;
     private final ObjectMapper json;
+    private final WorkoutPlanSessionProgressService sessions;
 
     public Optional<WorkoutPlanProgress> current(User owner) {
         return plans.findByUserAndArchivedAtIsNull(owner).map(this::read);
@@ -53,21 +55,24 @@ public class WorkoutPlanProgressService {
             throw new BadRequestException("The planned finish cannot be before the goal or workout plan starts");
         }
         plan.setMilestone(milestone);
-        return calculate(plan, goal.getGoal(), goal.getStartDate(), milestone, LocalDate.now(DateTimes.USER_ZONE));
+        var today = LocalDate.now(DateTimes.USER_ZONE);
+        return calculate(plan, goal.getGoal(), goal.getStartDate(), milestone, today, sessions.calculate(plan, today));
     }
 
     /** Called with the owner's plan write lock, before the archive transaction commits. */
     @Transactional
-    public void freeze(WorkoutPlan plan) {
-        var finish = plan.getArchivedAt().atZone(DateTimes.USER_ZONE).toLocalDate();
+    public void archive(WorkoutPlan plan, Instant archivedAt) {
+        var finish = archivedAt.atZone(DateTimes.USER_ZONE).toLocalDate();
         // The last explicit confirmation owns this workout period even if the live coaching goal changed.
         var milestone = plan.getMilestone();
+        var sessionProgress = sessions.calculate(plan, finish);
+        plan.setArchivedAt(archivedAt);
         WorkoutPlanProgress snapshot;
         if (milestone != null && plan.getStartDate().equals(milestone.getPlanStartDate())) {
-            snapshot = calculate(plan, milestone.getGoal(), milestone.getGoalStartDate(), milestone, finish);
+            snapshot = calculate(plan, milestone.getGoal(), milestone.getGoalStartDate(), milestone, finish, sessionProgress);
         } else {
             var goal = goals.findByUser(plan.getUser()).filter(g -> !g.getStartDate().isAfter(finish)).orElse(null);
-            snapshot = calculate(plan, goal == null ? null : goal.getGoal(), goal == null ? null : goal.getStartDate(), null, finish);
+            snapshot = calculate(plan, goal == null ? null : goal.getGoal(), goal == null ? null : goal.getStartDate(), null, finish, sessionProgress);
         }
         try {
             plan.setArchivedProgressJson(json.writeValueAsString(snapshot));
@@ -92,11 +97,13 @@ public class WorkoutPlanProgressService {
         var goal = plan.getArchivedAt() == null ? goals.findByUser(plan.getUser()).orElse(null) : null;
         var milestone = plan.getMilestone();
         if (milestone != null && !milestone.appliesTo(goal, plan)) milestone = null;
+        var today = LocalDate.now(DateTimes.USER_ZONE);
+        var sessionProgress = plan.getArchivedAt() == null ? sessions.calculate(plan, today) : null;
         return calculate(plan, goal == null ? null : goal.getGoal(), goal == null ? null : goal.getStartDate(),
-            milestone, LocalDate.now(DateTimes.USER_ZONE));
+            milestone, today, sessionProgress);
     }
 
-    private WorkoutPlanProgress calculate(WorkoutPlan plan, String goal, LocalDate goalStart, WorkoutPlanMilestone milestone, LocalDate today) {
+    private WorkoutPlanProgress calculate(WorkoutPlan plan, String goal, LocalDate goalStart, WorkoutPlanMilestone milestone, LocalDate today, WorkoutPlanSessionProgress sessionProgress) {
         boolean confirmed = milestone != null;
         var plannedFinish = confirmed ? milestone.getPlannedFinishDate() : null;
         int target = confirmed ? milestone.getTargetWeeks() : PROPOSED_WEEKS;
@@ -122,7 +129,7 @@ public class WorkoutPlanProgressService {
         }
         return new WorkoutPlanProgress(plan.getId(), plan.getStartDate(), plan.getReviewDate(), plannedFinish, actualFinish,
             goal, goalStart, confirmed, target,
-            trackingStart, through, elapsed, total, count, streak, best, achieved, weeks);
+            trackingStart, through, elapsed, total, count, streak, best, achieved, weeks, sessionProgress);
     }
 
     private List<WorkoutProgressWeek> weeks(WorkoutPlan plan, LocalDate from, LocalDate through) {

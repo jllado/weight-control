@@ -1,5 +1,7 @@
 # Weight Control lessons
 
+- A walking plan with a review date can have measurable progress before a strength milestone is set. Count credited scheduled sessions from the plan start through review, using the owner's planning weeks. Verify that a shorter recorded walk advances the bar, a rest day adds no credit, and a session across the week boundary is counted once.
+
 - A coaching goal can start after its workout schedule. Measure elapsed plan days from the workout start and count strength sessions from the later start date. Test the interval before the goal begins. At archive, preserve the last confirmed goal or the then-current goal if it had already started, and verify that changing the live goal leaves the archived view intact.
 
 - An unchecked action once displayed zero after Madrid midnight while the owner was still finishing the previous dashboard day. For active actions, use the owner’s dashboard date and completion cutoff alongside Madrid today. Keep only the consecutive run ending immediately before an open day. Verify Home and Manage on the same date, close and reopen the day without navigating, and check a genuine gap and a later check-in.

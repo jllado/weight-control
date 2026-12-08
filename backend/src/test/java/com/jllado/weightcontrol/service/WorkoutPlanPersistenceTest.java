@@ -103,6 +103,7 @@ class WorkoutPlanPersistenceTest {
         logProgressWorkout(other, start.plusDays(3), strength);
         var saved = progress.save(owner, plan.id(), confirmation);
         assertEquals(saved, progress.get(owner, plan.id()));
+        assertEquals(new WorkoutPlanSessionProgress(2, 2, false), saved.sessionProgress());
         assertEquals(27L, saved.totalDays().longValue());
         assertEquals(27, saved.elapsedDays());
         assertEquals(2, saved.qualifyingWeeks());
@@ -129,6 +130,7 @@ class WorkoutPlanPersistenceTest {
         assertNotNull(archived.actualFinishDate());
         assertEquals(saved.goal(), archived.goal());
         assertEquals(saved.weeks(), archived.weeks());
+        assertEquals(saved.sessionProgress(), archived.sessionProgress());
         logProgressWorkout(owner, start.plusDays(3), strength);
         assertEquals(archived, progress.get(owner, plan.id()));
         assertThrows(NotFoundException.class, () -> progress.get(other, plan.id()));
@@ -152,6 +154,88 @@ class WorkoutPlanPersistenceTest {
         assertNull(future.goalStartDate());
         assertFalse(future.confirmed());
         assertEquals(unconfirmed, progress.get(owner, replacement.id()));
+    }
+
+    @Test void countsCreditedWalksThroughReviewAcrossTheSaturdayBoundaryAndFreezesThem() throws Exception {
+        var owner = user();
+        var monday = LocalDate.of(2020, 12, 7);
+        var indoor = walkingExerciseId("indoor-walking");
+        var outdoor = walkingExerciseId("outdoor-walking");
+        var days = Arrays.stream(DayOfWeek.values()).map(day -> {
+            var exerciseId = switch (day) {
+                case MONDAY, WEDNESDAY -> indoor;
+                case SATURDAY -> outdoor;
+                default -> null;
+            };
+            var sessions = exerciseId == null ? List.<WorkoutPlanSessionRequest>of() : List.of(
+                new WorkoutPlanSessionRequest("Easy walk", null, List.of(new WorkoutPlanLineRequest(exerciseId, List.of(duration(300)), null))));
+            return new WorkoutPlanDayRequest(day, sessions.isEmpty(), null, null, sessions);
+        }).toList();
+        var plan = service.create(owner, new WorkoutPlanRequest(monday, monday.plusDays(6), null, days));
+        jdbc.update("update workout_plans set created_at = ?, updated_at = ? where id = ?",
+            "2020-12-06 10:00:00", "2020-12-06 10:00:00", plan.id());
+        logCardio(owner, monday.minusDays(1), indoor, 300);
+        logCardio(owner, monday.plusDays(7), outdoor, 300);
+        assertWalkProgress(owner, 0);
+        var stretch = exercise(ExerciseTrackingMode.SECONDS, ExerciseType.STRETCHING);
+        var walk = exercises.require(indoor);
+        var target = new PlannedTargetRequest(walk.getName(), walk.getDescription(), walk.getTrackingMode(), walk.getExerciseType(),
+            walk.getCardioMetric(), StretchingUnit.SECONDS, List.of(duration(300)));
+        workouts.create(owner, new WorkoutRequest(monday, null, List.of(
+            new WorkoutLineRequest(indoor, null, null, List.of(duration(120)), null),
+            new WorkoutLineRequest(stretch.getId(), null, null, List.of(duration(30)), null)), null, null, null, null, null, null, "Easy walk", List.of(target)));
+        assertWalkProgress(owner, 1);
+        logCardio(owner, monday.plusDays(2), indoor, 180);
+        logCardio(owner, monday.plusDays(3), indoor, 300);
+        logCardio(owner, monday.plusDays(4), outdoor, 300); // Cannot fulfill Saturday from the preceding planning week.
+        assertWalkProgress(owner, 2);
+        var saturday = logCardio(owner, monday.plusDays(5), outdoor, 300);
+        assertWalkProgress(owner, 3);
+        service.archiveCurrent(owner, plan.id(), plan.updateToken());
+        workouts.delete(owner, saturday.getId());
+        assertEquals(new WorkoutPlanSessionProgress(3, 3, true), progress.get(owner, plan.id()).sessionProgress());
+        jdbc.update("update workout_plans set archived_progress_json = json_remove(archived_progress_json, '$.sessionProgress') where id = ?", plan.id());
+        var legacy = progress.get(owner, plan.id());
+        assertEquals(monday, legacy.planStartDate());
+        assertNull(legacy.sessionProgress());
+    }
+
+    @Test void scheduleEditsPreserveEarlierSlotsAndTheirSessionTypeThroughTheReviewDay() {
+        var owner = user();
+        var monday = LocalDate.of(2020, 12, 7);
+        var review = monday.plusDays(2);
+        var strength = exercise(ExerciseTrackingMode.REPS, ExerciseType.TRAINING);
+        var original = week(List.of(new WorkoutPlanLineRequest(strength.getId(), List.of(reps(8)), null)));
+        var plan = service.create(owner, new WorkoutPlanRequest(monday, review, null, original.days()));
+        jdbc.update("update workout_plans set created_at = ?, updated_at = ? where id = ?",
+            "2020-12-06 10:00:00", "2020-12-06 10:00:00", plan.id());
+        logProgressWorkout(owner, monday, strength);
+
+        var walking = walkingExerciseId("walking");
+        var revised = new ArrayList<>(week(List.of()).days());
+        revised.set(2, new WorkoutPlanDayRequest(DayOfWeek.WEDNESDAY, false, null,
+            List.of(new WorkoutPlanLineRequest(walking, List.of(duration(300)), null))));
+        service.update(owner, plan.id(), new WorkoutPlanUpdateRequest(new WorkoutPlanRequest(monday, review, null, revised), plan.updateToken()));
+        jdbc.update("update workout_plans set updated_at = ? where id = ?", "2020-12-08 10:00:00", plan.id());
+        logCardio(owner, review, walking, 120);
+        assertEquals(new WorkoutPlanSessionProgress(2, 2, false), progress.current(owner).orElseThrow().sessionProgress());
+    }
+
+    private Long walkingExerciseId(String key) {
+        return jdbc.queryForObject("select id from exercises where built_in_image_key = ?", Long.class, key);
+    }
+
+    private WorkoutSegmentRequest duration(int seconds) {
+        return new WorkoutSegmentRequest(null, seconds, null, null, null, null, null, null, null);
+    }
+
+    private Workout logCardio(User owner, LocalDate date, Long exerciseId, int seconds) {
+        return workouts.create(owner, new WorkoutRequest(date, null,
+            List.of(new WorkoutLineRequest(exerciseId, null, null, List.of(duration(seconds)), null)), null, null, null, null, null, null));
+    }
+
+    private void assertWalkProgress(User owner, int logged) {
+        assertEquals(new WorkoutPlanSessionProgress(logged, 3, true), progress.current(owner).orElseThrow().sessionProgress());
     }
 
     @Test void archivesAnUntimedStrengthLogSavedOnTheMadridFinishDate() {

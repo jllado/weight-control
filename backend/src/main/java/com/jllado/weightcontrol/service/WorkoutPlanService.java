@@ -53,8 +53,7 @@ public class WorkoutPlanService {
         return WorkoutPlanResponse.from(plan);
     }
     private void retire(WorkoutPlan plan) {
-        plan.setArchivedAt(Instant.now());
-        progress.freeze(plan);
+        progress.archive(plan, Instant.now());
         repository.saveAndFlush(plan);
     }
     public WorkoutPlanResponse restore(User user, Long id, WorkoutPlanRestoreRequest request) {

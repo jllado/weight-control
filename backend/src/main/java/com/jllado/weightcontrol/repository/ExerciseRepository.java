@@ -18,6 +18,9 @@ public interface ExerciseRepository extends JpaRepository<Exercise, Long> {
     @Query("select e.id from Exercise e where e.id in :ids order by e.id")
     List<Long> findIdsForPlanRestore(Collection<Long> ids);
 
+    @Query("select e.id from Exercise e where e.builtInImageKey in ('walking', 'indoor-walking', 'outdoor-walking')")
+    java.util.Set<Long> findWalkingExerciseIds();
+
     List<Exercise> findAllByOrderByNameAsc();
     boolean existsByNameIgnoreCaseAndIdNot(String name, Long id);
     boolean existsByNameIgnoreCase(String name);

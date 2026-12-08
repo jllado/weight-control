@@ -47,8 +47,11 @@ public final class WorkoutDtos {
         long planId, LocalDate planStartDate, LocalDate reviewDate, LocalDate plannedFinishDate,
         LocalDate actualFinishDate, String goal, LocalDate goalStartDate, boolean confirmed, int targetWeeks,
         LocalDate trackingStartDate, LocalDate throughDate, long elapsedDays, Long totalDays,
-        int qualifyingWeeks, int currentStreak, int bestStreak, LocalDate achievedDate, List<WorkoutProgressWeek> weeks
+        int qualifyingWeeks, int currentStreak, int bestStreak, LocalDate achievedDate, List<WorkoutProgressWeek> weeks,
+        WorkoutPlanSessionProgress sessionProgress
     ) {}
+
+    public record WorkoutPlanSessionProgress(int logged, int planned, boolean walksOnly) {}
 
     public record WorkoutProgressWeek(
         LocalDate startDate, LocalDate endDate, LocalDate fromDate, LocalDate throughDate, boolean partial,

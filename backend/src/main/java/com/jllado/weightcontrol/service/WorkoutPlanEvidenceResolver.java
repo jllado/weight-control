@@ -54,10 +54,14 @@ public final class WorkoutPlanEvidenceResolver {
         }
         if (day == null) return new WeeklyWorkoutTargets.Day(date, UNAVAILABLE);
         if (plan.getArchivedAt() != null && plan.getArchivedAt().isBefore(dayEnd)) return missing(date, "AMBIGUOUS", version);
-        var sessions = day.sessions().stream().map(WorkoutPlanEvidenceResolver::sessionEvidence).toList();
+        var sessions = sessions(day);
         var evidence = new AssessmentWeeklyPlanData("AVAILABLE", version.getStartDate(), version.getReviewDate(), version.getUpdatedAt(),
             new AssessmentPlannedDayData(day.day(), day.rest(), day.note(), sessions));
         return new WeeklyWorkoutTargets.Day(date, evidence, knownSince(date, versions.subList(0, index + 1)));
+    }
+
+    static List<AssessmentPlannedSessionData> sessions(WorkoutPlanDay day) {
+        return day.sessions().stream().map(WorkoutPlanEvidenceResolver::sessionEvidence).toList();
     }
 
     private static AssessmentPlannedSessionData sessionEvidence(WorkoutPlanDay.Session session) {

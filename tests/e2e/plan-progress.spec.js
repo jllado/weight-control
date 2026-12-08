@@ -22,14 +22,38 @@ async function openProgress(page, path, current, previous = []) {
         if (path === '/api/workout-plans/7/progress') return route.fulfill({json: {...progress, actualFinishDate: '2026-04-24'}});
         return route.fulfill({json: []});
     });
-    await page.addInitScript(route => window.history.replaceState({}, '', route), path);
-    await page.goto('/');
+    await page.route(url => url.pathname === '/plan/progress', route =>
+        route.fulfill({path: require('node:path').resolve(__dirname, '../../dist/index.html')}));
+    await page.goto(path);
 }
 
 for (const width of [390, 1280]) {
+    test(`walking plan shows logged walks through review at ${width}px`, async ({page}, testInfo) => {
+        await page.setViewportSize({width, height: 844});
+        const plan = {...progress, confirmed: false, planStartDate: '2026-12-07', reviewDate: '2026-12-13',
+            plannedFinishDate: null, totalDays: null, sessionProgress: {logged: 0, planned: 3, walksOnly: true}};
+        await openProgress(page, '/plan/progress', plan);
+        const section = page.getByRole('region', {name: 'Planned walks'});
+        const bar = section.getByRole('progressbar', {name: 'Planned walks'});
+        await expect(section.getByText('7 Dec 2026 – 13 Dec 2026')).toBeVisible();
+        await expect(bar).toHaveAttribute('aria-valuenow', '0');
+        for (const [logged, percent] of [[1, '33'], [3, '100']]) {
+            plan.sessionProgress.logged = logged;
+            await page.reload();
+            await expect(bar).toHaveAttribute('aria-valuenow', percent);
+            await expect(bar).toHaveAttribute('aria-valuetext', `${logged} of 3 logged`);
+            await expect(section.getByText(`${logged} of 3 logged`)).toBeVisible();
+            if (logged === 1) await testInfo.attach('walks-' + width, {body: await page.screenshot(), contentType: 'image/png'});
+        }
+        await expect(page.getByRole('progressbar')).toHaveCount(1);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    });
+
     test(`plan progress shows separate counts and dates at ${width}px`, async ({page}, testInfo) => {
         await page.setViewportSize({width, height: 844});
-        await openProgress(page, '/plan/progress', progress);
+        await openProgress(page, '/plan/progress', {...progress, reviewDate: '2026-04-24',
+            sessionProgress: {logged: 4, planned: 6, walksOnly: false}});
+        await expect(page.getByRole('progressbar', {name: 'Planned sessions'})).toHaveAttribute('aria-valuetext', '4 of 6 logged');
         await expect(page.getByRole('heading', {name: 'Build strength'})).toBeVisible();
         const goal = page.getByRole('progressbar', {name: 'Goal progress'});
         const time = page.getByRole('progressbar', {name: 'Time elapsed'});
