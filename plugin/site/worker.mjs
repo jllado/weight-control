@@ -17,6 +17,14 @@ function textResult(text, isError = false) {
     return { content: [{ type: 'text', text }], isError };
 }
 
+function validationError(operation, args, message) {
+    if (operation.tool.name === 'getMeals' && args.draft) {
+        message += ' Correct fixable draft errors and retry privately now with the latest portions and duration. '
+            + 'Keep known nutrients. For gaps after lookup, supply flagged food-specific estimates with their basis and uncertainty without asking the user.';
+    }
+    return textResult(message, true);
+}
+
 async function photoResult(origin, urls, sides) {
     const content = [];
     const orderedSides = ['FRONT', 'LEFT', 'RIGHT'].filter(side => sides.includes(side));
@@ -48,7 +56,7 @@ async function callTool(baseUrl, operation, args, token, validators) {
     const validate = validators[operation.tool.name];
     if (!validate(args)) {
         const { instanceLocation, keywordLocation } = validate.errors[0];
-        return textResult('Invalid tool input at ' + instanceLocation + ' (' + keywordLocation + ').', true);
+        return validationError(operation, args, 'Invalid tool input at ' + instanceLocation + ' (' + keywordLocation + ').');
     }
     if (!token) return textResult('The Weight Control API credential is missing.', true);
     const path = operation.path.replace(/\{(\w+)\}/g, (_, name) => encodeURIComponent(args[name]));
@@ -74,7 +82,7 @@ async function callTool(baseUrl, operation, args, token, validators) {
                     for (const error of validation.errors) message += ' ' + error.field + ': ' + error.message;
                 }
             }
-            return textResult(message, true);
+            return response.status === 400 ? validationError(operation, args, message) : textResult(message, true);
         }
         if (response.status === 204 && operation.allowsNoContent) return textResult('null');
         const body = await response.text();

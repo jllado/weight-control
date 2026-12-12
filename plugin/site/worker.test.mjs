@@ -352,6 +352,35 @@ test('recipe nutrition forwards ingredient details for matching against the save
     assert.equal(upstream.mock.callCount(), 2);
 });
 
+test('a meal draft can fill a catalog gap after rejection without losing corrected portions or duration', async t => {
+    const lunch = { date, mealType: 'LUNCH', mealTime: '13:00', durationMinutes: 120, source: 'MANUAL',
+        foods: [{ catalogName: 'Rustic bread', quantity: 300 }] };
+    const gap = 'Rustic bread: missing reference.alaMilligrams, alaSource, alaEstimated for 100 GRAM';
+    const upstream = t.mock.method(globalThis, 'fetch', () => Response.json({ message: gap }, { status: 400 }));
+    const rejected = await tool('getMeals', { draft: lunch });
+    assert.equal(rejected.isError, true);
+    assert.ok(rejected.content[0].text.includes(gap));
+    const conflict = await tool('getMeals', { pendingPreview });
+    assert.equal(conflict.content[0].text, 'Weight Control returned HTTP 400. ' + gap);
+    assert.notEqual(rejected.content[0].text, conflict.content[0].text);
+    assert.equal(upstream.mock.callCount(), 2);
+
+    const patch = { reference: { alaMilligrams: 35 }, alaEstimated: true,
+        alaSource: 'Model estimate based on plain wheat bread per 100 g, approximate, unverified' };
+    const corrected = { ...lunch, foods: [{ ...lunch.foods[0], ...patch }] };
+    const validated = { ...preview, mealType: 'LUNCH', mealTime: '13:00:00', durationMinutes: 120,
+        foods: [{ name: 'Rustic bread', quantity: 300, unit: 'GRAM' }], estimatedCalories: 750 };
+    upstream.mock.mockImplementation((url, init) => {
+        assert.equal(url.toString(), api + '/coach/meals/review');
+        assert.deepEqual(JSON.parse(init.body), { draft: corrected });
+        return Response.json(validated);
+    });
+    const result = await tool('getMeals', { draft: corrected });
+    assert.equal(result.isError, false, result.content[0].text);
+    assert.deepEqual(JSON.parse(result.content[0].text), validated);
+    assert.equal(upstream.mock.callCount(), 3);
+});
+
 test('meal review distinguishes a validated preview, discard acknowledgment, and list', async t => {
     const upstream = t.mock.method(globalThis, 'fetch');
     for (const [request, invalid] of [
