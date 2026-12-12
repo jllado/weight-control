@@ -188,7 +188,7 @@ test('the installed server advertises the coaching instructions and all 30 opera
 for (const [name, method, path, params, body] of operations.filter(([name]) => name !== 'getProgressPhotoFiles')) {
     test(name + ' forwards the contracted method, route, and body', async t => {
         let request;
-        const response = name === 'getMeals' ? [] : name === 'createMeal' ? { id: 1 } : { fixture: name };
+        const response = { getMeals: [], createMeal: { id: 1 }, getHealthContext: { data: { FOODS: { foods: [] } } } }[name] ?? { fixture: name };
         t.mock.method(globalThis, 'fetch', async (url, init) => {
             request = new Request(url, init);
             return Response.json(response);
@@ -350,6 +350,21 @@ test('recipe nutrition forwards ingredient details for matching against the save
     assert.equal(rejected.isError, true);
     assert.match(rejected.content[0].text, /400.*Cereal: ingredient quantity must match/);
     assert.equal(upstream.mock.callCount(), 2);
+});
+
+test('food lookup identifies only missing reference fields and preserves the original catalog data', async t => {
+    const bread = { name: 'Rustic bread', unit: 'GRAM', quantity: 300, reference: { ...values, quantity: 200,
+        omega3Milligrams: 126, epaDhaMilligrams: null, alaMilligrams: null, vitaminDMicrograms: 0 } };
+    const context = { data: { FOODS: { foods: [bread, dish], query: 'bread', preview: false, hasMore: false } } };
+    t.mock.method(globalThis, 'fetch', () => Response.json(context));
+    const args = { ...range, domains: ['FOODS'], foodQuery: 'bread' };
+    const result = await tool('getHealthContext', args);
+    assert.deepEqual(JSON.parse(result.content[0].text), context);
+    assert.deepEqual(JSON.parse(result.content[1].text).gaps, [
+        { catalogName: 'Rustic bread', unit: 'GRAM', referenceQuantity: 200, missing: ['epaDhaMilligrams', 'alaMilligrams'] }
+    ]);
+    context.data.FOODS.foods = [dish];
+    assert.equal((await tool('getHealthContext', args)).content.length, 1);
 });
 
 test('a meal draft can fill a catalog gap after rejection without losing corrected portions or duration', async t => {
