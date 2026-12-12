@@ -26,7 +26,7 @@ scripts/check.sh frontend --cwd plugin/site build
 
 For deployment, copy `worker.mjs`, `build.mjs`, `package.json` and `package-lock.json` from `site/` into the existing Site source checkout. Copy `docs/coach/coach-action.openapi.yaml` there as `openapi.yaml` and `plugin/skills/weight-control-coach/SKILL.md` as `skill.md`. In that checkout, run `npm ci --ignore-scripts`, then `node build.mjs --schema openapi.yaml --skill skill.md`. Publish the resulting `dist/server/index.js` with owner-only access and verify tool discovery.
 
-To update the packaged skill, increment the version in `.codex-plugin/plugin.json`, then run the following from `plugin/`. Choose **More actions → Upload new version** on the existing private plugin and upload the archive.
+To update the packaged skill, increment the version in `.codex-plugin/plugin.json`, then run the following from `plugin/`. Open the existing private plugin, choose **More actions → Edit**, then **More actions → Upload new version** in the editor. Upload the archive, publish and compare the downloaded ZIP contents with the source.
 
 ```sh
 zip /tmp/weight-control-coach-plugin.zip .app.json .codex-plugin/plugin.json skills/weight-control-coach/SKILL.md
