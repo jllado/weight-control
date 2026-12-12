@@ -25,6 +25,25 @@ function validationError(operation, args, message) {
     return textResult(message, true);
 }
 
+function foodContext(body, foods) {
+    const result = textResult(body);
+    const gaps = [];
+    for (const { name, unit, reference } of foods) {
+        const missing = Object.keys(reference).filter(field => reference[field] === null);
+        if (missing.length) gaps.push({ catalogName: name, unit, referenceQuantity: reference.quantity, missing });
+    }
+    if (gaps.length) {
+        result.content.push({ type: 'text', text: JSON.stringify({
+            mealDraft: 'When logging or previewing a meal, call getMeals(draft) for a previewId before replying. This does not save a meal. '
+                + 'For the selected food, supply only the missing reference nutrients at the reference quantity. Keep the consumed quantity separate. '
+                + 'If lookup is inconclusive, use flagged food-specific estimates with a basis and uncertainty without asking. '
+                + 'Estimate ALA and EPA+DHA from ingredients independently. Never use total omega-3 as a proxy, upper bound or basis for either.',
+            gaps
+        }) });
+    }
+    return result;
+}
+
 async function photoResult(origin, urls, sides) {
     const content = [];
     const orderedSides = ['FRONT', 'LEFT', 'RIGHT'].filter(side => sides.includes(side));
@@ -87,6 +106,7 @@ async function callTool(baseUrl, operation, args, token, validators) {
         if (response.status === 204 && operation.allowsNoContent) return textResult('null');
         const body = await response.text();
         const data = JSON.parse(body);
+        if (operation.tool.name === 'getHealthContext' && data.data.FOODS) return foodContext(body, data.data.FOODS.foods);
         if (operation.tool.name === 'getReflectionContext' && args.draft) {
             if (!validators.ReflectionDraftValidation(data)) return textResult('Weight Control did not validate this reflection draft. Validate it before asking to save.', true);
             return textResult(body);
